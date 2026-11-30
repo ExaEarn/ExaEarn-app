@@ -97,6 +97,7 @@ final class ExaPayOfflineController extends Controller
     {
         $payload = $request->validate([
             'format' => ['required', 'in:android_keystore,strongbox,ios_app_attest,ios_secure_enclave,javacard,secure_element'],
+            'challenge_id' => ['required', 'uuid'],
             'challenge' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{43}$/'],
             'attestation' => ['sometimes', 'array'],
         ]);
@@ -105,37 +106,44 @@ final class ExaPayOfflineController extends Controller
         }
         return $this->run(function () use ($request, $deviceUuid, $service, $verifier, $payload): JsonResponse {
             $user = $this->user($request);
-            $key = $this->attestationChallengeCacheKey((int) $user->id, strtolower($deviceUuid));
-            $challengeValid = Cache::lock($key.':consume', 5)->block(2, function () use ($key, $payload): bool {
+            $key = $this->attestationChallengeCacheKey((int) $user->id, strtolower((string) $payload['challenge_id']));
+            $requestHash = hash('sha256', json_encode([
+                'device_uuid' => strtolower($deviceUuid), 'format' => $payload['format'],
+                'challenge' => $payload['challenge'], 'attestation' => $payload['attestation'] ?? [],
+            ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+            $assessment = Cache::lock($key.':consume', 10)->block(5, function () use ($key, $payload, $requestHash, $service, $user, $deviceUuid, $verifier): array|false {
+                $consumedHash = Cache::get($key.':consumed_hash');
+                if (is_string($consumedHash) && hash_equals($consumedHash, $requestHash)) {
+                    // Safe exact retry after a lost HTTP response. The service
+                    // records the same assessment idempotently for this device.
+                    return $service->recordAttestation($user, $deviceUuid, $payload['challenge'], $payload['format'], (array) ($payload['attestation'] ?? []), $verifier);
+                }
+                if ($consumedHash !== null) return false;
                 $expected = Cache::get($key);
                 if (!is_string($expected) || !hash_equals($expected, $payload['challenge'])) {
                     return false;
                 }
+                Cache::put($key.':consumed_hash', $requestHash, now()->addMinutes(5));
                 Cache::forget($key);
-                return true;
+                return $service->recordAttestation($user, $deviceUuid, $payload['challenge'], $payload['format'], (array) ($payload['attestation'] ?? []), $verifier);
             });
-            if (!$challengeValid) {
+            if ($assessment === false) {
                 return response()->json(['error_code' => 'attestation_challenge_expired_or_invalid'], 409);
             }
-            $result = $service->recordAttestation($user, $deviceUuid, $payload['challenge'], $payload['format'], (array) ($payload['attestation'] ?? []), $verifier);
-            return response()->json(['data' => $result], ($result['attestation_status'] === 'VERIFIED') ? 200 : 202);
+            return response()->json(['data' => $assessment], ($assessment['attestation_status'] === 'VERIFIED') ? 200 : 202);
         });
     }
 
-    public function createAttestationChallenge(Request $request, string $deviceUuid): JsonResponse
+    public function createAttestationChallenge(Request $request): JsonResponse
     {
         $user = $this->user($request);
-        $device = \App\Models\ExaPayOfflineDevice::query()
-            ->where('user_id', $user->id)
-            ->where('device_uuid', strtolower($deviceUuid))
-            ->firstOrFail();
-        if ($device->status !== 'active') {
-            return response()->json(['error_code' => 'device_suspended'], 403);
-        }
+        // Issue before native key generation so Android Key Attestation can embed
+        // this nonce in the key's certificate chain.
+        $challengeId = (string) \Illuminate\Support\Str::uuid();
         $challenge = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-        Cache::put($this->attestationChallengeCacheKey((int) $user->id, strtolower($deviceUuid)), $challenge, now()->addMinutes(5));
+        Cache::put($this->attestationChallengeCacheKey((int) $user->id, strtolower($challengeId)), $challenge, now()->addMinutes(5));
         return response()->json(['data' => [
-            'device_uuid' => strtolower($deviceUuid), 'challenge' => $challenge,
+            'challenge_id' => strtolower($challengeId), 'challenge' => $challenge,
             'expires_in_seconds' => 300, 'real_funds_enabled' => false,
         ]]);
     }

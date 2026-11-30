@@ -57,7 +57,10 @@ final class ExaPayOfflinePostgresConcurrencyTest extends TestCase
         // round-trip the Phase 4 controls, RBAC permissions, realtime counters and Phase 3 reconciliation migrations.
         Artisan::call('migrate', ['--force' => true]);
         $this->truncateIsolatedDatabase();
-        Artisan::call('migrate:rollback', ['--step' => 4, '--force' => true]);
+        Artisan::call('migrate:rollback', [
+            '--path' => 'database/migrations/2026_11_25_000003_create_exapay_offline_reconciliation.php',
+            '--force' => true,
+        ]);
         $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('exapay_offline_reconciliation_events'));
         Artisan::call('migrate', ['--force' => true]);
         $this->assertTrue(\Illuminate\Support\Facades\Schema::hasTable('exapay_offline_reconciliation_events'));

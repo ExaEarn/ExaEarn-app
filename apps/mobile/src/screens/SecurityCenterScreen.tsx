@@ -19,6 +19,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuth } from "../context/AuthContext";
 import { useSecurityPreferences, type AutoLockSeconds } from "../context/SecurityPreferencesContext";
+import {
+  enrollNativePasscode,
+  readRememberedSmartAccessIdentity,
+  revokeNativePasscode,
+  verifyNativePasscode,
+  enrollSmartAccessDeviceKey,
+} from "../services/smartAccessNativeCredential";
+import { requestAppLock } from "../services/sessionLifecycleModel";
 import { fonts } from "../theme/colors";
 
 type Props = {
@@ -64,7 +72,16 @@ type SecurityPayload = {
 };
 
 type SecurityPage = "center" | "sessions" | "history";
-type SensitiveAction = { kind: "revoke-session"; session: Session } | { kind: "revoke-others" } | { kind: "disable-biometric" };
+type SensitiveAction =
+  | { kind: "revoke-session"; session: Session }
+  | { kind: "revoke-others" }
+  | { kind: "disable-biometric" }
+  | { kind: "enroll-passcode" }
+  | { kind: "change-passcode" }
+  | { kind: "revoke-passcode" }
+  | { kind: "sign-out-retain-device" }
+  | { kind: "full-sign-out" }
+  | { kind: "remove-account" };
 
 const lockChoices: Array<{ label: string; seconds: AutoLockSeconds }> = [
   { label: "Immediately", seconds: 0 },
@@ -147,7 +164,7 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const shellWidth = Math.min(width - 28, 620);
-  const { user, request, logout } = useAuth();
+  const { user, request, logout, removeAccount } = useAuth();
   const {
     preferences,
     secureStorageAvailable,
@@ -175,6 +192,12 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
   const [reauthPassword, setReauthPassword] = useState("");
   const [reauthCode, setReauthCode] = useState("");
   const [pendingSensitiveAction, setPendingSensitiveAction] = useState<SensitiveAction | null>(null);
+  const [passcodeModalOpen, setPasscodeModalOpen] = useState(false);
+  const [passcodeCurrent, setPasscodeCurrent] = useState("");
+  const [passcodeNew, setPasscodeNew] = useState("");
+  const [passcodeConfirm, setPasscodeConfirm] = useState("");
+  const [smartPasscodeStatus, setSmartPasscodeStatus] = useState<{ enrolled: boolean; locked: boolean }>({ enrolled: false, locked: false });
+  const [preferredMethod, setPreferredMethod] = useState("password");
 
   const twoFactorEnabled = user?.two_factor_enabled === true || user?.two_factor_enabled === 1;
   const isWeb = Platform.OS === "web";
@@ -215,6 +238,23 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
     if (page === "sessions") void loadSessions();
     if (page === "history") void loadHistory();
   }, [loadHistory, loadSessions, page]);
+
+  useEffect(() => {
+    if (isWeb || !user) return;
+    let active = true;
+    void request<{ enrolled?: boolean; locked?: boolean; preferred_method?: string }>("/api/auth/smart-access/status", { method: "GET" })
+      .then((payload) => {
+        if (active) setSmartPasscodeStatus({
+          enrolled: payload.enrolled === true,
+          locked: payload.locked === true,
+        });
+        if (active && typeof payload.preferred_method === "string") setPreferredMethod(payload.preferred_method);
+      })
+      .catch(() => {
+        if (active) setSmartPasscodeStatus({ enrolled: false, locked: false });
+      });
+    return () => { active = false; };
+  }, [isWeb, request, user]);
 
   useEffect(() => {
     let active = true;
@@ -331,9 +371,38 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
         method: "POST",
         body: JSON.stringify({ password: reauthPassword, two_factor_code: reauthCode || undefined }),
       });
-      if (pendingSensitiveAction.kind === "disable-biometric") {
+      if (pendingSensitiveAction.kind === "enroll-passcode"
+        || pendingSensitiveAction.kind === "change-passcode"
+        || pendingSensitiveAction.kind === "revoke-passcode") {
+        setReauthOpen(false);
+        setPendingSensitiveAction(pendingSensitiveAction);
+        setPasscodeCurrent("");
+        setPasscodeNew("");
+        setPasscodeConfirm("");
+        setPasscodeModalOpen(true);
+        return;
+      } else if (pendingSensitiveAction.kind === "disable-biometric") {
         await updatePreference("biometricUnlock", false);
         setSuccess("Biometric app unlock disabled.");
+      } else if (pendingSensitiveAction.kind === "sign-out-retain-device") {
+        await logout({ retainTrustedDevice: true, fullSignOut: false });
+        setSuccess("Signed out. This trusted device and account identity were retained.");
+        setReauthOpen(false);
+        setPendingSensitiveAction(null);
+        return;
+      } else if (pendingSensitiveAction.kind === "full-sign-out") {
+        await logout({ retainTrustedDevice: false, fullSignOut: true });
+        setSuccess("Signed out and trusted credentials removed.");
+        setReauthOpen(false);
+        setPendingSensitiveAction(null);
+        return;
+      } else if (pendingSensitiveAction.kind === "remove-account") {
+        const result = await removeAccount({ password: reauthPassword, twoFactorCode: reauthCode || undefined });
+        if (!result.success) throw new Error(result.message || "Account removal failed.");
+        setSuccess("Account restricted and local credentials removed.");
+        setReauthOpen(false);
+        setPendingSensitiveAction(null);
+        return;
       } else if (pendingSensitiveAction.kind === "revoke-session") {
         await request(`/api/auth/sessions/${encodeURIComponent(String(pendingSensitiveAction.session.id))}`, { method: "DELETE" });
         if (pendingSensitiveAction.session.is_current) {
@@ -353,6 +422,85 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
       setReauthCode("");
     } catch (actionError) {
       setError(messageFrom(actionError, "The sensitive security action could not be completed."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function submitPasscodeAction() {
+    if (!pendingSensitiveAction || saving) return;
+    if (pendingSensitiveAction.kind !== "enroll-passcode"
+      && pendingSensitiveAction.kind !== "change-passcode"
+      && pendingSensitiveAction.kind !== "revoke-passcode") return;
+
+    setSaving(true);
+    setError("");
+    try {
+      if (pendingSensitiveAction.kind === "revoke-passcode") {
+        await request("/api/auth/smart-access/passcode/revoke", { method: "POST" });
+        const identity = await readRememberedSmartAccessIdentity();
+        if (identity) await revokeNativePasscode(identity.accountId);
+        setSmartPasscodeStatus({ enrolled: false, locked: false });
+        setSuccess("ExaEarn Passcode revoked.");
+        setPasscodeModalOpen(false);
+        setPendingSensitiveAction(null);
+        return;
+      }
+
+      if (!/^\d{7}$/.test(passcodeNew)
+        || passcodeNew !== passcodeConfirm
+        || (pendingSensitiveAction.kind === "change-passcode" && !/^\d{7}$/.test(passcodeCurrent))) {
+        throw new Error("Enter matching 7-digit passcodes and confirm every required field.");
+      }
+
+      const identity = await readRememberedSmartAccessIdentity();
+      if (!identity) throw new Error("The enrolled account identity is missing. Sign in again before retrying.");
+      if (pendingSensitiveAction.kind === "change-passcode") {
+        const localCheck = await verifyNativePasscode(identity.accountId, passcodeCurrent);
+        if (!localCheck.verified) throw new Error("The existing local passcode could not be confirmed.");
+        await request("/api/auth/smart-access/passcode/change", {
+          method: "POST",
+          body: JSON.stringify({
+            current_passcode: passcodeCurrent,
+            passcode: passcodeNew,
+            passcode_confirmation: passcodeConfirm,
+          }),
+        });
+      } else {
+        await request("/api/auth/smart-access/passcode/enroll", {
+          method: "POST",
+          body: JSON.stringify({
+            passcode: passcodeNew,
+            passcode_confirmation: passcodeConfirm,
+          }),
+        });
+      }
+
+      await enrollNativePasscode(identity.accountId, passcodeNew);
+      const challengePayload = await request<{ challenge?: string }>("/api/auth/smart-access/challenge", {
+        method: "POST",
+        body: JSON.stringify({ email: identity.email, purpose: "enrollment" }),
+      });
+      if (!challengePayload.challenge) throw new Error("The device-key challenge could not be issued.");
+      const device = await enrollSmartAccessDeviceKey(identity.accountId, challengePayload.challenge);
+      await request("/api/auth/smart-access/device/enroll", {
+        method: "POST",
+        body: JSON.stringify({
+          public_key_pem: device.publicKeyPem,
+          public_key_digest: device.publicKeyDigest,
+          security_level: device.securityLevel,
+          challenge: device.challenge,
+          challenge_signature: device.challengeSignature,
+          attestation_format: device.attestationFormat,
+          attestation: device.attestation,
+        }),
+      });
+      setSmartPasscodeStatus({ enrolled: true, locked: false });
+      setSuccess(pendingSensitiveAction.kind === "change-passcode" ? "ExaEarn Passcode changed." : "ExaEarn Passcode enrolled.");
+      setPasscodeModalOpen(false);
+      setPendingSensitiveAction(null);
+    } catch (actionError) {
+      setError(messageFrom(actionError, "The passcode action could not be completed."));
     } finally {
       setSaving(false);
     }
@@ -447,6 +595,29 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
 
             <Section title="Authentication">
               <Row
+                icon="keypad-outline"
+                title="ExaEarn Passcode"
+                detail="A separate 7-digit account credential protected by the account server and this device's hardware-backed key."
+                status={{ label: smartPasscodeStatus.locked ? "Temporarily locked" : smartPasscodeStatus.enrolled ? "Enrolled" : "Not enrolled", tone: smartPasscodeStatus.enrolled ? "green" : "amber" }}
+                actionLabel={smartPasscodeStatus.enrolled ? "Manage" : "Enroll"}
+                onPress={() => beginSensitiveAction(smartPasscodeStatus.enrolled ? { kind: "change-passcode" } : { kind: "enroll-passcode" })}
+              />
+              {smartPasscodeStatus.enrolled ? (
+                <Row
+                  icon="remove-circle-outline"
+                  title="Revoke ExaEarn Passcode"
+                  detail="Disable this passcode for account quick login and remove the local passcode credential."
+                  actionLabel="Revoke"
+                  onPress={() => beginSensitiveAction({ kind: "revoke-passcode" })}
+                />
+              ) : null}
+              <Row
+                icon="cloud-offline-outline"
+                title="Offline Smart Access"
+                detail="Requires a previously enrolled, verified account session. Offline ExaPay remains SIMUSDT simulation only and requires later reconciliation."
+                status={{ label: "Limited · simulation only", tone: "muted" }}
+              />
+              <Row
                 icon="finger-print-outline"
                 title="Biometric app unlock"
                 detail={`${biometricStatus}. Biometrics or device passcode unlock this app only; transaction authorization remains separate.`}
@@ -465,7 +636,7 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
                 <View style={styles.rowIcon}><Ionicons name="timer-outline" size={17} color="#a6afbc" /></View>
                 <View style={styles.lockCopy}>
                   <Text style={styles.rowTitle}>App auto-lock</Text>
-                  <Text style={styles.rowDetail}>Lock after inactivity or when the app returns from background.</Text>
+                  <Text style={styles.rowDetail}>Default is 5 minutes. Choose Immediate if you want to lock every time ExaEarn leaves the foreground.</Text>
                 </View>
                 <Text style={styles.lockCurrent}>{autoLockLabel}</Text>
               </View>
@@ -483,6 +654,35 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
                   </Pressable>
                 ))}
               </View>
+              <Row
+                icon="lock-closed-outline"
+                title="Lock app now"
+                detail="Lock ExaEarn locally. This does not revoke the Laravel session or payment authority."
+                actionLabel="Lock"
+                onPress={() => requestAppLock()}
+              />
+              <Row
+                icon="swap-horizontal-outline"
+                title="Sign out & retain trusted device"
+                detail="Close this online session while retaining passcode/passkey recovery and trusted-device identity."
+                actionLabel="Switch"
+                onPress={() => beginSensitiveAction({ kind: "sign-out-retain-device" })}
+              />
+              <Row
+                icon="log-out-outline"
+                title="Full sign out"
+                detail="Revoke all active account sessions and remove trusted device credentials from this device."
+                actionLabel="Sign out"
+                onPress={() => beginSensitiveAction({ kind: "full-sign-out" })}
+              />
+              <Row
+                icon="trash-outline"
+                title="Remove account"
+                detail="Lock and restrict the account locally and remotely; it is not physical data deletion."
+                status={{ label: "Requires password + 2FA", tone: "red" }}
+                actionLabel="Remove"
+                onPress={() => beginSensitiveAction({ kind: "remove-account" })}
+              />
               <Row
                 icon="keypad-outline"
                 title="App PIN"
@@ -508,8 +708,8 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
               <Row
                 icon="finger-print-outline"
                 title="Passkeys"
-                detail="Passkey registration is not exposed by the current authentication API."
-                status={{ label: "Unavailable", tone: "muted" }}
+                detail="Passkeys use server-issued WebAuthn challenges and remain online-only."
+                status={{ label: "Configured · native browser verification required", tone: "amber" }}
                 last
               />
             </Section>
@@ -678,6 +878,41 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
                 : "This mobile client has no setup endpoint. The current backend verification route returns HTTP 501 until an OTP/TOTP provider is integrated. No local or simulated enrollment is offered."}
             </Text>
             <Pressable onPress={() => setTwoFactorSetupOpen(false)} style={styles.modalPrimary}><Text style={styles.modalPrimaryText}>Understood</Text></Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={passcodeModalOpen} transparent animationType="fade" onRequestClose={() => { if (!saving) setPasscodeModalOpen(false); }}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>
+              {pendingSensitiveAction?.kind === "revoke-passcode"
+                ? "Revoke ExaEarn Passcode"
+                : pendingSensitiveAction?.kind === "change-passcode"
+                  ? "Change ExaEarn Passcode"
+                  : "Enroll ExaEarn Passcode"}
+            </Text>
+            <Text style={styles.modalCopy}>
+              {pendingSensitiveAction?.kind === "revoke-passcode"
+                ? "This removes server enrollment and this device's local passcode credential."
+                : "Use exactly seven digits. The passcode and account password remain independent."}
+            </Text>
+            {pendingSensitiveAction?.kind !== "revoke-passcode" ? (
+              <>
+                {pendingSensitiveAction?.kind === "change-passcode" ? (
+                  <TextInput value={passcodeCurrent} onChangeText={(value) => setPasscodeCurrent(value.replace(/\D/g, "").slice(0, 7))} placeholder="Current 7-digit passcode" placeholderTextColor="#768293" secureTextEntry keyboardType="number-pad" maxLength={7} style={styles.modalInput} accessibilityLabel="Current passcode" />
+                ) : null}
+                <TextInput value={passcodeNew} onChangeText={(value) => setPasscodeNew(value.replace(/\D/g, "").slice(0, 7))} placeholder="New 7-digit passcode" placeholderTextColor="#768293" secureTextEntry keyboardType="number-pad" maxLength={7} style={styles.modalInput} accessibilityLabel="New passcode" />
+                <TextInput value={passcodeConfirm} onChangeText={(value) => setPasscodeConfirm(value.replace(/\D/g, "").slice(0, 7))} placeholder="Confirm 7-digit passcode" placeholderTextColor="#768293" secureTextEntry keyboardType="number-pad" maxLength={7} style={styles.modalInput} accessibilityLabel="Confirm passcode" />
+              </>
+            ) : null}
+            {error ? <Text style={styles.modalError} accessibilityRole="alert">{error}</Text> : null}
+            <View style={styles.modalActions}>
+              <Pressable onPress={() => { if (!saving) { setPasscodeModalOpen(false); setPendingSensitiveAction(null); } }} disabled={saving} style={styles.modalCancel}><Text style={styles.modalCancelText}>Cancel</Text></Pressable>
+              <Pressable onPress={() => void submitPasscodeAction()} disabled={saving} style={styles.modalPrimary}>
+                {saving ? <ActivityIndicator size="small" color="#111720" /> : <Text style={styles.modalPrimaryText}>Continue</Text>}
+              </Pressable>
+            </View>
           </View>
         </View>
       </Modal>

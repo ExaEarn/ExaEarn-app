@@ -7,6 +7,10 @@ import {
   type ExaPayPaymentDraft,
   type ExaPayPaymentResult,
 } from "./exaPayPaymentReviewModel";
+import {
+  evaluateIndependentExaPayPaymentAuthorization,
+  type IndependentExaPayPaymentAuthorization,
+} from "./smartAccessModel";
 
 export type PaymentAuthorizationStage =
   | "validating-payment"
@@ -20,6 +24,7 @@ export type PaymentAuthorizationStage =
 type AuthorizationOptions = {
   onStage?: (stage: PaymentAuthorizationStage) => void;
   shouldCancel?: () => boolean;
+  independentPaymentAuthorization?: IndependentExaPayPaymentAuthorization;
 };
 
 const operations = new Map<string, Promise<ExaPayPaymentResult>>();
@@ -47,7 +52,11 @@ function mapProgressStage(stage: OfflinePaymentStage): PaymentAuthorizationStage
 
 export async function authorizeAndSubmitPayment(
   draft: ExaPayPaymentDraft,
-  { onStage = () => {}, shouldCancel = () => false }: AuthorizationOptions = {},
+  {
+    onStage = () => {},
+    shouldCancel = () => false,
+    independentPaymentAuthorization,
+  }: AuthorizationOptions = {},
 ): Promise<ExaPayPaymentResult> {
   const activeOperation = operations.get(draft.idempotencyKey);
   if (activeOperation) return activeOperation;
@@ -76,6 +85,16 @@ export async function authorizeAndSubmitPayment(
     const offlineTransfer = draft.offlineTransfer;
     if (!offlineTransfer) {
       return createResult(draft, "invalid-draft", "The offline transfer request is incomplete.");
+    }
+    const paymentAuthorization = evaluateIndependentExaPayPaymentAuthorization(
+      independentPaymentAuthorization,
+    );
+    if (!paymentAuthorization.authorized) {
+      return createResult(
+        draft,
+        "payment-authorization-required",
+        "No independent verified payment authorization is available. Application login or cached balance is not spending authority.",
+      );
     }
 
     const simulator = createExaPayOfflineSimulator(offlineTransfer.accountId);

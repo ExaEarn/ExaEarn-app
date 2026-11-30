@@ -3,7 +3,7 @@ export const SMART_ACCESS_PASSCODE_LENGTH = 7;
 export function visibleSmartAccessMethods(offline) {
   return offline
     ? ["biometric", "device-pin"]
-    : ["passkey", "biometric", "device-pin", "password"];
+    : ["biometric", "device-pin", "password"];
 }
 
 export function passcodeIndicatorState(digitCount) {

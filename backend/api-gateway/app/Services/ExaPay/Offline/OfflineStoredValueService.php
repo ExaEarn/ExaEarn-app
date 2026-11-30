@@ -139,7 +139,8 @@ final class OfflineStoredValueService
         $this->assertEnabled();
         return DB::transaction(function () use ($user, $deviceUuid, $challenge, $format, $attestation, $verifier): array {
             $device = ExaPayOfflineDevice::query()->where('user_id', $user->id)->where('device_uuid', strtolower($deviceUuid))->lockForUpdate()->firstOrFail();
-            $assessment = $verifier->verify((string) $device->device_uuid, (string) $device->public_key_fingerprint, $challenge, $attestation);
+            $assessment = $verifier->verify((string) $device->device_uuid, (string) $device->public_key,
+                (string) $device->public_key_fingerprint, $format, $challenge, $attestation);
             $allowedStatuses = ['UNSUPPORTED', 'NOT_VERIFIED', 'VERIFIED', 'REJECTED'];
             $status = in_array($assessment['status'] ?? null, $allowedStatuses, true) ? (string) $assessment['status'] : 'NOT_VERIFIED';
             $trustedClass = ($status === 'VERIFIED' && ($assessment['trust_class'] ?? null) === 'VERIFIED_HARDWARE'

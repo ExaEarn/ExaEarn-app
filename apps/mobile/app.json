@@ -38,12 +38,21 @@
       "bundleIdentifier": "exaearn.com",
       "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
-        "NSFaceIDUsageDescription": "Allow ExaEarn to use Face ID to unlock the app."
+        "NSFaceIDUsageDescription": "Allow ExaEarn to use Face ID to unlock the app.",
+        "NSBluetoothAlwaysUsageDescription": "ExaEarn uses Bluetooth to exchange signed SIMUSDT simulation payment messages with a nearby device.",
+        "NSBluetoothPeripheralUsageDescription": "ExaEarn advertises a nearby endpoint for signed SIMUSDT simulation payments."
       }
     },
     "android": {
       "package": "exaearn.com",
       "googleServicesFile": "./google-services.json",
+      "permissions": [
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.BLUETOOTH_SCAN",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.BLUETOOTH_ADVERTISE",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#07050f"
       },
@@ -53,7 +62,9 @@
       "policy": "fingerprint"
     },
     "updates": {
-      "url": "https://u.expo.dev/b26b731a-9072-440a-9d26-a2e827a2d0bb"
+      "url": "https://u.expo.dev/b26b731a-9072-440a-9d26-a2e827a2d0bb",
+      "checkAutomatically": "NEVER",
+      "fallbackToCacheTimeout": 0
     },
     "extra": {
       "eas": {

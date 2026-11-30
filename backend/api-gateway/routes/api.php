@@ -118,6 +118,15 @@ use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Internal\DeveloperRealtimeAuthorityController;
 
+// Published help content and staffing availability are intentionally public;
+// account conversations, ticket records and messages remain authenticated below.
+Route::prefix('v1/support')->middleware('throttle:30,1')->group(function (): void {
+    Route::get('meta', [SupportController::class, 'meta']);
+    Route::get('knowledge-base', [SupportController::class, 'kb']);
+    Route::get('articles/{slug}', [SupportController::class, 'article']);
+    Route::post('articles/{article}/feedback', [SupportController::class, 'articleFeedback'])->middleware('rate.limit');
+});
+
 Route::prefix('v1/market')->middleware('throttle:120,1')->group(function (): void {
     Route::get('symbols', [TradeController::class, 'symbols']);
     Route::get('summary', [TradeController::class, 'summary']);
@@ -797,12 +806,32 @@ Route::middleware([
     Route::post('register', [AuthController::class, 'register']);
     Route::post('account/check', [AuthController::class, 'checkAccount']);
     Route::post('login', [AuthController::class, 'login']);
+    Route::post('auth/smart-access/challenge', [AuthController::class, 'smartAccessChallenge']);
+    Route::post('auth/smart-access/passcode/login', [AuthController::class, 'smartAccessPasscodeLogin']);
+    Route::post('auth/smart-access/passkey/registration-options', [AuthController::class, 'smartAccessPasskeyRegistrationOptions'])->middleware(['auth:sanctum', 'recent.auth']);
+    Route::post('auth/smart-access/passkey/register', [AuthController::class, 'smartAccessPasskeyRegister'])->middleware(['auth:sanctum', 'recent.auth']);
+    Route::post('auth/smart-access/passkey/authentication-options', [AuthController::class, 'smartAccessPasskeyAuthenticationOptions']);
+    Route::post('auth/smart-access/passkey/authenticate', [AuthController::class, 'smartAccessPasskeyAuthenticate']);
+    Route::post('auth/smart-access/passkey/revoke', [AuthController::class, 'smartAccessPasskeyRevoke'])->middleware(['auth:sanctum', 'recent.auth']);
     Route::post('forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:3,1');
     Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
 
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('user', [AuthController::class, 'me']);
         Route::get('me/eligibility', [EligibilityController::class, 'me']);
+        Route::get('auth/smart-access/status', [AuthController::class, 'smartAccessStatus']);
+        Route::post('auth/smart-access/device/enroll', [AuthController::class, 'smartAccessDeviceEnroll'])->middleware('recent.auth');
+        Route::post('auth/smart-access/device/revoke', [AuthController::class, 'smartAccessDeviceRevoke'])->middleware('recent.auth');
+        Route::post('auth/smart-access/offline/authorize', [AuthController::class, 'smartAccessOfflineAuthorize'])->middleware('recent.auth');
+        Route::post('auth/smart-access/offline/renew', [AuthController::class, 'smartAccessOfflineRenew'])->middleware('recent.auth');
+        Route::post('auth/smart-access/offline/revoke', [AuthController::class, 'smartAccessOfflineRevoke'])->middleware('recent.auth');
+        Route::get('auth/smart-access/offline/public-key', [AuthController::class, 'smartAccessOfflinePublicKey']);
+        Route::post('auth/smart-access/preferred-method', [AuthController::class, 'smartAccessPreferredMethod'])->middleware('recent.auth');
+        Route::post('auth/smart-access/sign-out', [AuthController::class, 'smartAccessSignOut'])->middleware('auth:sanctum');
+        Route::post('auth/smart-access/remove-account', [AuthController::class, 'smartAccessRemoveAccount'])->middleware('auth:sanctum');
+        Route::post('auth/smart-access/passcode/enroll', [AuthController::class, 'smartAccessPasscodeEnroll'])->middleware('recent.auth');
+        Route::post('auth/smart-access/passcode/change', [AuthController::class, 'smartAccessPasscodeChange'])->middleware('recent.auth');
+        Route::post('auth/smart-access/passcode/revoke', [AuthController::class, 'smartAccessPasscodeRevoke'])->middleware('recent.auth');
         Route::post('logout', [AuthController::class, 'logout']);
         Route::post('auth/reauthenticate', [AuthController::class, 'reauthenticate'])->middleware('throttle:5,1');
         Route::get('auth/sessions', [AuthController::class, 'sessions']);
@@ -1097,6 +1126,10 @@ Route::middleware(['dev.auth', 'security.layer'])->group(function (): void {
         Route::get('pledges', [CrowdfundingController::class, 'history']);
     });
     Route::prefix('wallet')->group(function (): void {
+        Route::get('send/meta', [\App\Http\Controllers\SendController::class, 'meta'])->middleware('auth:sanctum');
+        Route::post('send/recipient-lookup', [\App\Http\Controllers\SendController::class, 'lookup'])->middleware(['auth:sanctum', 'rate.limit']);
+        Route::post('send/preview', [\App\Http\Controllers\SendController::class, 'preview'])->middleware(['auth:sanctum', 'rate.limit']);
+        Route::post('send/internal-transfer', [\App\Http\Controllers\SendController::class, 'internalTransfer'])->middleware(['auth:sanctum', 'rate.limit']);
         Route::get('balances', [WalletController::class, 'balances']);
         Route::get('deposit-address', [CustodyController::class, 'depositAddress']);
         Route::post('withdrawal-quote', [CustodyController::class, 'withdrawalQuote'])->middleware('rate.limit');
@@ -1503,9 +1536,8 @@ Route::middleware(['dev.auth', 'security.layer'])->group(function (): void {
     });
 
     Route::prefix('v1/support')->middleware('throttle:30,1')->group(function (): void {
-        Route::get('meta', [SupportController::class, 'meta']);
-        Route::get('knowledge-base', [SupportController::class, 'kb']);
         Route::get('chat/availability', [SupportLiveChatController::class, 'availability']);
+        Route::get('chat/conversations', [SupportLiveChatController::class, 'index']);
         Route::post('chat/conversations', [SupportLiveChatController::class, 'start'])->middleware('rate.limit');
         Route::post('chat/conversations/{conversation}/messages', [SupportLiveChatController::class, 'messages'])->middleware('rate.limit');
         Route::get('chat/conversations/{conversation}/replay', [SupportLiveChatController::class, 'replay']);
@@ -1793,6 +1825,7 @@ Route::middleware(['dev.auth', 'security.layer'])->group(function (): void {
             Route::post('tickets/{ticket}/transition', [SupportOperationsController::class, 'transition'])->middleware('check.permission:support.resolve');
             Route::post('tickets/{ticket}/escalate', [SupportOperationsController::class, 'escalate'])->middleware('check.permission:support.escalate');
             Route::get('disputes', [SupportOperationsController::class, 'disputes'])->middleware('check.permission:support.view');
+            Route::get('article-feedback', [SupportOperationsController::class, 'articleFeedback'])->middleware('check.permission:support.view');
             Route::match(['get', 'post'], 'knowledge-base', [SupportOperationsController::class, 'knowledgeBase'])->middleware('check.permission:support.manage_kb');
             Route::match(['get', 'put'], 'live-chat/settings', [SupportLiveChatOperationsController::class, 'settings'])->middleware('check.permission:support.live_chat.manage');
             Route::match(['get', 'post'], 'live-chat/agents', [SupportLiveChatOperationsController::class, 'agents'])->middleware('check.permission:support.live_chat.manage');
@@ -1804,7 +1837,8 @@ Route::middleware(['dev.auth', 'security.layer'])->group(function (): void {
             Route::post('live-chat/conversations/{conversation}/transfer', [SupportLiveChatOperationsController::class, 'transfer'])->middleware('check.permission:support.live_chat.manage');
             Route::post('live-chat/conversations/{conversation}/end', [SupportLiveChatOperationsController::class, 'end'])->middleware('check.permission:support.live_chat.agent');
             Route::post('live-chat/conversations/{conversation}/convert-to-ticket', [SupportLiveChatOperationsController::class, 'convert'])->middleware('check.permission:support.live_chat.agent');
-            Route::match(['get', 'post'], 'live-chat/canned-responses', [SupportLiveChatOperationsController::class, 'canned'])->middleware('check.permission:support.live_chat.manage');
+            Route::get('live-chat/canned-responses', [SupportLiveChatOperationsController::class, 'canned'])->middleware('check.permission:support.view');
+            Route::post('live-chat/canned-responses', [SupportLiveChatOperationsController::class, 'canned'])->middleware(['check.permission:support.live_chat.manage', 'rate.limit']);
             Route::get('live-chat/health', [SupportLiveChatOperationsController::class, 'health'])->middleware('check.permission:support.live_chat.view');
         });
 

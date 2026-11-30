@@ -15,6 +15,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { useSecurityPreferences } from "../context/SecurityPreferencesContext";
 import { fonts } from "../theme/colors";
+import { shouldAutoLock, subscribeAppLock } from "../services/sessionLifecycleModel";
 
 export function SecurityLifecycleGuard({ children }: { children: ReactNode }) {
   const { user, request, logout } = useAuth();
@@ -39,6 +40,10 @@ export function SecurityLifecycleGuard({ children }: { children: ReactNode }) {
     setUsePasswordFallback(false);
   }, [user]);
 
+  useEffect(() => subscribeAppLock(() => {
+    if (user) lock();
+  }), [lock, user]);
+
   useEffect(() => {
     if (!user || !preferencesReady || Platform.OS === "web") {
       setLocked(false);
@@ -54,7 +59,7 @@ export function SecurityLifecycleGuard({ children }: { children: ReactNode }) {
       backgroundedAt.current = null;
       if (backgrounded === null) return;
       const elapsedSeconds = Math.floor((Date.now() - backgrounded) / 1000);
-      if (preferences.autoLockSeconds === 0 || elapsedSeconds >= preferences.autoLockSeconds) lock();
+      if (shouldAutoLock(preferences.autoLockSeconds, elapsedSeconds)) lock();
       else lastInteraction.current = Date.now();
     });
     const inactivityTimer = setInterval(() => {

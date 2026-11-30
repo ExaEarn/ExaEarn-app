@@ -2,6 +2,7 @@ import React, { FormEvent, useCallback, useEffect, useMemo, useState } from "rea
 import { createRoot } from "react-dom/client";
 import { AlertTriangle, ArrowLeft, ArrowRight, Bell, Check, Eye, EyeOff, FileUp, FolderKanban, LockKeyhole, LogOut, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, ApiError } from "./api";
+import { safeInternalRedirect } from "../../../packages/auth/src/redirects.js";
 import { OrganizationKyb } from "./OrganizationKyb";
 import "./styles.css";
 
@@ -60,7 +61,12 @@ function Workspace({user,onLogout}:{user:User;onLogout:()=>void}) {
 
 type AuthMode = 'login'|'signup'|'forgot'|'reset'|'verify';
 const routeMode = ():AuthMode => location.pathname.includes('signup')?'signup':location.pathname.includes('forgot')?'forgot':location.pathname.includes('reset')?'reset':location.pathname.includes('verify')?'verify':'login';
-const safeReturn = () => { const value=new URLSearchParams(location.search).get('returnTo'); if(value&&value.startsWith('/')&&!value.startsWith('//')&&!value.startsWith('/login'))return value; return location.pathname==='/invite'?`${location.pathname}${location.search}`:'/'; };
+const safeReturn = () => {
+  const params = new URLSearchParams(location.search);
+  const invitationToken = location.pathname === '/invite' ? params.get('token') : null;
+  const fallback = invitationToken ? `/invite?token=${encodeURIComponent(invitationToken)}` : '/';
+  return safeInternalRedirect(params.get('returnTo'), ['/invite', '/'], fallback);
+};
 
 function AuthScreen({mode,setMode,onAuthenticated,user}:{mode:AuthMode;setMode:(mode:AuthMode)=>void;onAuthenticated:(user:User)=>void;user?:User|null}) {
   const [show,setShow]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[mfa,setMfa]=useState(false);

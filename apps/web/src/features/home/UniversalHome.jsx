@@ -1,23 +1,49 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowDownLeft, ArrowUpRight, BarChart3, Bell, Bot, Check, ChevronLeft, ChevronRight, Copy, CopyIcon, CreditCard, Eye, EyeOff, HandCoins, Landmark, MoreHorizontal, RefreshCw, Search, Settings, ShieldCheck, Sparkles, Wallet, X } from "lucide-react";
+import { memo, useEffect, useMemo, useState } from "react";
+import {
+  AlertCircle,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Bell,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Eye,
+  EyeOff,
+  MoreHorizontal,
+  RefreshCw,
+  Search,
+  Settings,
+  ShieldCheck,
+  Wallet,
+  X,
+} from "lucide-react";
 import ProfileIdentity from "../../components/profile/ProfileIdentity";
+import aiTradingImage from "../../assets/images/traderAi.jpeg";
+import copyTradingImage from "../../assets/images/copytrading.jpeg";
+import exaCardImage from "../../assets/images/exacard.jpeg";
+import exaPayImage from "../../assets/images/exapay.jpeg";
+import qrScannerImage from "../../assets/images/qrscanner.jpeg";
+import {
+  addHomeMarketPair,
+  homeMarketPreferenceKey,
+  moveHomeMarketPair,
+  normalizeHomeMarkets,
+  selectRankedHomeMarkets,
+} from "./homeDashboardModel.js";
+import earnImage from "../../assets/images/earnOnline.jpeg";
+import moreImage from "../../assets/images/domore.jpeg";
+import { SERVICE_HUB_ROUTE } from "../../pages/More/serviceHubRoute.js";
 import "./universalHome.css";
-import "./homeBrand.css";
 
-const MARKET_TABS = ["Hot", "Gainers", "Losers"];
-const ASSET_LOGOS = {
-  BTC: "https://assets.coincap.io/assets/icons/btc@2x.png",
-  ETH: "https://assets.coincap.io/assets/icons/eth@2x.png",
-  SOL: "https://assets.coincap.io/assets/icons/sol@2x.png",
-  USDT: "https://assets.coincap.io/assets/icons/usdt@2x.png",
-  BNB: "https://assets.coincap.io/assets/icons/bnb@2x.png",
-  XRP: "https://assets.coincap.io/assets/icons/xrp@2x.png",
-};
+const MARKET_TABS = ["Hot", "Gainers", "Losers", "New"];
+const DEFAULT_VISIBLE_WATCHLIST = 3;
 
 function formatMoney(value, currency = "USDT") {
+  if (value === null || value === undefined || value === "") return "--";
   const amount = Number(value);
   if (!Number.isFinite(amount)) return "--";
-  return `${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
+  const formatted = amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return currency ? `${formatted} ${currency}` : formatted;
 }
 
 function formatPrice(value) {
@@ -26,174 +52,422 @@ function formatPrice(value) {
   return amount.toLocaleString(undefined, { minimumFractionDigits: amount < 1 ? 4 : 2, maximumFractionDigits: amount < 1 ? 6 : 2 });
 }
 
-const QuickAction = memo(function QuickAction({ icon: Icon, label, onClick }) {
-  return <button type="button" className="uh-quick-action" onClick={onClick}><span><Icon size={17} aria-hidden="true" /></span><b>{label}</b></button>;
-});
-
-function MarketRows({ pairs, filter, onOpen, onRetry }) {
-  const markets = useMemo(() => {
-    const valid = pairs.map((item) => {
-      const pair = item.pair || [item.base, item.quote].filter(Boolean).join("/");
-      const [base, quote] = pair.split("/");
-      return { ...item, pair, base: item.base || base, quote: item.quote || quote || "USDT" };
-    }).filter((item) => item.pair && Number.isFinite(Number(item.last)) && Number.isFinite(Number(item.change24h)));
-    const preferred = ["BTC", "ETH", "SOL"].map((symbol) => valid.find((item) => item.base === symbol)).filter(Boolean);
-    const candidates = filter === "Hot" && preferred.length ? preferred : [...valid];
-    candidates.sort((left, right) => filter === "Gainers"
-      ? Number(right.change24h) - Number(left.change24h)
-      : filter === "Losers"
-        ? Number(left.change24h) - Number(right.change24h)
-        : Number(right.volume || 0) - Number(left.volume || 0));
-    return candidates.slice(0, 5);
-  }, [filter, pairs]);
-
-  if (!markets.length) return <div className="uh-empty"><AlertCircle size={14} /><span>Market data unavailable</span><button type="button" onClick={onRetry}>Retry</button></div>;
-  return markets.map((item) => {
-    const change = Number(item.change24h);
-    const positive = change >= 0;
-    return (
-      <button className="uh-market-row" type="button" key={item.pair} onClick={() => onOpen("trade", item.pair)}>
-        <span className="uh-asset-icon" aria-hidden="true"><img src={item.logo_url || item.icon_url || ASSET_LOGOS[item.base]} alt="" onError={(event) => { event.currentTarget.hidden = true; event.currentTarget.nextElementSibling.hidden = false; }} /><b hidden>{item.base.slice(0, 1)}</b></span>
-        <span className="uh-market-symbol"><strong>{item.base}</strong><small>{item.base}/{item.quote}</small></span>
-        <span className={`uh-spark ${positive ? "up" : "down"}`} aria-hidden="true"><i /><i /><i /><i /><i /></span>
-        <span className="uh-market-values"><strong>${formatPrice(item.last)}</strong><small className={positive ? "is-positive" : "is-negative"}>{positive ? "+" : ""}{change.toFixed(2)}%</small></span>
-      </button>
-    );
-  });
+function readWatchlist(key) {
+  if (!key) return [];
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(key) || "[]");
+    return Array.isArray(parsed)
+      ? [...new Set(parsed.filter((pair) => typeof pair === "string" && /^[A-Z0-9._-]+\/[A-Z0-9._-]+$/.test(pair)))]
+      : [];
+  } catch {
+    return [];
+  }
 }
 
-function FeatureCard({ icon: Icon, title, description, tone, badge, onClick, disabled }) {
+function writeWatchlist(key, pairs) {
+  if (!key) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(pairs));
+  } catch {
+    // Market preferences are non-critical and remain usable for this session.
+  }
+}
+
+const QuickAction = memo(function QuickAction({ icon: Icon, label, onClick }) {
   return (
-    <button type="button" className={`uh-feature-card ${tone || ""}`} onClick={onClick} disabled={disabled} aria-disabled={disabled || undefined}>
-      <span className="uh-feature-icon"><Icon size={18} aria-hidden="true" /></span>
-      <span><strong>{title}</strong><small>{description}</small></span>
-      {badge ? <em>{badge}</em> : <ChevronRight size={15} aria-hidden="true" />}
+    <button type="button" className={`uh-quick-action ${label === "Deposit" ? "is-priority" : ""}`} onClick={onClick}>
+      <span><Icon size={18} aria-hidden="true" /></span>
+      <b>{label}</b>
+    </button>
+  );
+});
+
+function MarketLogo({ item }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className="uh-asset-icon" aria-hidden="true">
+      {item.logoUrl && !failed
+        ? <img src={item.logoUrl} alt="" onError={() => setFailed(true)} />
+        : <b>{item.base.slice(0, 1)}</b>}
+    </span>
+  );
+}
+
+function MarketValues({ item }) {
+  const positive = item.change >= 0;
+  return (
+    <span className="uh-market-values">
+    <strong>{item.price === null ? "--" : formatPrice(item.price)}</strong>
+      <small className={item.change === null ? "" : positive ? "is-positive" : "is-negative"}>
+        {item.change === null ? "24h unavailable" : `${positive ? "+" : ""}${item.change.toFixed(2)}%`}
+      </small>
+    </span>
+  );
+}
+
+function MarketRows({ markets, filter, offline, onOpen, onRetry }) {
+  const selected = useMemo(() => selectRankedHomeMarkets(markets, filter), [filter, markets]);
+  if (!selected.length) {
+    const message = offline
+      ? "Market data is temporarily unavailable."
+      : !markets.length
+        ? "No active markets are currently listed."
+        : filter === "New"
+          ? "No recent listing data is available."
+          : "Live price and movement data is unavailable.";
+    return (
+      <div className="uh-empty">
+        <AlertCircle size={15} aria-hidden="true" />
+        <span>{message}</span>
+        {filter !== "New" ? <button type="button" onClick={onRetry}>Retry</button> : null}
+      </div>
+    );
+  }
+
+  return selected.map((item) => (
+    <button className="uh-market-row" type="button" key={item.pair} onClick={() => onOpen("trade", item.pair)}>
+      <MarketLogo item={item} />
+      <span className="uh-market-symbol">
+        <strong>{item.base}</strong>
+        <small>{item.name} · {item.pair}</small>
+      </span>
+      <MarketValues item={item} />
+    </button>
+  ));
+}
+
+function Watchlist({ pairs, markets, expanded, onToggleExpanded, onMove, onRemove, onOpen }) {
+  const byPair = useMemo(() => new Map(markets.map((item) => [item.pair, item])), [markets]);
+  const visiblePairs = expanded ? pairs : pairs.slice(0, DEFAULT_VISIBLE_WATCHLIST);
+  return (
+    <section className="uh-watchlist" aria-label="Your selected crypto">
+      <div className="uh-watchlist-heading">
+        <div><h3>Your Crypto</h3><span>Personalized selections · separate from market rankings</span></div>
+        {pairs.length > DEFAULT_VISIBLE_WATCHLIST ? (
+          <button type="button" onClick={onToggleExpanded}>
+            {expanded ? "Show less" : `Show all ${pairs.length}`}
+            {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </button>
+        ) : null}
+      </div>
+      {visiblePairs.map((pair, index) => {
+        const item = byPair.get(pair) || normalizeHomeMarkets([{ pair }])[0];
+        if (!item) return null;
+        return (
+          <div className="uh-watchlist-row" key={pair}>
+            <button type="button" className="uh-market-row" onClick={() => onOpen("trade", pair)} aria-label={`Open ${pair} market`}>
+              <MarketLogo item={item} />
+              <span className="uh-market-symbol"><strong>{item.base}</strong><small>{item.name} · {pair}</small></span>
+              <MarketValues item={item} />
+            </button>
+            <div className="uh-watchlist-controls">
+              <button type="button" onClick={() => onMove(index, -1)} disabled={index === 0} aria-label={`Move ${pair} up`}><ChevronUp size={15} /></button>
+              <button type="button" onClick={() => onMove(index, 1)} disabled={index === pairs.length - 1} aria-label={`Move ${pair} down`}><ChevronDown size={15} /></button>
+              <button type="button" onClick={() => onRemove(pair)} aria-label={`Remove ${pair}`}><X size={15} /></button>
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+function FeatureTile({ title, image, onClick, disabled = false }) {
+  return (
+    <button
+      type="button"
+      className={`uh-feature-tile${disabled ? " is-disabled" : ""}`}
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={disabled ? `${title} is unavailable; eligibility and availability restrictions apply` : `Open ${title}`}
+    >
+      <img src={image} alt="" />
+      {disabled ? <span className="uh-feature-unavailable">Unavailable</span> : null}
     </button>
   );
 }
 
-function ContentCarousel({ items, loading, onNavigate, onInteract, onOpenFeed }) {
-  const [index, setIndex] = useState(0);
-  const startX = useRef(null);
-  useEffect(() => { if (index >= items.length) setIndex(0); }, [index, items.length]);
-  useEffect(() => { if (items[index]) onInteract(items[index], "impression", { position: index }); }, [index, items, onInteract]);
-  if (loading) return <div className="uh-promotion-skeleton" aria-label="Loading recommendations" />;
-  if (!items.length) return null;
-  const item = items[index];
-  const move = (direction) => setIndex((current) => (current + direction + items.length) % items.length);
-  const open = () => { onInteract(item, "click", { position: index }); if (item.cta_route) onNavigate(item.cta_route, item.cta_payload); };
-  return <section className="uh-content-carousel" aria-roledescription="carousel" aria-label="Recommended content" onTouchStart={(event) => { startX.current = event.touches[0].clientX; }} onTouchEnd={(event) => { if (startX.current == null) return; const delta = event.changedTouches[0].clientX - startX.current; if (Math.abs(delta) > 45) move(delta > 0 ? -1 : 1); startX.current = null; }}>
-    <article className="uh-promotion">
-      <button type="button" className="uh-promotion-main" onClick={open}><span><small>{item.badge || item.type?.replaceAll("_", " ") || "FOR YOU"}</small><strong>{item.title}</strong>{item.subtitle || item.body ? <em>{item.subtitle || item.body}</em> : null}</span><b>{item.cta_label || "View Details"}<ChevronRight size={13} /></b></button>
-      <button type="button" className="uh-promotion-menu" onClick={() => onInteract(item, "dismiss", { position: index })} aria-label="Hide this recommendation"><MoreHorizontal size={17} /></button>
-    </article>
-    <footer><div>{items.map((entry, itemIndex) => <button type="button" key={entry.id} className={itemIndex === index ? "active" : ""} onClick={() => setIndex(itemIndex)} aria-label={`Show recommendation ${itemIndex + 1}`} aria-current={itemIndex === index ? "true" : undefined} />)}</div><span>{items.length > 1 ? <><button type="button" onClick={() => move(-1)} aria-label="Previous"><ChevronLeft /></button><button type="button" onClick={() => move(1)} aria-label="Next"><ChevronRight /></button></> : null}<button type="button" onClick={onOpenFeed}>For You</button></span></footer>
-  </section>;
+function ContentCampaign({ items, loading, error, onNavigate, onInteract, onOpenFeed }) {
+  const item = items[0];
+  useEffect(() => {
+    if (item) onInteract(item, "impression", { position: 0 });
+  }, [item, onInteract]);
+  if (loading) return <div className="uh-promotion-skeleton" aria-label="Loading personalized campaign" />;
+  if (error) return <p className="uh-campaign-unavailable" role="status">{error}</p>;
+  if (!item) return null;
+
+  const canNavigate = Boolean(item.cta_route);
+  return (
+    <section className="uh-campaign" aria-label="Personalized campaign">
+      <button
+        type="button"
+        className="uh-campaign-main"
+        onClick={() => {
+          onInteract(item, "click", { position: 0 });
+          if (canNavigate) onNavigate(item.cta_route, item.cta_payload);
+        }}
+        disabled={!canNavigate}
+      >
+        <span className="uh-campaign-copy">
+          <small>{item.badge || item.type?.replaceAll("_", " ") || "FOR YOU"}</small>
+          <strong>{item.title}</strong>
+          {item.subtitle || item.body ? <em>{item.subtitle || item.body}</em> : null}
+        </span>
+        <b>{item.cta_label || "View Details"}<ChevronRight size={14} aria-hidden="true" /></b>
+      </button>
+      <button type="button" className="uh-campaign-dismiss" onClick={() => onInteract(item, "dismiss", { position: 0 })} aria-label="Hide this recommendation">
+        <MoreHorizontal size={18} />
+      </button>
+      <button type="button" className="uh-campaign-feed" onClick={onOpenFeed}>For You</button>
+    </section>
+  );
 }
 
 export default function UniversalHome({
-  user, apiBaseUrl, portfolioValue, portfolioCurrency, portfolioDayPnl, portfolioDayPnlPercent, portfolioLoading, portfolioError, onRetryPortfolio,
-  markets, marketOffline, marketLoading, notifications, notificationLoading,
-  notificationOpen, unreadNotificationCount, onToggleNotifications, onCloseNotifications,
-  onOpenNotification, onNavigate, personalizedContent, personalizedContentLoading, onContentInteraction, criticalAlerts, earnApy, onRetryMarkets, configuration,
+  user,
+  apiBaseUrl,
+  portfolioValue,
+  portfolioCurrency,
+  portfolioDayPnl,
+  portfolioDayPnlPercent,
+  portfolioLoading,
+  portfolioError,
+  onRetryPortfolio,
+  markets = [],
+  marketOffline,
+  marketLoading,
+  notifications = [],
+  notificationLoading,
+  notificationOpen,
+  unreadNotificationCount,
+  notificationError,
+  onRetryNotifications,
+  onToggleNotifications,
+  onCloseNotifications,
+  onOpenNotification,
+  onNavigate,
+  personalizedContent = [],
+  personalizedContentLoading,
+  personalizedContentError,
+  onContentInteraction = () => {},
+  criticalAlerts = [],
+  onRetryMarkets,
+  earnApy,
 }) {
   const [balanceVisible, setBalanceVisible] = useState(true);
   const [marketFilter, setMarketFilter] = useState("Hot");
-  const [uidCopied, setUidCopied] = useState(false);
-  const uid = user?.unique_user_id || user?.uid || user?.id || "Pending";
-  const copyUid = async () => {
-    if (uid === "Pending") return;
-    await navigator.clipboard?.writeText(String(uid));
-    setUidCopied(true);
-    window.setTimeout(() => setUidCopied(false), 1400);
+  const [marketQuery, setMarketQuery] = useState("");
+  const [marketSearchOpen, setMarketSearchOpen] = useState(false);
+  const [addCryptoOpen, setAddCryptoOpen] = useState(false);
+  const [addCryptoQuery, setAddCryptoQuery] = useState("");
+  const [watchlistExpanded, setWatchlistExpanded] = useState(false);
+  const watchlistKey = homeMarketPreferenceKey(user);
+  const [storedWatchlist, setStoredWatchlist] = useState(() => ({ key: watchlistKey, pairs: readWatchlist(watchlistKey) }));
+  const normalizedMarkets = useMemo(() => normalizeHomeMarkets(markets), [markets]);
+  const watchlist = storedWatchlist.key === watchlistKey ? storedWatchlist.pairs : readWatchlist(watchlistKey);
+  const availableMarketPairs = useMemo(() => new Map(normalizedMarkets.map((item) => [item.pair, item])), [normalizedMarkets]);
+  const filteredMarkets = useMemo(() => {
+    const query = addCryptoQuery.trim().toLowerCase();
+    return normalizedMarkets
+      .filter((item) => !watchlist.includes(item.pair))
+      .filter((item) => !query || [item.pair, item.base, item.name].some((value) => String(value).toLowerCase().includes(query)))
+      .slice(0, 8);
+  }, [addCryptoQuery, normalizedMarkets, watchlist]);
+  const headerSearchResults = useMemo(() => {
+    const query = marketQuery.trim().toLowerCase();
+    if (!query) return [];
+    return normalizedMarkets
+      .filter((item) => [item.pair, item.base, item.name].some((value) => String(value).toLowerCase().includes(query)))
+      .slice(0, 4);
+  }, [marketQuery, normalizedMarkets]);
+
+  useEffect(() => {
+    setStoredWatchlist({ key: watchlistKey, pairs: readWatchlist(watchlistKey) });
+  }, [watchlistKey]);
+
+  useEffect(() => {
+    if (storedWatchlist.key === watchlistKey) writeWatchlist(watchlistKey, storedWatchlist.pairs);
+  }, [storedWatchlist, watchlistKey]);
+
+  function updateWatchlist(updater) {
+    setStoredWatchlist((current) => {
+      const currentPairs = current.key === watchlistKey ? current.pairs : readWatchlist(watchlistKey);
+      const next = updater(currentPairs);
+      return { key: watchlistKey, pairs: next };
+    });
+  }
+
+  const submitMarketSearch = (event) => {
+    event.preventDefault();
+    const market = headerSearchResults[0];
+    setMarketSearchOpen(false);
+    if (market) onNavigate("trade", market.pair);
+    else if (marketQuery.trim()) onNavigate("market");
   };
 
   return (
-    <main className={`universal-home mode-${configuration?.experienceMode === "pro" ? "pro" : "lite"}`}>
+    <main className="universal-home">
       <header className="uh-header">
-        <div className="uh-identity">
-          <button type="button" className="uh-avatar" onClick={() => onNavigate("profileAppearance")} aria-label="Open profile"><ProfileIdentity user={user} apiBaseUrl={apiBaseUrl} size="sm" alt="Profile" /></button>
-          <div><small>ExaEarn UID</small><button type="button" onClick={copyUid} aria-label="Copy ExaEarn UID"><strong>{uid}</strong>{uidCopied ? <Check size={12} /> : <CopyIcon size={12} />}</button></div>
-        </div>
+        <button type="button" className="uh-avatar" onClick={() => onNavigate("profileAppearance")} aria-label="Open profile">
+          <ProfileIdentity user={user} apiBaseUrl={apiBaseUrl} size="sm" alt="Profile" />
+        </button>
+        <form className="uh-search-wrap" role="search" onSubmit={submitMarketSearch}>
+          <Search size={16} aria-hidden="true" />
+          <input
+            type="search"
+            value={marketQuery}
+            onChange={(event) => setMarketQuery(event.target.value)}
+            onFocus={() => setMarketSearchOpen(true)}
+            onBlur={() => window.setTimeout(() => setMarketSearchOpen(false), 140)}
+            placeholder="Search markets"
+            aria-label="Search markets"
+          />
+          {marketSearchOpen && marketQuery.trim() ? (
+            <div className="uh-search-results" role="listbox" aria-label="Market search results">
+              {headerSearchResults.length ? headerSearchResults.map((item) => (
+                <button type="button" role="option" aria-selected="false" key={item.pair} onMouseDown={(event) => event.preventDefault()} onClick={() => { setMarketSearchOpen(false); onNavigate("trade", item.pair); }}>
+                  <span><strong>{item.base}</strong><small>{item.name} · {item.pair}</small></span>
+                  <ChevronRight size={15} aria-hidden="true" />
+                </button>
+              )) : <p>No matching live markets.</p>}
+            </div>
+          ) : null}
+        </form>
         <div className="uh-header-actions">
-          <button type="button" onClick={() => onNavigate("market")} aria-label="Search markets"><Search size={18} /></button>
+          <button type="button" onClick={() => onNavigate("exapay")} aria-label="QR Scanner: open ExaPay QR tools; camera scanning is unavailable in this web build" title="QR Scanner · ExaPay QR tools"><img src={qrScannerImage} alt="" /></button>
+          <button type="button" onClick={() => onNavigate("settings")} aria-label="Open settings"><Settings size={18} aria-hidden="true" /></button>
           <div className="uh-notification-wrap">
             <button type="button" onClick={onToggleNotifications} aria-label="Open notifications" aria-expanded={notificationOpen}>
-              <Bell size={18} />{unreadNotificationCount ? <span>{unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}</span> : null}
+              <Bell size={18} aria-hidden="true" />
+              {unreadNotificationCount ? <span>{unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}</span> : null}
             </button>
             {notificationOpen ? (
               <section className="uh-notification-tray" aria-label="Notifications">
                 <header><strong>Notifications</strong><button type="button" onClick={onCloseNotifications} aria-label="Close notifications"><X size={16} /></button></header>
-                {notificationLoading ? <p>Loading notifications...</p> : notifications.length ? notifications.slice(0, 6).map((item) => (
+                {notificationLoading ? <p>Loading notifications...</p> : notificationError ? <p role="status">{notificationError} <button type="button" onClick={onRetryNotifications}>Retry</button></p> : notifications.length ? notifications.slice(0, 6).map((item) => (
                   <button type="button" key={item.id} onClick={() => onOpenNotification(item)}><strong>{item.title || "Account update"}</strong><small>{item.message || "Open to view details."}</small></button>
                 )) : <p>You are all caught up.</p>}
               </section>
             ) : null}
           </div>
-          <button type="button" onClick={() => onNavigate("settings")} aria-label="Open settings"><Settings size={18} /></button>
         </div>
       </header>
 
       <section className="uh-portfolio" aria-label="Portfolio overview">
         <div className="uh-portfolio-heading">
           <span>Total Portfolio Value</span>
-          <button type="button" onClick={() => setBalanceVisible((visible) => !visible)} aria-label={balanceVisible ? "Hide balance" : "Show balance"}>{balanceVisible ? <Eye size={16} /> : <EyeOff size={16} />}</button>
+          <button type="button" onClick={() => setBalanceVisible((visible) => !visible)} aria-label={balanceVisible ? "Hide balance" : "Show balance"}>
+            {balanceVisible ? <Eye size={16} /> : <EyeOff size={16} />}
+          </button>
         </div>
         <div className="uh-portfolio-core">
           <div>
-            {portfolioLoading ? <span className="uh-balance-skeleton" /> : <div className="uh-balance">{balanceVisible ? formatMoney(portfolioValue, portfolioCurrency) : "••••••"}</div>}
-            <div className={`uh-day-pnl ${Number(portfolioDayPnl) < 0 ? "negative" : ""}`}><span>Today's PnL</span><strong>{portfolioDayPnl == null ? "Unavailable" : `${Number(portfolioDayPnl) >= 0 ? "+" : ""}${formatMoney(portfolioDayPnl, portfolioCurrency)}`}</strong>{portfolioDayPnlPercent != null ? <small>{Number(portfolioDayPnlPercent) >= 0 ? "+" : ""}{Number(portfolioDayPnlPercent).toFixed(2)}%</small> : null}</div>
+            {portfolioLoading ? <span className="uh-balance-skeleton" /> : (
+              <div className="uh-balance">{balanceVisible ? portfolioError ? "Unavailable" : formatMoney(portfolioValue, portfolioCurrency) : "••••••"}</div>
+            )}
+            <div className={`uh-day-pnl ${Number(portfolioDayPnl) < 0 ? "negative" : ""}`}>
+              <span>Today’s P&amp;L</span>
+              <strong>{portfolioDayPnl == null || portfolioError ? "Unavailable" : `${Number(portfolioDayPnl) >= 0 ? "+" : ""}${formatMoney(portfolioDayPnl, portfolioCurrency)}`}</strong>
+              {portfolioDayPnlPercent != null && !portfolioError ? <small>{Number(portfolioDayPnlPercent) >= 0 ? "+" : ""}{Number(portfolioDayPnlPercent).toFixed(2)}%</small> : null}
+            </div>
           </div>
-          <button type="button" className="uh-assets-link" onClick={() => onNavigate("assets")}>Assets <ChevronRight size={13} /></button>
+          <button type="button" className="uh-assets-link" onClick={() => onNavigate("assets")}>Assets <ChevronRight size={14} /></button>
         </div>
         {portfolioError ? <button type="button" className="uh-inline-error" onClick={onRetryPortfolio}>Portfolio unavailable · Retry</button> : null}
+        {criticalAlerts.length ? (
+          <button type="button" className="uh-alert" onClick={() => onNavigate(criticalAlerts[0].kind === "security" ? "settings" : "transactions")}>
+            <ShieldCheck size={16} aria-hidden="true" /><span><strong>{criticalAlerts[0].title}</strong><small>{criticalAlerts[0].message}</small></span><ChevronRight size={14} aria-hidden="true" />
+          </button>
+        ) : null}
       </section>
 
-      <nav className="uh-actions" aria-label="Primary financial actions">
+      <nav className="uh-actions" aria-label="Financial actions">
         <QuickAction icon={ArrowDownLeft} label="Deposit" onClick={() => onNavigate("addFunds")} />
         <QuickAction icon={ArrowUpRight} label="Withdraw" onClick={() => onNavigate("withdraw")} />
         <QuickAction icon={RefreshCw} label="Convert" onClick={() => onNavigate("swap")} />
         <QuickAction icon={Wallet} label="Transfer" onClick={() => onNavigate("send")} />
       </nav>
 
-      {criticalAlerts.length ? <button type="button" className="uh-alert" onClick={() => onNavigate(criticalAlerts[0].kind === "security" ? "settings" : "transactions")}><ShieldCheck size={16} /><span><strong>{criticalAlerts[0].title}</strong><small>{criticalAlerts[0].message}</small></span><ChevronRight size={14} /></button> : null}
-
-      <section className="uh-module uh-buy-trade">
-        <div className="uh-module-head"><h2>Buy & Trade</h2></div>
-        <div className="uh-trade-grid">
-          <FeatureCard icon={Landmark} title="Buy Crypto" description="Bank, Card, P2P" tone="gold" onClick={() => onNavigate("addFunds")} />
-          <FeatureCard icon={BarChart3} title="Trade Crypto" description="Spot, Futures & more" tone="violet" onClick={() => onNavigate("trade")} />
-        </div>
-      </section>
-
       <section className="uh-module uh-markets">
-        <div className="uh-module-head"><h2>Markets</h2><button type="button" onClick={() => onNavigate("market")}>View Markets <ChevronRight size={13} /></button></div>
-        <div className="uh-market-tabs" role="tablist" aria-label="Market filters">
-          {MARKET_TABS.map((tab) => <button type="button" role="tab" aria-selected={marketFilter === tab} className={marketFilter === tab ? "active" : ""} key={tab} onClick={() => setMarketFilter(tab)}>{tab}</button>)}
+        <div className="uh-module-head">
+          <h2>Markets</h2>
+          <div className="uh-market-head-actions">
+            <button type="button" onClick={() => { setAddCryptoOpen((open) => !open); setAddCryptoQuery(""); }} aria-expanded={addCryptoOpen}><span aria-hidden="true">+</span> Add Crypto</button>
+            <button type="button" onClick={() => onNavigate("market")}>View All Markets <ChevronRight size={14} /></button>
+          </div>
+        </div>
+        <div className="uh-market-tabs" role="tablist" aria-label="Market categories">
+          {MARKET_TABS.map((tab) => (
+            <button type="button" role="tab" aria-selected={marketFilter === tab} className={marketFilter === tab ? "active" : ""} key={tab} onClick={() => setMarketFilter(tab)}>{tab}</button>
+          ))}
           {marketOffline ? <em>Delayed</em> : null}
         </div>
-        {marketLoading ? <div className="uh-market-loading"><i /><i /><i /></div> : <MarketRows pairs={markets} filter={marketFilter} onOpen={onNavigate} onRetry={onRetryMarkets} />}
+        {addCryptoOpen ? (
+          <div className="uh-add-crypto" role="group" aria-label="Add crypto to your watchlist">
+            <label>
+              <Search size={15} aria-hidden="true" />
+              <input autoFocus type="search" value={addCryptoQuery} onChange={(event) => setAddCryptoQuery(event.target.value)} placeholder="Search supported markets" aria-label="Search crypto markets" />
+              <button type="button" onClick={() => setAddCryptoOpen(false)} aria-label="Close add crypto"><X size={16} /></button>
+            </label>
+            <div className="uh-add-crypto-results">
+              {filteredMarkets.length ? filteredMarkets.map((item) => (
+                <button type="button" key={item.pair} onClick={() => { updateWatchlist((current) => addHomeMarketPair(current, item.pair)); setAddCryptoOpen(false); setAddCryptoQuery(""); }}>
+                  <span><strong>{item.base}</strong><small>{item.name} · {item.pair}</small></span>
+                  <span>{item.price === null ? "--" : formatPrice(item.price)}<b>+</b></span>
+                </button>
+              )) : <p>{normalizedMarkets.length ? "No available markets match that search." : "Live market data is not available to add."}</p>}
+            </div>
+          </div>
+        ) : null}
+        {marketLoading ? <div className="uh-market-loading" aria-label="Loading market prices"><i /><i /><i /></div> : (
+          <MarketRows markets={normalizedMarkets} filter={marketFilter} offline={marketOffline} onOpen={onNavigate} onRetry={onRetryMarkets} />
+        )}
+        {watchlist.length ? (
+          <Watchlist
+            pairs={watchlist}
+            markets={normalizedMarkets}
+            expanded={watchlistExpanded}
+            onToggleExpanded={() => setWatchlistExpanded((expanded) => !expanded)}
+            onOpen={onNavigate}
+            onRemove={(pair) => updateWatchlist((current) => current.filter((entry) => entry !== pair))}
+            onMove={(index, direction) => updateWatchlist((current) => {
+              return moveHomeMarketPair(current, index, direction);
+            })}
+          />
+        ) : null}
+        {!marketLoading && watchlist.length > 0 && watchlist.some((pair) => !availableMarketPairs.has(pair)) ? (
+          <p className="uh-watchlist-status">Some selected markets are not in the current live feed.</p>
+        ) : null}
       </section>
 
       <section className="uh-module uh-smart">
         <div className="uh-module-head"><h2>Smart Trading</h2></div>
         <div className="uh-feature-grid">
-          <FeatureCard icon={Bot} title="ExaAI" description="Market intelligence" tone="cyan" badge="BETA" onClick={() => onNavigate("aiAssistant")} />
-          <FeatureCard icon={Copy} title="Copy Trading" description="Eligible strategies" tone="purple" badge="PRIVATE BETA" disabled />
+          <FeatureTile title="AI Trading" image={aiTradingImage} onClick={() => onNavigate("aiAssistant")} />
+          <FeatureTile title="Copy Trading" image={copyTradingImage} disabled />
         </div>
       </section>
 
       <section className="uh-module uh-services">
-        <div className="uh-module-head"><h2>Earn & More</h2><button type="button" onClick={() => onNavigate("more")}>All Services <ChevronRight size={13} /></button></div>
+        <div className="uh-module-head"><h2>Earn &amp; More</h2><button type="button" onClick={() => onNavigate(SERVICE_HUB_ROUTE)}>All Services <ChevronRight size={14} /></button></div>
         <div className="uh-service-grid">
-          <button type="button" onClick={() => onNavigate("staking")}><HandCoins size={18} /><strong>Earn</strong><small>{earnApy ? `Up to ${earnApy}% APY` : "Explore products"}</small></button>
-          <button type="button" onClick={() => onNavigate("exapay")}><Wallet size={18} /><strong>ExaPay</strong><small>Fast payments</small></button>
-          <button type="button" onClick={() => onNavigate("exacard")}><CreditCard size={18} /><strong>ExaCard</strong><small>Spend eligible funds</small></button>
-          <button type="button" onClick={() => onNavigate("more")}><Sparkles size={18} /><strong>More</strong><small>All services</small></button>
+          <button type="button" onClick={() => onNavigate("staking")} aria-label="Open Earn">
+            <img src={earnImage} alt="" /><strong>Earn</strong>
+            {earnApy != null ? <small>Up to {earnApy}% APY</small> : null}
+          </button>
+          <button type="button" onClick={() => onNavigate("exapay")} aria-label="Open ExaPay">
+            <img className="uh-exapay-image" src={exaPayImage} alt="ExaPay" />
+          </button>
+          <button type="button" onClick={() => onNavigate("exacard")} aria-label="Open ExaCard">
+            <img src={exaCardImage} alt="" /><strong>ExaCard</strong>
+          </button>
+          <button type="button" onClick={() => onNavigate(SERVICE_HUB_ROUTE)} aria-label="Open More services">
+            <img src={moreImage} alt="" /><strong>More</strong>
+          </button>
         </div>
       </section>
 
-      <ContentCarousel items={personalizedContent || []} loading={personalizedContentLoading} onNavigate={onNavigate} onInteract={onContentInteraction} onOpenFeed={() => onNavigate("forYou")} />
+      <ContentCampaign items={personalizedContent} loading={personalizedContentLoading} error={personalizedContentError} onNavigate={onNavigate} onInteract={onContentInteraction} onOpenFeed={() => onNavigate("forYou")} />
     </main>
   );
 }

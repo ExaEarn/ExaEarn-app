@@ -78,11 +78,21 @@ function unwrap(value: unknown): unknown { const item = record(value); return it
 function readState(raw: string | null, deviceUuid: string): TransferJournalState {
   if (raw === null) return { version: 1, deviceUuid, nextCounter: 1, outputs: {}, pending: {}, acceptedTransfers: [], seenNonces: [] };
   const state = JSON.parse(raw) as TransferJournalState;
-  if (state.version !== 1 || state.deviceUuid !== deviceUuid || !Number.isSafeInteger(state.nextCounter)
+  if (state.version !== 1 || state.deviceUuid !== deviceUuid || !Number.isSafeInteger(state.nextCounter) || state.nextCounter < 1
     || !state.outputs || !state.pending || !Array.isArray(state.acceptedTransfers) || !Array.isArray(state.seenNonces)) {
     throw new Error("The encrypted transfer journal is invalid; preserve it for recovery.");
   }
+  if (new Set(state.acceptedTransfers).size !== state.acceptedTransfers.length
+    || new Set(state.seenNonces).size !== state.seenNonces.length) {
+    throw new Error("The protected transfer replay state is inconsistent; preserve it for recovery.");
+  }
   return state;
+}
+
+function assertProtectedCounterAdvance(previous: number, next: number) {
+  if (!Number.isSafeInteger(previous) || !Number.isSafeInteger(next) || previous < 1 || next !== previous + 1) {
+    throw new Error("The protected transfer counter advanced outside the single-step anti-rollback boundary.");
+  }
 }
 function storageKey(accountId: string, deviceUuid: string) {
   if (!/^[A-Za-z0-9._:-]{1,100}$/.test(accountId) || !UUID.test(deviceUuid)) throw new Error("Invalid SIMUSDT journal scope.");
@@ -249,6 +259,7 @@ export function createExaPayOfflineTransferJournal(deps: OfflineTransferJournalD
       const pending: PendingTransfer = { transfer: { canonical_payload: canonicalOfflineTransferCommitment(commitment), sender_signature: "", sender_certificate: input.senderCertificate },
         recipientRequest: input.recipient,
         inputOutputUuid: outputId, sourceInstrument: output.sourceInstrument, lineageEvidence: output.lineageEvidence, state: "prepared" };
+      assertProtectedCounterAdvance(state.nextCounter, state.nextCounter + 1);
       const next: TransferJournalState = { ...state, nextCounter: state.nextCounter + 1,
         outputs: { ...state.outputs, [outputId]: { ...output, status: "reserved" } },
         pending: { ...state.pending, [commitment.transfer_uuid]: pending } };

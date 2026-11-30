@@ -2,16 +2,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AppState, Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import * as ScreenCapture from "expo-screen-capture";
+import {
+  DEFAULT_SECURITY_PREFERENCES,
+  parseSecurityPreferences,
+  serializeSecurityPreferences,
+  type AutoLockSeconds,
+  type SecurityPreferences,
+} from "./securityPreferencesModel";
 
-export type AutoLockSeconds = 0 | 30 | 60 | 300;
-
-export type SecurityPreferences = {
-  autoLockSeconds: AutoLockSeconds;
-  biometricUnlock: boolean;
-  hideBalances: boolean;
-  privateNotifications: boolean;
-  screenshotProtection: boolean;
-};
+export type { AutoLockSeconds, SecurityPreferences } from "./securityPreferencesModel";
 
 type SecurityPreferencesContextValue = {
   preferences: SecurityPreferences;
@@ -30,36 +29,8 @@ const STORAGE_KEY = "exaearn.security.preferences.v1";
 const STORAGE_OPTIONS: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
 };
-const defaults: SecurityPreferences = {
-  autoLockSeconds: 0,
-  biometricUnlock: false,
-  hideBalances: false,
-  privateNotifications: true,
-  screenshotProtection: false,
-};
+const defaults = DEFAULT_SECURITY_PREFERENCES;
 const SecurityPreferencesContext = createContext<SecurityPreferencesContextValue | null>(null);
-
-function isAutoLockSeconds(value: unknown): value is AutoLockSeconds {
-  return value === 0 || value === 30 || value === 60 || value === 300;
-}
-
-function parsePreferences(value: string | null): SecurityPreferences {
-  if (!value) return defaults;
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (!parsed || typeof parsed !== "object") return defaults;
-    const source = parsed as Partial<SecurityPreferences>;
-    return {
-      autoLockSeconds: isAutoLockSeconds(source.autoLockSeconds) ? source.autoLockSeconds : defaults.autoLockSeconds,
-      biometricUnlock: typeof source.biometricUnlock === "boolean" ? source.biometricUnlock : defaults.biometricUnlock,
-      hideBalances: typeof source.hideBalances === "boolean" ? source.hideBalances : defaults.hideBalances,
-      privateNotifications: typeof source.privateNotifications === "boolean" ? source.privateNotifications : defaults.privateNotifications,
-      screenshotProtection: typeof source.screenshotProtection === "boolean" ? source.screenshotProtection : defaults.screenshotProtection,
-    };
-  } catch {
-    return defaults;
-  }
-}
 
 export function SecurityPreferencesProvider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState(defaults);
@@ -85,7 +56,7 @@ export function SecurityPreferencesProvider({ children }: { children: ReactNode 
         if (!active) return;
         setSecureStorageAvailable(available);
         if (available) {
-          setPreferences(parsePreferences(await SecureStore.getItemAsync(STORAGE_KEY, STORAGE_OPTIONS)));
+          setPreferences(parseSecurityPreferences(await SecureStore.getItemAsync(STORAGE_KEY, STORAGE_OPTIONS)));
         } else {
           setPreferencesError("OS-backed secure storage is unavailable on this device.");
         }
@@ -169,7 +140,7 @@ export function SecurityPreferencesProvider({ children }: { children: ReactNode 
     const next = { ...preferences, [key]: value };
     if (Platform.OS !== "web") {
       if (!secureStorageAvailable) throw new Error("Secure device storage is unavailable; this preference was not saved.");
-      await SecureStore.setItemAsync(STORAGE_KEY, JSON.stringify(next), STORAGE_OPTIONS);
+      await SecureStore.setItemAsync(STORAGE_KEY, serializeSecurityPreferences(next), STORAGE_OPTIONS);
     }
     setPreferences(next);
     setPreferencesError("");

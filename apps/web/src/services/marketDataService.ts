@@ -62,14 +62,9 @@ export const marketDataService = {
   toApiSymbol,
 
   async getMarkets(request: ApiRequest): Promise<TradingPair[]> {
-    try {
-      const payload = await request('/api/v1/market/tickers', publicMarketRequestOptions());
-      const rows = Array.isArray(payload?.data) ? payload.data : [];
-      return rows.map(normalizeMarket);
-    } catch (error) {
-      console.warn('ExaEarn market snapshot is unavailable.', error);
-      return [];
-    }
+    const payload = await request('/api/v1/market/tickers', publicMarketRequestOptions());
+    const rows = Array.isArray(payload?.data) ? payload.data : [];
+    return rows.map(normalizeMarket);
   },
 
   async getCandles(

@@ -14,7 +14,7 @@ test("passcode indicators always contain seven masked positions", () => {
 
 test("offline access hides network-dependent methods", () => {
   assert.deepEqual(visibleSmartAccessMethods(true), ["biometric", "device-pin"]);
-  assert.deepEqual(visibleSmartAccessMethods(false), ["passkey", "biometric", "device-pin", "password"]);
+  assert.deepEqual(visibleSmartAccessMethods(false), ["biometric", "device-pin", "password"]);
 });
 
 test("only the existing account-password flow can create a session", () => {

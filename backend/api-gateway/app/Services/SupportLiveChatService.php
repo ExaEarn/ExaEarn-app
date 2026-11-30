@@ -91,6 +91,12 @@ class SupportLiveChatService
         if ($waiting >= (int) $settings['max_waiting_conversations']) {
             return $this->unavailable('CAPACITY_REACHED', 'The support queue is full. Please create a support ticket.', $settings);
         }
+        $hasStaffedAgents = $this->freshAgents()
+            ->where(fn ($query) => $query->whereNull('default_queue_id')->orWhere('default_queue_id', $queue->id))
+            ->exists();
+        if (!$hasStaffedAgents) {
+            return $this->unavailable('OFFLINE', 'No support agents are currently available. Please create a support ticket.', $settings);
+        }
         $agents = $this->availableAgents($queue, $settings)->count();
         if ($agents < 1) {
             return ['live_chat_enabled' => true, 'status' => 'BUSY', 'queue_available' => true, 'estimated_wait' => null, 'offline_fallback' => 'ticket'];

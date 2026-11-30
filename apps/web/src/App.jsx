@@ -13,6 +13,7 @@ import {
   GraduationCap,
   HandCoins,
   Handshake,
+  House,
   Leaf,
   LogOut,
   ShieldCheck,
@@ -28,6 +29,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { SERVICE_HUB_ROUTE } from "./pages/More/serviceHubRoute.js";
 import Image from "./assets/Image";
 import SplashScreen from "./components/SplashScreen";
 import LanguageSwitcher from "./components/language/LanguageSwitcher.jsx";
@@ -41,12 +43,10 @@ import Register from "./pages/auth/Register";
 import { isLocalApiPreview } from "./config/apiConfig";
 import DashboardCustomizer from "./features/dashboard/DashboardCustomizer";
 import { defaultDashboardPreferences, loadDashboard, resetDashboard, saveDashboard } from "./features/dashboard/dashboardApi";
-import ResponsiveDashboard from "./features/dashboard/ResponsiveDashboard";
 import UniversalHome from "./features/home/UniversalHome";
 import ForYouFeed from "./features/home/ForYouFeed";
 import { usePersonalizedContent } from "./features/home/usePersonalizedContent";
 import { resolveHomeConfiguration } from "./features/home/homePersonalization";
-import { useResponsive } from "./hooks/useResponsive";
 import { readSecurityPreferences, SECURITY_PREFERENCES_EVENT } from "./security/securityPreferences";
 import "./features/dashboard/dashboard.css";
 import "./features/dashboard/criticalAlerts.css";
@@ -104,7 +104,7 @@ const Send = lazy(() => import("./pages/Send/Send"));
 const Swap = lazy(() => import("./pages/Swap/Swap"));
 const Withdraw = lazy(() => import("./pages/Withdraw/Withdraw"));
 const FiatWithdrawalPage = lazy(() => import("./pages/Withdraw/FiatWithdrawalPage"));
-const MorePage = lazy(() => import("./pages/More/MorePage"));
+const MorePage = lazy(() => import("./pages/More/ServicesHub"));
 const ExaCardPage = lazy(() => import("./pages/ExaCard/ExaCardPage"));
 const ExaPayMerchantPage = lazy(() => import("./pages/ExaPay/ExaPayMerchantPage"));
 const ExaPayHomePage = lazy(() => import("./pages/ExaPay/ExaPayHomePage"));
@@ -117,7 +117,7 @@ const ExaPayPaymentResultPage = lazy(() => import("./pages/ExaPay/ExaPayPaymentR
 const AITradingAssistantPage = lazy(() => import("./pages/AI/AITradingAssistantPage"));
 const SupportCenter = lazy(() => import("./pages/Support/SupportCenter"));
 const LiveSupportChat = lazy(() => import("./pages/Support/LiveSupportChat"));
-const HelpSupportCenter = lazy(() => import("./pages/Support/HelpSupportCenter"));
+const HelpSupportCenter = lazy(() => import("./pages/Support/IntegratedHelpCenter"));
 const KYCVerification = lazy(() => import("./pages/KYC/KYCVerification"));
 const ReferralProgram = lazy(() => import("./pages/Referral/ReferralProgram"));
 const NotificationSettings = lazy(() => import("./pages/Notifications/NotificationSettings"));
@@ -453,7 +453,6 @@ function getAuthUrl(page) {
 export default function App() {
   const { user, setUser, logout, apiBaseUrl, request } = useAuth();
   const personalizedContent = usePersonalizedContent(request, Boolean(user));
-  const { isDesktop } = useResponsive();
   const { t } = useLanguage();
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [authPage, setAuthPageState] = useState(getAuthPageFromLocation);
@@ -494,6 +493,7 @@ export default function App() {
   const [rewardBusy, setRewardBusy] = useState(false);
   const [lastReward, setLastReward] = useState(null);
   const [notifications, setNotifications] = useState([]);
+  const [notificationError, setNotificationError] = useState("");
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [dashboardPreferences, setDashboardPreferences] = useState(defaultDashboardPreferences);
@@ -507,6 +507,17 @@ export default function App() {
   const [homeMarketFilter, setHomeMarketFilter] = useState("Top");
   const [homeMarketPickerOpen, setHomeMarketPickerOpen] = useState(false);
   const [homeMarketSearch, setHomeMarketSearch] = useState("");
+
+  useEffect(() => {
+    const handleSupportNavigate = (event) => {
+      const page = event.detail?.page;
+      if (!['supportCenter', 'helpSupportCenter', 'liveSupportChat'].includes(page)) return;
+      setHelpReturnPage(currentPage);
+      setCurrentPage(page);
+    };
+    window.addEventListener("exaearn:support:navigate", handleSupportNavigate);
+    return () => window.removeEventListener("exaearn:support:navigate", handleSupportNavigate);
+  }, [currentPage]);
 
   useEffect(() => {
     const updatePreferences = (event) => {
@@ -838,15 +849,17 @@ export default function App() {
   const loadNotifications = useCallback(async () => {
     if (!user) {
       setNotifications([]);
+      setNotificationError("");
       return;
     }
 
     setNotificationLoading(true);
+    setNotificationError("");
     try {
       const payload = await request("/api/notifications?per_page=8", { method: "GET" });
       setNotifications(normalizeNotifications(payload));
-    } catch {
-      setNotifications([]);
+    } catch (error) {
+      setNotificationError(error?.message || "Notifications are temporarily unavailable.");
     } finally {
       setNotificationLoading(false);
     }
@@ -869,13 +882,19 @@ export default function App() {
     setCurrentPage("activityCenter");
   }, [loadNotifications]);
 
+  const toggleNotificationTray = useCallback(() => {
+    if (!notificationOpen) void loadNotifications();
+    setNotificationOpen((open) => !open);
+  }, [loadNotifications, notificationOpen]);
+
   const openNotification = useCallback(async (notification) => {
     if (!notification?.id) return;
 
     try {
       await request(`/api/notifications/${notification.id}/read`, { method: "PUT" });
-    } catch {
-      // Keep the tray usable even if the read receipt fails.
+    } catch (error) {
+      setNotificationError(error?.message || "Unable to update this notification.");
+      return;
     }
 
     setNotifications((items) =>
@@ -1279,7 +1298,7 @@ export default function App() {
     return <Rewards onBack={() => setCurrentPage("home")} />;
   }
   if (currentPage === "assets") {
-    return withHistoryShortcut(
+    return (
       <ResponsiveAssetsPage
         AssetsComponent={Assets}
         user={user}
@@ -1289,8 +1308,11 @@ export default function App() {
         unreadNotifications={unreadNotificationCount}
         onNavigate={setCurrentPage}
         onNotificationOpen={() => setNotificationOpen(true)}
-        showAiQuickLaunch={showAiQuickLaunch}
-        onAiAssistantOpen={() => setCurrentPage("aiAssistant")}
+        onOpenTransactions={() => {
+          setTransactionsReturnPage("assets");
+          setCurrentPage("transactions");
+        }}
+        onOpenTrade={() => setCurrentPage("trade")}
         onBack={() => setCurrentPage("home")}
         onOpenSend={() => setCurrentPage("send")}
         onOpenAddFunds={() => setCurrentPage("addFunds")}
@@ -1488,28 +1510,22 @@ export default function App() {
   if (currentPage === "fiatWithdrawal") {
     return withHistoryShortcut(<FiatWithdrawalPage onBack={() => setCurrentPage("withdraw")} />);
   }
-  if (currentPage === "more") {
+  if (currentPage === SERVICE_HUB_ROUTE) {
     return (
       <MorePage
         onBack={() => setCurrentPage("home")}
-        onOpenRewards={() => setCurrentPage("rewards")}
-        onOpenReferral={() => {
-          setReferralReturnPage("more");
-          setCurrentPage("referralProgram");
+        primaryIntent={homeConfiguration.primaryIntent}
+        selectedIntents={homeConfiguration.selectedIntents}
+        onNavigate={(route) => {
+          if (route === "referralProgram") {
+            setReferralReturnPage(SERVICE_HUB_ROUTE);
+            setCurrentPage(route);
+          } else if (route === "p2pMarketplace") {
+            openP2PPage();
+          } else {
+            setCurrentPage(route);
+          }
         }}
-        onOpenHelpSupport={() => {
-          setHelpReturnPage("more");
-          setCurrentPage("helpSupportCenter");
-        }}
-        onOpenAiAssistant={() => setCurrentPage("aiAssistant")}
-        onOpenToken={() => setCurrentPage("token")}
-        onOpenTransactions={() => {
-          setTransactionsReturnPage("home");
-          setCurrentPage("transactions");
-        }}
-        onOpenSports={() => setCurrentPage("exascout")}
-        onOpenExaCard={() => setCurrentPage("exacard")}
-        onOpenExaPay={() => setCurrentPage("exapay")}
       />
     );
   }
@@ -1650,6 +1666,7 @@ export default function App() {
   if (currentPage === "helpSupportCenter") {
     return (
       <HelpSupportCenter
+        request={request}
         onBack={() => setCurrentPage(helpReturnPage)}
         onOpenTicketCenter={() => setCurrentPage("supportCenter")}
       />
@@ -1741,82 +1758,37 @@ export default function App() {
   return (
     <div className={`home-screen text-white exa-bg dashboard-ecosystem dashboard-ecosystem-${primaryEcosystemClass}`}>
       <div className="home-scroll-area">
-        {isDesktop ? (
-          <ResponsiveDashboard
-            user={user}
-            apiBaseUrl={apiBaseUrl}
-            portfolioValue={portfolioValue}
-            portfolioCurrency={portfolioCurrency}
-            portfolioDayPnl={portfolioDayPnl}
-            portfolioDayPnlPercent={portfolioDayPnlPercent}
-            portfolioLoading={portfolioLoading}
-            portfolioError={portfolioError}
-            onRetryPortfolio={loadHomePortfolio}
-            rewardProgress={rewardProgress}
-            rewardLoading={rewardLoading}
-            rewardBusy={rewardBusy}
-            onClaimReward={claimReward}
-            onOpenRewards={() => { setRewardModalOpen(true); loadRewardHistory(); }}
-            markets={livePairs}
-            marketLoading={marketLoading}
-            marketOffline={marketOffline}
-            onRetryMarkets={refreshMarkets}
-            notifications={notifications}
-            notificationLoading={notificationLoading}
-            notificationOpen={notificationOpen}
-            unreadNotifications={unreadNotificationCount}
-            onToggleNotifications={openNotifications}
-            onCloseNotifications={() => setNotificationOpen(false)}
-            onOpenNotification={openNotification}
-            onPersonalize={() => setDashboardCustomizerOpen(true)}
-            onNavigate={setCurrentPage}
-            personalizedContent={personalizedContent.items}
-            personalizedContentLoading={personalizedContent.loading}
-            onContentInteraction={personalizedContent.interact}
-            criticalAlerts={dashboardCriticalAlerts}
-            earnApy={earnApy}
-            configuration={homeConfiguration}
-            onLogout={logout}
-            showAiQuickLaunch={showAiQuickLaunch}
-            onAiAssistantOpen={() => setCurrentPage("aiAssistant")}
-          />
-        ) : (
-          <UniversalHome
-            user={user}
-            apiBaseUrl={apiBaseUrl}
-            portfolioValue={portfolioValue}
-            portfolioCurrency={portfolioCurrency}
-            portfolioDayPnl={portfolioDayPnl}
-            portfolioDayPnlPercent={portfolioDayPnlPercent}
-            portfolioLoading={portfolioLoading}
-            portfolioError={portfolioError}
-            onRetryPortfolio={loadHomePortfolio}
-            rewardProgress={rewardProgress}
-            rewardLoading={rewardLoading}
-            rewardBusy={rewardBusy}
-            onClaimReward={claimReward}
-            onOpenRewards={() => { setRewardModalOpen(true); loadRewardHistory(); }}
-            markets={livePairs}
-            marketLoading={marketLoading}
-            marketOffline={marketOffline}
-            onRetryMarkets={refreshMarkets}
-            notifications={notifications}
-            notificationLoading={notificationLoading}
-            notificationOpen={notificationOpen}
-            unreadNotificationCount={unreadNotificationCount}
-            onToggleNotifications={openNotifications}
-            onCloseNotifications={() => setNotificationOpen(false)}
-            onOpenNotification={openNotification}
-            onPersonalize={() => setDashboardCustomizerOpen(true)}
-            onNavigate={setCurrentPage}
-            personalizedContent={personalizedContent.items}
-            personalizedContentLoading={personalizedContent.loading}
-            onContentInteraction={personalizedContent.interact}
-            criticalAlerts={dashboardCriticalAlerts}
-            earnApy={earnApy}
-            configuration={homeConfiguration}
-          />
-        )}
+        <UniversalHome
+          user={user}
+          apiBaseUrl={apiBaseUrl}
+          portfolioValue={portfolioValue}
+          portfolioCurrency={portfolioCurrency}
+          portfolioDayPnl={portfolioDayPnl}
+          portfolioDayPnlPercent={portfolioDayPnlPercent}
+          portfolioLoading={portfolioLoading}
+          portfolioError={portfolioError}
+          onRetryPortfolio={loadHomePortfolio}
+          markets={livePairs}
+          marketLoading={marketLoading}
+          marketOffline={marketOffline}
+          onRetryMarkets={refreshMarkets}
+          notifications={notifications}
+          notificationLoading={notificationLoading}
+          notificationError={notificationError}
+          onRetryNotifications={loadNotifications}
+          notificationOpen={notificationOpen}
+          unreadNotificationCount={unreadNotificationCount}
+          onToggleNotifications={toggleNotificationTray}
+          onCloseNotifications={() => setNotificationOpen(false)}
+          onOpenNotification={openNotification}
+          onNavigate={setCurrentPage}
+          personalizedContent={personalizedContent.items}
+          personalizedContentLoading={personalizedContent.loading}
+          personalizedContentError={personalizedContent.error}
+          onContentInteraction={personalizedContent.interact}
+          criticalAlerts={dashboardCriticalAlerts}
+          earnApy={earnApy}
+        />
         <div hidden aria-hidden="true" className="legacy-dashboard-presentation w-full px-0 pt-4 pb-6">
           <div className="home-main-card dashboard-ecosystem-grid p-4 shadow-xl glass-card rounded-3xl sm:p-5">
           <header className="home-profile-card flex items-center justify-between mb-4 sm:mb-6 campaign-card">
@@ -2196,10 +2168,9 @@ export default function App() {
         <div className="w-full px-0">
           <nav className="bottom-nav bottom-nav-fixed">
             <NavItem
-              icon={<img src={Image.earn} alt="Home" className="nav-image nav-image-home" />}
+              icon={<House size={21} />}
               label={t("dashboard.home")}
               active
-              imageIcon
               onClick={() => setCurrentPage("home")}
             />
             <NavItem

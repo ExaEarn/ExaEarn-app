@@ -43,7 +43,7 @@ Artisan::command('kyc:sandbox-check', function (KycProviderService $provider) {
     return self::SUCCESS;
 })->purpose('Run sandbox verification against configured KYC provider/fallback');
 
-Artisan::command('exapay:offline-reconcile-pending {--limit=100}', function (
+Artisan::command('exapay:offline-reconcile-pending {--limit=100} {--retry-limit=3} {--retry-delay=1}', function (
     OfflineReconciliationClaimService $claims,
     OfflineRedemptionService $redemptions,
 ) {
@@ -53,7 +53,10 @@ Artisan::command('exapay:offline-reconcile-pending {--limit=100}', function (
     }
 
     $limit = min(500, max(1, (int) $this->option('limit')));
+    $retryLimit = min(10, max(1, (int) $this->option('retry-limit')));
+    $retryDelaySeconds = min(60, max(0, (int) $this->option('retry-delay')));
     $processed = 0;
+    $failed = 0;
     if ((bool) config('exapay_offline.enabled')) {
         $pending = ExaPayOfflineReconciliationClaim::query()->where(function ($query): void {
             $query->whereIn('status', ['SUBMITTED', 'PENDING'])
@@ -63,29 +66,61 @@ Artisan::command('exapay:offline-reconcile-pending {--limit=100}', function (
                 });
         })->orderBy('id')->limit($limit)->get();
         foreach ($pending as $claim) {
-            try {
-                $claims->evaluate(User::query()->findOrFail($claim->user_id), (string) $claim->claim_uuid);
-                $processed++;
-            } catch (\Throwable $exception) {
-                Log::warning('ExaPay offline claim recovery attempt failed.', [
-                    'claim_uuid' => $claim->claim_uuid, 'exception_class' => $exception::class,
-                ]);
+            $completed = false;
+            for ($attempt = 1; $attempt <= $retryLimit && !$completed; $attempt++) {
+                try {
+                    $claims->evaluate(User::query()->findOrFail($claim->user_id), (string) $claim->claim_uuid);
+                    $processed++;
+                    $completed = true;
+                } catch (\Throwable $exception) {
+                    if ($attempt < $retryLimit && $retryDelaySeconds > 0) {
+                        sleep($retryDelaySeconds);
+                    }
+                    Log::warning('ExaPay offline claim recovery attempt failed.', [
+                        'claim_uuid' => $claim->claim_uuid,
+                        'attempt' => $attempt,
+                        'retry_limit' => $retryLimit,
+                        'exception_class' => $exception::class,
+                        'exception_code' => $exception instanceof \App\Domain\ExaPay\Offline\OfflinePaymentException
+                            ? $exception->errorCode : null,
+                    ]);
+                }
             }
+            if (!$completed) $failed++;
         }
     }
 
     $pendingRedemptions = ExaPayOfflineRedemption::query()->where('status', 'REDEMPTION_PENDING')->orderBy('id')->limit($limit)->get();
     foreach ($pendingRedemptions as $redemption) {
-        try {
-            $redemptions->recover((string) $redemption->redemption_uuid);
-            $processed++;
-        } catch (\Throwable $exception) {
-            Log::warning('ExaPay offline redemption recovery attempt failed.', [
-                'redemption_uuid' => $redemption->redemption_uuid, 'exception_class' => $exception::class,
-            ]);
+        $completed = false;
+        for ($attempt = 1; $attempt <= $retryLimit && !$completed; $attempt++) {
+            try {
+                $redemptions->recover((string) $redemption->redemption_uuid);
+                $processed++;
+                $completed = true;
+            } catch (\Throwable $exception) {
+                if ($attempt < $retryLimit && $retryDelaySeconds > 0) {
+                    sleep($retryDelaySeconds);
+                }
+                Log::warning('ExaPay offline redemption recovery attempt failed.', [
+                    'redemption_uuid' => $redemption->redemption_uuid,
+                    'attempt' => $attempt,
+                    'retry_limit' => $retryLimit,
+                    'exception_class' => $exception::class,
+                    'exception_code' => $exception instanceof \App\Domain\ExaPay\Offline\OfflinePaymentException
+                        ? $exception->errorCode : null,
+                ]);
+            }
         }
+        if (!$completed) $failed++;
     }
 
-    $this->info("Processed {$processed} persisted offline recovery records.");
+    Log::info('ExaPay offline reconciliation recovery run completed.', [
+        'processed' => $processed,
+        'failed' => $failed,
+        'limit' => $limit,
+        'retry_limit' => $retryLimit,
+    ]);
+    $this->info("Processed {$processed} persisted offline recovery records; {$failed} remained unresolved.");
     return self::SUCCESS;
 })->purpose('Resume isolated SIMUSDT offline evidence and inspect pending redemptions without reposting ledger credit');

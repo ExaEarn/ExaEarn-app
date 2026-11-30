@@ -11,7 +11,7 @@ import { formatLanguageLabel, searchLanguages } from "@exaearn/config";
 import { useFonts } from "expo-font";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -29,6 +29,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "./src/context/AuthContext";
 import { LanguageProvider, useLanguage } from "./src/context/LanguageContext";
 import { SecurityPreferencesProvider } from "./src/context/SecurityPreferencesContext";
+import { ConnectivityProvider, useConnectivity } from "./src/context/ConnectivityContext";
 import { SecurityLifecycleGuard } from "./src/components/SecurityLifecycleGuard";
 import { GlobalErrorProvider, useGlobalError } from "./src/errors/GlobalErrorContext";
 import { ErrorBoundary } from "./src/errors/ErrorBoundary";
@@ -57,6 +58,9 @@ import StakingScreen from "./src/screens/StakingScreen";
 import SupportScreen from "./src/screens/SupportScreen";
 import TradeScreen from "./src/screens/TradeScreen";
 import SecurityCenterScreen from "./src/screens/SecurityCenterScreen";
+import SmartAccessScreen from "./src/screens/SmartAccessScreen";
+import { authEntryRoute } from "./src/services/smartAccessModel";
+import { hasNativePasscode, readRememberedSmartAccessIdentity } from "./src/services/smartAccessNativeCredential";
 import UnifiedTransactionHistoryScreen from "./src/screens/UnifiedTransactionHistoryScreen";
 import TransactionResultScreen from "./src/screens/TransactionResultScreen";
 import type { HistorySource } from "./src/services/transactionHistoryAdapter";
@@ -76,20 +80,22 @@ export default function App() {
   return (
     <GestureHandlerRootView style={styles.fill}>
       <SafeAreaProvider>
-        <LanguageProvider>
-          <AuthProvider>
-            <SecurityPreferencesProvider>
-              <GlobalErrorProvider>
-                <StatusBar style="light" />
-                <ErrorBoundary>
-                  <SecurityLifecycleGuard>
-                    <RootShell fontsReady={fontsReady} />
-                  </SecurityLifecycleGuard>
-                </ErrorBoundary>
-              </GlobalErrorProvider>
-            </SecurityPreferencesProvider>
-          </AuthProvider>
-        </LanguageProvider>
+        <ConnectivityProvider>
+          <LanguageProvider>
+            <AuthProvider>
+              <SecurityPreferencesProvider>
+                <GlobalErrorProvider>
+                  <StatusBar style="light" />
+                  <ErrorBoundary>
+                    <SecurityLifecycleGuard>
+                      <RootShell fontsReady={fontsReady} />
+                    </SecurityLifecycleGuard>
+                  </ErrorBoundary>
+                </GlobalErrorProvider>
+              </SecurityPreferencesProvider>
+            </AuthProvider>
+          </LanguageProvider>
+        </ConnectivityProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
@@ -377,12 +383,17 @@ function AuthScreen({ fontsReady }: { fontsReady: boolean }) {
     authError,
     authLoading,
     apiBaseUrl,
+    hasStoredSession,
+    sessionValidationState,
     startGoogleLogin,
     isGoogleAuthLoading,
     googleAuthError,
     isGoogleConfigured,
   } = useAuth();
+  const connectivity = useConnectivity();
   const [mode, setMode] = useState<"login" | "register">("login");
+  const [showPasswordForm, setShowPasswordForm] = useState(true);
+  const [smartAccessAvailable, setSmartAccessAvailable] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -397,11 +408,39 @@ function AuthScreen({ fontsReady }: { fontsReady: boolean }) {
   const [languageSearch, setLanguageSearch] = useState("");
   const languageResults = useMemo(() => searchLanguages(languageSearch), [languageSearch]);
 
+  useEffect(() => {
+    let active = true;
+    if (!hasStoredSession || connectivity.state !== "ONLINE") {
+      setSmartAccessAvailable(false);
+      return () => { active = false; };
+    }
+
+    void readRememberedSmartAccessIdentity()
+      .then((identity) => identity ? hasNativePasscode(identity.accountId) : false)
+      .then((available) => {
+        if (active) setSmartAccessAvailable(available);
+      })
+      .catch(() => {
+        if (active) setSmartAccessAvailable(false);
+      });
+
+    return () => { active = false; };
+  }, [connectivity.state, hasStoredSession]);
+
   const actionTitle = mode === "login" ? "Welcome to ExaEarn" : "Create your ExaEarn account";
   const helperCopy =
     mode === "login"
       ? "Secure access to your Web3 finance ecosystem."
       : "Create your account and continue into the ExaEarn mobile experience with the same backend and wallet flow.";
+  const connectivityMessage = connectivity.state === "OFFLINE"
+    ? "You are offline. You can open ExaEarn, but sign-in and online services need a connection."
+    : connectivity.state === "LIMITED_CONNECTION"
+      ? "Your device has network access, but ExaEarn services are not responding. Your saved session will be rechecked when service returns."
+      : connectivity.state === "RECONNECTING"
+        ? "Reconnecting securely. Account access will resume only after ExaEarn verifies your saved session."
+        : connectivity.state === "INITIALIZING"
+          ? "Checking your connection. Sign-in will be available when ExaEarn confirms its service is reachable."
+          : "";
 
   const canSubmit = useMemo(() => {
     if (!email.trim() || !password.trim()) return false;
@@ -447,6 +486,22 @@ function AuthScreen({ fontsReady }: { fontsReady: boolean }) {
       setLocalMessage(result.message || "We could not create your account right now.");
     }
   };
+
+  if (authEntryRoute(
+    hasStoredSession,
+    !showPasswordForm && smartAccessAvailable && connectivity.state === "ONLINE",
+  ) === "smart_access") {
+    return (
+      <SmartAccessScreen
+        connectionState={connectivity.state}
+        hasStoredSession={hasStoredSession}
+        sessionValidationState={sessionValidationState}
+        fontsReady={fontsReady}
+        onAccountPassword={() => { setMode("login"); setLocalMessage(""); setShowPasswordForm(true); }}
+        onCreateAccount={() => { setMode("register"); setLocalMessage(""); setShowPasswordForm(true); }}
+      />
+    );
+  }
 
   return (
     <LinearGradient colors={["#000000", "#140a24", "#220c3d"]} style={styles.fill}>
@@ -521,6 +576,20 @@ function AuthScreen({ fontsReady }: { fontsReady: boolean }) {
                 <Ionicons name="chevron-back-outline" size={16} color={colors.auric300} />
                 <Text style={styles.inlineBackText}>Back to login</Text>
               </Pressable>
+            ) : null}
+
+            {hasStoredSession && smartAccessAvailable && connectivity.state === "ONLINE" && mode === "login" ? (
+              <Pressable onPress={() => { setShowPasswordForm(false); setLocalMessage(""); }} style={styles.inlineBackAction} accessibilityRole="button">
+                <Ionicons name="chevron-back-outline" size={16} color={colors.statusSuccess} />
+                <Text style={[styles.inlineBackText, { color: colors.statusSuccess }]}>Use Smart Access on this device</Text>
+              </Pressable>
+            ) : null}
+
+            {connectivityMessage ? (
+              <View style={styles.connectivityBanner} accessibilityRole="alert" accessibilityLiveRegion="polite">
+                <Ionicons name={connectivity.state === "OFFLINE" ? "cloud-offline-outline" : "information-circle-outline"} size={18} color={connectivity.state === "OFFLINE" ? colors.statusWarning : colors.statusConnectivity} />
+                <Text style={styles.connectivityBannerText}>{connectivityMessage}</Text>
+              </View>
             ) : null}
 
             <View style={styles.formStack}>
@@ -774,6 +843,25 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 20,
     textAlign: "center",
+  },
+  connectivityBanner: {
+    marginTop: 18,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(101,169,238,0.24)",
+    backgroundColor: "rgba(23,39,58,0.72)",
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 9,
+  },
+  connectivityBannerText: {
+    flex: 1,
+    color: "rgba(245,240,255,0.76)",
+    fontFamily: fonts.body,
+    fontSize: 12,
+    lineHeight: 18,
   },
   inlineBackAction: {
     marginTop: 18,

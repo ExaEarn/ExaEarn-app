@@ -7,7 +7,6 @@ import { ThemeProvider } from "./context/ThemeContext.jsx";
 import { LanguageProvider } from "./context/LanguageContext.jsx";
 import SecurityLifecycleGuard from "./components/SecurityLifecycleGuard.jsx";
 import { initializeFirebaseAnalytics } from "./config/firebase.js";
-import TawkToChat from "./components/support/TawkToChat.jsx";
 
 const App = lazy(() => import("./App.jsx"));
 
@@ -34,7 +33,6 @@ createRoot(document.getElementById("root")).render(
         <AuthProvider>
           <SecurityLifecycleGuard>
             <LanguageProvider>
-              <TawkToChat />
               <Suspense fallback={<AppFallback />}>
                 <App />
               </Suspense>

@@ -1,17 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
-  ArrowDownToLine,
   ArrowLeft,
   ArrowUpFromLine,
   ChevronDown,
   CircleAlert,
   Eye,
   EyeOff,
+  Filter,
   History,
+  MoreHorizontal,
+  Plus,
   Repeat2,
+  Send,
   Search,
-  Settings2,
-  Wallet,
   X,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
@@ -19,6 +20,9 @@ import { useLanguage } from "../../context/LanguageContext.jsx";
 import { useWebSocketEvent } from "../../services/webSocketService";
 import TransferModal from "../../components/TransferModal";
 import { readSecurityPreferences, SECURITY_PREFERENCES_EVENT, saveSecurityPreferences } from "../../security/securityPreferences";
+import { getAssetMetadata } from "../../data/assetMetadata";
+import { formatAmount, formatDisplayValue } from "./assetFormatting.js";
+import "./assets.css";
 
 const DISPLAY_CURRENCIES = ["USD", "USDT", "NGN", "EUR", "GBP", "BTC"];
 const ASSET_FILTERS = ["all", "crypto", "fiat"];
@@ -27,57 +31,6 @@ const SORT_OPTIONS = [
   { value: "balance", label: "Balance" },
   { value: "asset", label: "Asset" },
 ];
-
-const ASSET_META = {
-  BTC: { name: "Bitcoin", tone: "from-amber-300 to-orange-500" },
-  ETH: { name: "Ethereum", tone: "from-violet-400 to-indigo-500" },
-  USDT: { name: "Tether", tone: "from-emerald-400 to-green-500" },
-  USDC: { name: "USD Coin", tone: "from-sky-400 to-blue-500" },
-  XRP: { name: "XRP", tone: "from-slate-300 to-slate-500" },
-  EXA: { name: "ExaToken", tone: "from-cyan-400 to-blue-500" },
-  NGN: { name: "Nigerian Naira", tone: "from-lime-400 to-emerald-500" },
-  USD: { name: "US Dollar", tone: "from-emerald-300 to-teal-500" },
-  EUR: { name: "Euro", tone: "from-blue-400 to-indigo-500" },
-  BNB: { name: "BNB", tone: "from-yellow-300 to-amber-500" },
-  SOL: { name: "Solana", tone: "from-fuchsia-400 to-cyan-400" },
-  TRX: { name: "Tron", tone: "from-rose-400 to-red-500" },
-  TON: { name: "Toncoin", tone: "from-cyan-300 to-sky-500" },
-};
-
-function formatAmount(value, maximumFractionDigits = 8) {
-  const number = Number(value);
-  if (!Number.isFinite(number)) return "--";
-  return number.toLocaleString(undefined, { maximumFractionDigits });
-}
-
-function formatDisplayValue(value, currency, hidden = false) {
-  if (hidden) return "••••••";
-  const number = Number(value);
-  if (!Number.isFinite(number)) return "--";
-
-  if (["BTC", "USDT"].includes(currency)) {
-    return `${formatAmount(number, currency === "BTC" ? 8 : 2)} ${currency}`;
-  }
-
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency,
-      maximumFractionDigits: currency === "NGN" ? 2 : 2,
-    }).format(number);
-  } catch {
-    return `${formatAmount(number, 2)} ${currency}`;
-  }
-}
-
-function getAssetMeta(code, type) {
-  const upper = String(code || "").toUpperCase();
-  return {
-    code: upper,
-    name: ASSET_META[upper]?.name || upper,
-    tone: ASSET_META[upper]?.tone || (type === "fiat" ? "from-emerald-400 to-teal-500" : "from-violet-400 to-indigo-500"),
-  };
-}
 
 function safeValue(payload) {
   const data = payload?.data;
@@ -90,6 +43,10 @@ function sanitizePortfolio(portfolio) {
   return {
     total_value: portfolio.total_value,
     currency: portfolio.currency,
+    day_pnl: portfolio.day_pnl,
+    day_pnl_percent: portfolio.day_pnl_percent,
+    pnl_24h: portfolio.pnl_24h,
+    pnl_24h_percent: portfolio.pnl_24h_percent,
     breakdown: Array.isArray(portfolio.breakdown) ? portfolio.breakdown : [],
   };
 }
@@ -98,11 +55,11 @@ function mergeAssets(balances, portfolio) {
   const breakdown = new Map((portfolio?.breakdown || []).map((row) => [String(row.asset || "").toUpperCase(), row]));
 
   return (balances || []).map((balance) => {
-    const code = String(balance.currency || "").toUpperCase();
-    const meta = getAssetMeta(code, balance.type);
-    const total = Number(balance.total || 0);
-    const available = Number(balance.balance || 0);
-    const locked = Number(balance.locked || 0);
+    const meta = getAssetMetadata(balance);
+    const code = meta.code;
+    const total = balance.total == null ? Number.NaN : Number(balance.total);
+    const available = balance.balance == null ? Number.NaN : Number(balance.balance);
+    const locked = balance.locked == null ? Number.NaN : Number(balance.locked);
     const row = breakdown.get(code);
     const totalValue = Number(row?.value ?? row?.value_usdt ?? NaN);
     const unitValue = Number.isFinite(totalValue) && total > 0 ? totalValue / total : null;
@@ -113,7 +70,9 @@ function mergeAssets(balances, portfolio) {
       ...balance,
       code,
       name: meta.name,
-      tone: meta.tone,
+      logoUrl: meta.logoUrl,
+      color: meta.color,
+      decimals: balance.decimals !== null && balance.decimals !== undefined && Number.isInteger(Number(balance.decimals)) ? Number(balance.decimals) : meta.decimals,
       total,
       available,
       locked,
@@ -122,6 +81,63 @@ function mergeAssets(balances, portfolio) {
       lockedValue,
     };
   });
+}
+
+function buildCategoryAssets(accounts, mergedAssets, category) {
+  const accountKey = category === "funding" ? "funding" : "unified_trading";
+  const account = accounts.find((item) => item.key === accountKey);
+  return (account?.assets || []).map((entry) => {
+    const base = mergedAssets.find((asset) => asset.code === entry.asset);
+    const available = category === "spot" ? Number(entry.spotAvailable) : Number(entry.available);
+    const locked = category === "spot" ? Number(entry.spotLocked) : Number(entry.locked);
+    const total = category === "spot" ? available + locked : Number(entry.total);
+    const unitValue = base?.total > 0 && Number.isFinite(base.totalValue) ? base.totalValue / base.total : null;
+    const metadata = getAssetMetadata({ currency: entry.asset, decimals: base?.decimals, type: base?.type });
+    return {
+      ...(base || {}),
+      ...metadata,
+      total,
+      available,
+      locked,
+      totalValue: unitValue !== null && Number.isFinite(total) ? unitValue * total : Number.NaN,
+      availableValue: unitValue !== null && Number.isFinite(available) ? unitValue * available : Number.NaN,
+      lockedValue: unitValue !== null && Number.isFinite(locked) ? unitValue * locked : Number.NaN,
+    };
+  });
+}
+
+function buildOverviewAssets(accounts, mergedAssets) {
+  const funding = accounts.find((item) => item.key === "funding")?.assets || [];
+  const trading = accounts.find((item) => item.key === "unified_trading")?.assets || [];
+  const byCode = new Map();
+  for (const entry of [...funding, ...trading]) {
+    const current = byCode.get(entry.asset) || { asset: entry.asset, fundingAvailable: 0, fundingLocked: 0, tradingAvailable: 0, tradingLocked: 0 };
+    const isFunding = funding.includes(entry);
+    if (isFunding) {
+      current.fundingAvailable = Number(entry.available);
+      current.fundingLocked = Number(entry.locked);
+    } else {
+      current.tradingAvailable = Number(entry.available);
+      current.tradingLocked = Number(entry.locked);
+    }
+    byCode.set(entry.asset, current);
+  }
+
+  return Array.from(byCode.values()).map((entry) => {
+    const base = mergedAssets.find((asset) => asset.code === entry.asset);
+    const available = entry.fundingAvailable + entry.tradingAvailable;
+    const locked = entry.fundingLocked + entry.tradingLocked;
+    const total = available + locked;
+    const unitValue = base?.total > 0 && Number.isFinite(base.totalValue) ? base.totalValue / base.total : null;
+    const metadata = getAssetMetadata({ currency: entry.asset, decimals: base?.decimals, type: base?.type });
+    return { ...(base || {}), ...metadata, available, locked, total, totalValue: unitValue !== null ? total * unitValue : Number.NaN, availableValue: unitValue !== null ? available * unitValue : Number.NaN, lockedValue: unitValue !== null ? locked * unitValue : Number.NaN };
+  });
+}
+
+function sumValuedAssets(assets, field) {
+  const hasUnpricedHolding = assets.some((asset) => !Number.isFinite(Number(asset.total)) || (Number(asset.total) > 0 && !Number.isFinite(asset[field])));
+  if (hasUnpricedHolding) return null;
+  return assets.reduce((sum, asset) => sum + (Number.isFinite(asset[field]) ? asset[field] : 0), 0);
 }
 
 function buildAccountRows(accountPayload, mergedAssets) {
@@ -192,18 +208,19 @@ function buildAccountRows(accountPayload, mergedAssets) {
 }
 
 function Assets({ onBack, onOpenSend, onOpenAddFunds, onOpenSwap, onOpenWithdraw, onOpenTransactions, onOpenTrade }) {
-  const { request, user } = useAuth();
+  const { request } = useAuth();
   const { t } = useLanguage();
   const [privacyMode, setPrivacyMode] = useState(() => readSecurityPreferences().preferences.hideBalances || localStorage.getItem("exaearn_assets_privacy") === "hidden");
-  const [displayCurrency, setDisplayCurrency] = useState(() => localStorage.getItem("exaearn_assets_currency") || "USD");
-  const [hideZeroBalances, setHideZeroBalances] = useState(() => localStorage.getItem("exaearn_assets_hide_zero") === "true");
-  const [activeTab, setActiveTab] = useState("assets");
+  const [displayCurrency, setDisplayCurrency] = useState(() => localStorage.getItem("exaearn_assets_currency") || "NGN");
+  const [hideSmallBalances, setHideSmallBalances] = useState(() => localStorage.getItem("exaearn_assets_hide_small") === "true" || localStorage.getItem("exaearn_assets_hide_zero") === "true");
+  const [activeTab, setActiveTab] = useState("overview");
   const [assetFilter, setAssetFilter] = useState("all");
   const [sortBy, setSortBy] = useState("value");
   const [search, setSearch] = useState("");
   const [balances, setBalances] = useState([]);
   const [portfolio, setPortfolio] = useState(null);
   const [accounts, setAccounts] = useState([]);
+  const [hasAccountData, setHasAccountData] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -211,6 +228,11 @@ function Assets({ onBack, onOpenSend, onOpenAddFunds, onOpenSwap, onOpenWithdraw
   const [showCurrencySelector, setShowCurrencySelector] = useState(false);
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [earnPortfolio, setEarnPortfolio] = useState([]);
+  const [earnLoading, setEarnLoading] = useState(false);
+  const [earnError, setEarnError] = useState("");
 
   useEffect(() => {
     const updatePreferences = (event) => {
@@ -241,9 +263,15 @@ function Assets({ onBack, onOpenSend, onOpenAddFunds, onOpenSwap, onOpenWithdraw
         request("/api/accounts", { method: "GET" }),
       ]);
 
+      const accountData = safeValue(accountsPayload);
+      if (!accountData || !Array.isArray(accountData.accounts) || !Array.isArray(accountData.assets)) {
+        throw new Error("Wallet account balances are unavailable.");
+      }
+
       setBalances(Array.isArray(balancesPayload?.data) ? balancesPayload.data : []);
       setPortfolio(sanitizePortfolio(safeValue(portfolioPayload)));
-      setAccounts(buildAccountRows(safeValue(accountsPayload), mergeAssets(Array.isArray(balancesPayload?.data) ? balancesPayload.data : [], sanitizePortfolio(safeValue(portfolioPayload)))));
+      setAccounts(buildAccountRows(accountData, mergeAssets(Array.isArray(balancesPayload?.data) ? balancesPayload.data : [], sanitizePortfolio(safeValue(portfolioPayload)))));
+      setHasAccountData(true);
     } catch (loadError) {
       setError(loadError?.message || t("assets.unableToLoadBalances"));
     } finally {
@@ -279,26 +307,66 @@ function Assets({ onBack, onOpenSend, onOpenAddFunds, onOpenSwap, onOpenWithdraw
   }, [displayCurrency]);
 
   useEffect(() => {
-    localStorage.setItem("exaearn_assets_hide_zero", String(hideZeroBalances));
-  }, [hideZeroBalances]);
+    localStorage.setItem("exaearn_assets_hide_small", String(hideSmallBalances));
+  }, [hideSmallBalances]);
 
   const mergedAssets = useMemo(() => mergeAssets(balances, portfolio), [balances, portfolio]);
 
-  const totals = useMemo(() => {
-    let available = 0;
-    let locked = 0;
-    mergedAssets.forEach((asset) => {
-      if (Number.isFinite(asset.availableValue)) available += asset.availableValue;
-      if (Number.isFinite(asset.lockedValue)) locked += asset.lockedValue;
-    });
-    return { available, locked };
-  }, [mergedAssets]);
+  const overviewAssets = useMemo(() => buildOverviewAssets(accounts, mergedAssets), [accounts, mergedAssets]);
+  const totals = useMemo(() => ({
+    available: hasAccountData ? sumValuedAssets(overviewAssets, "availableValue") : null,
+    locked: hasAccountData ? sumValuedAssets(overviewAssets, "lockedValue") : null,
+  }), [hasAccountData, overviewAssets]);
+
+  const loadEarnPortfolio = useCallback(async () => {
+    setEarnLoading(true);
+    setEarnError("");
+    try {
+      const payload = await request("/api/v1/staking/portfolio", { method: "GET" });
+      const rows = payload?.data ?? payload;
+      if (!Array.isArray(rows)) throw new Error("Earn balances are unavailable.");
+      setEarnPortfolio(rows);
+    } catch (loadError) {
+      setEarnError(loadError?.message || "Unable to load Earn balances.");
+    } finally {
+      setEarnLoading(false);
+    }
+  }, [request]);
+
+  useEffect(() => {
+    if (activeTab === "earn") void loadEarnPortfolio();
+  }, [activeTab, loadEarnPortfolio]);
+
+  const earnAssets = useMemo(() => earnPortfolio.map((row) => {
+    const base = mergedAssets.find((asset) => asset.code === String(row.symbol || "").toUpperCase());
+    const metadata = getAssetMetadata({ currency: row.symbol, decimals: base?.decimals, type: base?.type });
+    const total = Number(row.active_stake ?? row.principal ?? 0);
+    const unitValue = base?.total > 0 && Number.isFinite(base.totalValue) ? base.totalValue / base.total : null;
+    return {
+      ...(base || {}),
+      ...metadata,
+      total,
+      available: total,
+      locked: 0,
+      totalValue: unitValue !== null ? total * unitValue : Number.NaN,
+      availableValue: unitValue !== null ? total * unitValue : Number.NaN,
+      lockedValue: 0,
+      balanceNote: `Active stake ${formatAmount(row.active_stake ?? row.principal, metadata.decimals)} · Pending stake ${formatAmount(row.pending_stake, metadata.decimals)} · Pending unstake ${formatAmount(row.pending_unstake, metadata.decimals)}`,
+    };
+  }), [earnPortfolio, mergedAssets]);
+
+  const categoryAssets = useMemo(() => {
+    if (activeTab === "spot" || activeTab === "funding") return buildCategoryAssets(accounts, mergedAssets, activeTab);
+    if (activeTab === "earn") return earnAssets;
+    return overviewAssets;
+  }, [accounts, activeTab, earnAssets, mergedAssets, overviewAssets]);
 
   const filteredAssets = useMemo(() => {
-    let next = [...mergedAssets];
+    let next = [...categoryAssets];
 
-    if (assetFilter !== "all") next = next.filter((asset) => asset.type === assetFilter);
-    if (hideZeroBalances) next = next.filter((asset) => asset.total > 0);
+    if (assetFilter === "crypto") next = next.filter((asset) => asset.type !== "fiat");
+    if (assetFilter === "fiat") next = next.filter((asset) => asset.type === "fiat");
+    if (hideSmallBalances) next = next.filter((asset) => !Number.isFinite(asset.totalValue) || asset.totalValue >= 1);
     if (search.trim()) {
       const needle = search.trim().toLowerCase();
       next = next.filter((asset) => asset.code.toLowerCase().includes(needle) || asset.name.toLowerCase().includes(needle));
@@ -311,9 +379,9 @@ function Assets({ onBack, onOpenSend, onOpenAddFunds, onOpenSwap, onOpenWithdraw
     });
 
     return next;
-  }, [assetFilter, hideZeroBalances, mergedAssets, search, sortBy]);
+  }, [assetFilter, categoryAssets, hideSmallBalances, search, sortBy]);
 
-  const selectedAssetRow = useMemo(() => filteredAssets.find((asset) => asset.code === selectedAsset) || mergedAssets.find((asset) => asset.code === selectedAsset) || null, [filteredAssets, mergedAssets, selectedAsset]);
+  const selectedAssetRow = useMemo(() => filteredAssets.find((asset) => asset.code === selectedAsset) || categoryAssets.find((asset) => asset.code === selectedAsset) || mergedAssets.find((asset) => asset.code === selectedAsset) || null, [categoryAssets, filteredAssets, mergedAssets, selectedAsset]);
 
   const handleTransfer = async (payload) => {
     try {
@@ -331,273 +399,98 @@ function Assets({ onBack, onOpenSend, onOpenAddFunds, onOpenSwap, onOpenWithdraw
 
   const portfolioValue = portfolio?.total_value;
   const portfolioCurrency = portfolio?.currency || displayCurrency;
-  const btcEquivalent = useMemo(() => {
-    if (!portfolio || portfolio.currency === "BTC") return portfolio?.total_value || null;
-    const btcAsset = mergedAssets.find((asset) => asset.code === "BTC");
-    if (!btcAsset || !Number.isFinite(btcAsset.totalValue) || btcAsset.totalValue <= 0) return null;
-    const total = Number(portfolio.total_value);
-    if (!Number.isFinite(total)) return null;
-    return total / (btcAsset.totalValue / Math.max(btcAsset.total, 1e-8));
-  }, [mergedAssets, portfolio]);
+  const todayPnl = portfolio?.day_pnl ?? portfolio?.pnl_24h ?? null;
+  const todayPnlPercent = portfolio?.day_pnl_percent ?? portfolio?.pnl_24h_percent ?? null;
+  const todayPnlNumber = todayPnl == null ? null : Number(todayPnl);
+  const pnlTone = Number.isFinite(todayPnlNumber) ? (todayPnlNumber < 0 ? "negative" : "positive") : "unavailable";
+  const listLoading = activeTab === "earn" ? earnLoading : loading;
+  const listError = activeTab === "earn" ? earnError : error;
 
   return (
-    <main className="min-h-[100dvh] bg-[var(--exa-bg-primary)] px-3 pb-8 pt-3 text-[var(--exa-text-primary)] sm:px-4 lg:px-6">
-      <div className="mx-auto flex w-full max-w-[1380px] flex-col gap-4">
-        <header className="exa-surface flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
-          <div className="flex min-w-0 items-center gap-3">
-            {onBack ? (
-              <button type="button" onClick={onBack} className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-slate-100">
-                <ArrowLeft className="h-4 w-4" />
-              </button>
-            ) : null}
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-white">{user?.name || t("assets.title")}</p>
-              <p className="text-xs text-[var(--exa-text-muted)]">{t("assets.title")}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={togglePrivacyMode} aria-label={t("assets.toggleBalancePrivacy")} className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-slate-200">
-              {privacyMode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-            <button type="button" onClick={onOpenTransactions} aria-label={t("assets.openTransactionHistory")} className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-slate-200">
-              <History className="h-4 w-4" />
-            </button>
+    <main className="assets-page">
+      <div className="assets-page-inner">
+        <header className="assets-header">
+          <button type="button" onClick={onBack} className="assets-icon-button" aria-label="Back to dashboard"><ArrowLeft size={20} /></button>
+          <h1>Assets</h1>
+          <div className="assets-header-actions">
+            <button type="button" onClick={onOpenTransactions} className="assets-icon-button" aria-label={t("assets.openTransactionHistory")}><History size={19} /></button>
+            <button type="button" onClick={() => setMenuOpen((value) => !value)} className="assets-icon-button" aria-label="More asset options" aria-expanded={menuOpen} aria-haspopup="menu"><MoreHorizontal size={21} /></button>
+            {menuOpen ? <div className="assets-overflow-menu" role="menu">
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); void loadAssets("refresh"); }}>Refresh balances</button>
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setShowCurrencySelector(true); }}>Display currency</button>
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); togglePrivacyMode(); }}>{privacyMode ? "Show balances" : "Hide balances"}</button>
+            </div> : null}
           </div>
         </header>
 
-        {error ? (
-          <div className="rounded-2xl border border-rose-400/20 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
-            <div className="flex items-start justify-between gap-3">
-              <span>{error}</span>
-              <button type="button" onClick={() => loadAssets("refresh")} className="font-semibold text-rose-100">{t("assets.retry")}</button>
+        <section className="assets-portfolio" aria-label="Portfolio balance">
+          <div className="assets-portfolio-top">
+            <div className="assets-balance-block">
+              <div className="assets-balance-label">Total estimated balance <button type="button" className="assets-inline-icon" onClick={togglePrivacyMode} aria-label={privacyMode ? "Show portfolio balance" : "Hide portfolio balance"}>{privacyMode ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
+              {loading ? <span className="assets-balance-skeleton" aria-label="Loading portfolio balance" /> : <p className="assets-total-value">{formatDisplayValue(portfolioValue, portfolioCurrency, privacyMode)}</p>}
             </div>
+            <button type="button" className="assets-currency-select" onClick={() => setShowCurrencySelector(true)} aria-label={`Change display currency, currently ${portfolioCurrency}`}>{portfolioCurrency}<ChevronDown size={15} /></button>
           </div>
-        ) : null}
-
-        <section className="exa-surface-elevated overflow-hidden rounded-2xl px-4 py-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-slate-500">
-                <span>{t("assets.totalAssets")}</span>
-                <button type="button" onClick={togglePrivacyMode} aria-label={t("assets.toggleBalancePrivacy")} className="text-[var(--exa-text-muted)]">
-                  {privacyMode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-              {loading ? <div className="mt-2 h-10 w-52 animate-pulse rounded-xl bg-white/[0.05]" /> : <p className="exa-data-number mt-2 text-3xl font-semibold tracking-tight text-[var(--exa-text-primary)] sm:text-4xl">{formatDisplayValue(portfolioValue, portfolioCurrency, privacyMode)}</p>}
-              <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-slate-400">
-                <button type="button" onClick={() => setShowCurrencySelector(true)} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-slate-200">
-                  {portfolioCurrency}
-                  <ChevronDown className="h-3.5 w-3.5" />
-                </button>
-                {btcEquivalent ? <span>{privacyMode ? t("assets.approxHiddenBtc") : t("assets.approxBtc").replace("{{value}}", formatAmount(btcEquivalent, 5))}</span> : null}
-              </div>
-            </div>
-            {refreshing ? <div className="text-xs text-[var(--exa-text-muted)]">{t("assets.refreshing")}</div> : null}
-          </div>
-
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <SummaryMetric label={t("assets.available")} value={formatDisplayValue(totals.available, portfolioCurrency, privacyMode)} loading={loading} />
-            <SummaryMetric label={t("assets.inUse")} value={formatDisplayValue(totals.locked, portfolioCurrency, privacyMode)} loading={loading} />
-            <SummaryMetric label={t("assets.assets")} value={privacyMode ? "••••" : String(mergedAssets.filter((item) => item.total > 0).length)} loading={loading} />
-            <SummaryMetric label={t("assets.pnl")} value="--" hint={t("assets.pnlHint")} loading={false} />
-          </div>
+          <div className="assets-pnl"><span>Today's P&amp;L</span><strong className={`assets-pnl-value ${pnlTone}`}>{formatDisplayValue(todayPnl, portfolioCurrency, privacyMode)}</strong>{todayPnlPercent != null && Number.isFinite(Number(todayPnlPercent)) ? <span className={pnlTone}>{Number(todayPnlPercent) > 0 ? "+" : ""}{Number(todayPnlPercent).toFixed(2)}%</span> : null}</div>
         </section>
 
-        <section className="exa-surface grid grid-cols-4 gap-2 rounded-2xl px-3 py-3 sm:gap-3">
-          <QuickAction icon={ArrowDownToLine} label={t("assets.deposit")} onClick={onOpenAddFunds} />
-          <QuickAction icon={ArrowUpFromLine} label={t("assets.withdraw")} onClick={onOpenWithdraw} />
-          <QuickAction icon={Repeat2} label={t("assets.transfer")} onClick={() => setShowTransferModal(true)} />
-          <QuickAction icon={Repeat2} label={t("assets.convert")} onClick={onOpenSwap} />
+        <section className="assets-actions" aria-label="Wallet actions">
+          <WalletAction icon={Plus} label="Add Funds" tone="primary" onClick={onOpenAddFunds} />
+          <WalletAction icon={Send} label="Send" onClick={onOpenSend} />
+          <WalletAction icon={Repeat2} label="Swap" onClick={onOpenSwap} />
+          <WalletAction icon={ArrowUpFromLine} label="Withdraw" onClick={onOpenWithdraw} />
         </section>
 
-        <section className="exa-surface overflow-hidden rounded-2xl">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/8 px-4 py-3">
-            <div className="inline-flex rounded-full border border-white/10 bg-white/[0.03] p-1">
-              <button type="button" onClick={() => setActiveTab("assets")} className={`rounded-full px-4 py-1.5 text-sm ${activeTab === "assets" ? "bg-[var(--exa-gold)] text-slate-950" : "text-[var(--exa-text-muted)]"}`}>
-                {t("assets.asset")}
-              </button>
-              <button type="button" onClick={() => setActiveTab("accounts")} className={`rounded-full px-4 py-1.5 text-sm ${activeTab === "accounts" ? "bg-[var(--exa-gold)] text-slate-950" : "text-[var(--exa-text-muted)]"}`}>
-                {t("assets.account")}
-              </button>
-            </div>
+        <section className="assets-balance-summary" aria-label="Wallet balance summary">
+          <div><span>Available balance</span><strong>{loading ? "..." : formatDisplayValue(totals.available, portfolioCurrency, privacyMode)}</strong></div>
+          <div><span>In use</span><strong>{loading ? "..." : formatDisplayValue(totals.locked, portfolioCurrency, privacyMode)}</strong></div>
+        </section>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-slate-300">
-                <Search className="h-4 w-4 text-slate-500" />
-                <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={activeTab === "assets" ? t("assets.searchAssets") : t("assets.searchAccounts")} className="w-36 bg-transparent outline-none placeholder:text-slate-500 sm:w-44" />
-              </div>
-              <button type="button" onClick={() => setShowFilters((value) => !value)} className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-300">
-                <Settings2 className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
+        <nav className="assets-tabs" aria-label="Wallet categories" role="tablist">
+          {[["overview", "Overview"], ["spot", "Spot"], ["funding", "Funding"], ["earn", "Earn"]].map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={activeTab === key} className={activeTab === key ? "is-active" : ""} onClick={() => setActiveTab(key)}>{label}</button>)}
+        </nav>
 
-          {showFilters ? (
-            <div className="flex flex-wrap items-center gap-2 border-b border-white/8 px-4 py-3 text-sm">
-              <div className="inline-flex rounded-full border border-white/10 bg-white/[0.03] p-1">
-                {ASSET_FILTERS.map((filter) => (
-                  <button key={filter} type="button" onClick={() => setAssetFilter(filter)} className={`rounded-full px-3 py-1.5 ${assetFilter === filter ? "bg-[var(--exa-gold)] text-slate-950" : "text-[var(--exa-text-muted)]"}`}>
-                    {filter === "all" ? t("assets.all") : filter === "crypto" ? t("assets.crypto") : t("assets.fiat")}
-                  </button>
-                ))}
-              </div>
-              <label className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-2 text-slate-300">
-                <input type="checkbox" checked={hideZeroBalances} onChange={(event) => setHideZeroBalances(event.target.checked)} />
-                {t("assets.hideZeroBalances")}
-              </label>
-              <select value={sortBy} onChange={(event) => setSortBy(event.target.value)} className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-2 text-slate-200 outline-none">
-                {SORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
-            </div>
-          ) : null}
-
-          {activeTab === "assets" ? (
-            <div>
-              <div className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] gap-4 border-b border-white/8 px-4 py-3 text-xs uppercase tracking-[0.18em] text-slate-500 lg:grid">
-                <span>{t("assets.asset")}</span>
-                <span className="text-right">{t("assets.balance")}</span>
-                <span className="text-right">{t("assets.value")}</span>
-              </div>
-              {loading ? (
-                <div className="space-y-3 p-4">{Array.from({ length: 5 }).map((_, index) => <div key={index} className="h-16 animate-pulse rounded-xl bg-white/[0.04]" />)}</div>
-              ) : filteredAssets.length ? (
-                <div className="divide-y divide-white/6">
-                  {filteredAssets.map((asset) => (
-                    <button key={asset.code} type="button" onClick={() => setSelectedAsset(asset.code)} className="grid w-full gap-3 px-4 py-4 text-left transition hover:bg-white/[0.03] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] lg:items-center">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <AssetAvatar code={asset.code} tone={asset.tone} />
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-white">{asset.code}</p>
-                          <p className="truncate text-xs text-slate-500">{asset.name}</p>
-                        </div>
-                      </div>
-                      <div className="text-left lg:text-right">
-                        <p className="text-sm font-medium text-white">{privacyMode ? `•••• ${asset.code}` : `${formatAmount(asset.total, asset.decimals || 8)} ${asset.code}`}</p>
-                        <p className="mt-1 text-xs text-slate-500">{t("assets.available")} {privacyMode ? "••••" : formatAmount(asset.available, asset.decimals || 8)}</p>
-                      </div>
-                      <div className="text-left lg:text-right">
-                        <p className="text-sm font-medium text-white">{formatDisplayValue(asset.totalValue, portfolioCurrency, privacyMode)}</p>
-                        <p className="mt-1 text-xs text-slate-500">{t("assets.inUseSentence")} {privacyMode ? "••••" : formatAmount(asset.locked, asset.decimals || 8)}</p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState title={t("assets.noAssetsFound")} body={t("assets.noAssetsBody")} />
-              )}
-            </div>
-          ) : (
-            <div>
-              <div className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-4 border-b border-white/8 px-4 py-3 text-xs uppercase tracking-[0.18em] text-slate-500 lg:grid">
-                <span>{t("assets.account")}</span>
-                <span className="text-right">{t("assets.transferable")}</span>
-                <span className="text-right">{t("assets.inUse")}</span>
-                <span className="text-right">{t("assets.equity")}</span>
-              </div>
-              {loading ? (
-                <div className="space-y-3 p-4">{Array.from({ length: 3 }).map((_, index) => <div key={index} className="h-16 animate-pulse rounded-xl bg-white/[0.04]" />)}</div>
-              ) : accounts.length ? (
-                <div className="divide-y divide-white/6">
-                  {accounts.map((account) => (
-                    <div key={account.key} className="grid gap-3 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] lg:items-center">
-                      <div>
-                        <p className="text-sm font-semibold text-[var(--exa-text-primary)]">{account.label}</p>
-                        <p className="mt-1 text-xs text-slate-500">{t("assets.realBackendAccountBalance")}</p>
-                      </div>
-                      <p className="text-left text-sm text-white lg:text-right">{privacyMode ? "••••" : formatAmount(account.available, 8)}</p>
-                      <p className="text-left text-sm text-white lg:text-right">{privacyMode ? "••••" : formatAmount(account.locked, 8)}</p>
-                      <p className="text-left text-sm text-white lg:text-right">{formatDisplayValue(account.totalValue, portfolioCurrency, privacyMode)}</p>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState title={t("assets.accountBreakdownUnavailable")} body={t("assets.accountBreakdownBody")} />
-              )}
-            </div>
-          )}
+        <section className="assets-list-section" aria-labelledby="assets-list-title">
+          <div className="assets-list-heading"><h2 id="assets-list-title">My assets{refreshing ? <span className="assets-refresh-status" role="status"> · Refreshing</span> : null}</h2><div className="assets-list-tools">
+            <button type="button" className="assets-icon-button" aria-label={searchOpen ? "Close asset search" : "Search assets"} aria-expanded={searchOpen} onClick={() => { setSearchOpen((value) => !value); setSearch(""); }}><Search size={18} /></button>
+            <button type="button" className={`assets-icon-button ${showFilters ? "is-selected" : ""}`} aria-label="Filter and sort assets" aria-expanded={showFilters} onClick={() => setShowFilters((value) => !value)}><Filter size={18} /></button>
+          </div></div>
+          {searchOpen ? <label className="assets-search"><Search size={17} aria-hidden="true" /><span className="sr-only">Search assets</span><input autoFocus type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search assets" /><button type="button" className="assets-inline-icon" aria-label="Clear search" onClick={() => setSearch("")}><X size={16} /></button></label> : null}
+          <label className="assets-hide-small"><input type="checkbox" checked={hideSmallBalances} onChange={(event) => setHideSmallBalances(event.target.checked)} /><span>Hide small balances</span><small>Under 1 {portfolioCurrency}</small></label>
+          {showFilters ? <div className="assets-filter-panel">
+            <div className="assets-filter-chips">{ASSET_FILTERS.map((filter) => <button key={filter} type="button" className={assetFilter === filter ? "is-active" : ""} onClick={() => setAssetFilter(filter)}>{filter === "all" ? "All assets" : filter === "crypto" ? "Crypto" : "Fiat"}</button>)}</div>
+            <label className="assets-sort">Sort<select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>{SORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+          </div> : null}
+          {listError ? <div className="assets-alert" role="alert"><span>{listError}</span><button type="button" onClick={() => activeTab === "earn" ? void loadEarnPortfolio() : void loadAssets("refresh")}>{t("assets.retry")}</button></div> : null}
+          {listError ? null : listLoading ? <div className="assets-loading" aria-label="Loading assets">{Array.from({ length: 4 }).map((_, index) => <div key={index} />)}</div> : filteredAssets.length ? <div className="assets-rows">
+            {filteredAssets.map((asset) => <button key={`${activeTab}-${asset.code}`} type="button" onClick={() => setSelectedAsset(asset.code)} className="assets-row" aria-label={`View ${asset.name} wallet details`}>
+              <span className="assets-row-identity"><AssetAvatar code={asset.code} logoUrl={asset.logoUrl} color={asset.color} /><span className="assets-row-name"><strong>{asset.code}</strong><small>{asset.name}</small></span></span>
+              <span className="assets-row-values"><strong>{privacyMode ? `\u2022\u2022\u2022\u2022 ${asset.code}` : `${formatAmount(asset.total, asset.decimals || 8)} ${asset.code}`}</strong><small>{privacyMode ? "\u2022\u2022\u2022\u2022" : asset.balanceNote || `${activeTab === "earn" ? "Active stake" : "Available"} ${formatAmount(asset.available, asset.decimals || 8)} ${asset.code}`}</small><em>{formatDisplayValue(asset.totalValue, portfolioCurrency, privacyMode)}</em></span>
+            </button>)}
+          </div> : <EmptyState title={t("assets.noAssetsFound")} body={t("assets.noAssetsBody")} />}
         </section>
       </div>
 
-      {showCurrencySelector ? (
-        <Sheet title={t("assets.displayCurrency")} onClose={() => setShowCurrencySelector(false)}>
-          <div className="space-y-2">
-            {DISPLAY_CURRENCIES.map((currency) => (
-              <button key={currency} type="button" onClick={() => { setDisplayCurrency(currency); setShowCurrencySelector(false); }} className={`flex w-full items-center justify-between rounded-xl border px-3 py-3 text-left ${displayCurrency === currency ? "border-amber-300/50 bg-amber-300/10 text-amber-100" : "border-white/10 bg-white/[0.03] text-slate-200"}`}>
-                <span>{currency}</span>
-                {displayCurrency === currency ? <span className="text-xs font-semibold">{t("assets.selected")}</span> : null}
-              </button>
-            ))}
-          </div>
-        </Sheet>
-      ) : null}
+      {showCurrencySelector ? <Sheet title={t("assets.displayCurrency")} onClose={() => setShowCurrencySelector(false)}><div className="assets-currency-options">{DISPLAY_CURRENCIES.map((currency) => <button key={currency} type="button" onClick={() => { setDisplayCurrency(currency); setShowCurrencySelector(false); }} className={displayCurrency === currency ? "is-active" : ""}><span>{currency}</span>{displayCurrency === currency ? <span>{t("assets.selected")}</span> : null}</button>)}</div></Sheet> : null}
 
-      {selectedAssetRow ? (
-        <Sheet title={selectedAssetRow.code} onClose={() => setSelectedAsset(null)}>
-          <div className="space-y-4">
-            <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-              <div className="flex items-center gap-3">
-                <AssetAvatar code={selectedAssetRow.code} tone={selectedAssetRow.tone} />
-                <div>
-                  <p className="text-lg font-semibold text-white">{selectedAssetRow.code}</p>
-                  <p className="text-sm text-slate-500">{selectedAssetRow.name}</p>
-                </div>
-              </div>
-              <dl className="mt-4 space-y-3 text-sm">
-                <DetailRow label={t("assets.total")} value={privacyMode ? `•••• ${selectedAssetRow.code}` : `${formatAmount(selectedAssetRow.total, selectedAssetRow.decimals || 8)} ${selectedAssetRow.code}`} />
-                <DetailRow label={t("assets.available")} value={privacyMode ? `•••• ${selectedAssetRow.code}` : `${formatAmount(selectedAssetRow.available, selectedAssetRow.decimals || 8)} ${selectedAssetRow.code}`} />
-                <DetailRow label={t("assets.inUse")} value={privacyMode ? `•••• ${selectedAssetRow.code}` : `${formatAmount(selectedAssetRow.locked, selectedAssetRow.decimals || 8)} ${selectedAssetRow.code}`} />
-                <DetailRow label={t("assets.value")} value={formatDisplayValue(selectedAssetRow.totalValue, portfolioCurrency, privacyMode)} />
-              </dl>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <ActionPill label={t("assets.deposit")} onClick={onOpenAddFunds} />
-              <ActionPill label={t("assets.withdraw")} onClick={onOpenWithdraw} />
-              <ActionPill label={t("assets.transfer")} onClick={() => setShowTransferModal(true)} />
-              <ActionPill label={t("assets.convert")} onClick={onOpenSwap} />
-              {onOpenTrade ? <ActionPill label={t("assets.trade")} onClick={onOpenTrade} /> : null}
-              {onOpenSend ? <ActionPill label={t("assets.send")} onClick={onOpenSend} /> : null}
-            </div>
-          </div>
-        </Sheet>
-      ) : null}
+      {selectedAssetRow ? <Sheet title={selectedAssetRow.code} onClose={() => setSelectedAsset(null)}><div className="assets-detail">
+        <div className="assets-detail-identity"><AssetAvatar code={selectedAssetRow.code} logoUrl={selectedAssetRow.logoUrl} color={selectedAssetRow.color} /><div><strong>{selectedAssetRow.name}</strong><small>{selectedAssetRow.code}</small></div></div>
+        <dl><DetailRow label={t("assets.total")} value={privacyMode ? `\u2022\u2022\u2022\u2022 ${selectedAssetRow.code}` : `${formatAmount(selectedAssetRow.total, selectedAssetRow.decimals || 8)} ${selectedAssetRow.code}`} /><DetailRow label={t("assets.available")} value={privacyMode ? `\u2022\u2022\u2022\u2022 ${selectedAssetRow.code}` : `${formatAmount(selectedAssetRow.available, selectedAssetRow.decimals || 8)} ${selectedAssetRow.code}`} /><DetailRow label={t("assets.inUse")} value={privacyMode ? `\u2022\u2022\u2022\u2022 ${selectedAssetRow.code}` : `${formatAmount(selectedAssetRow.locked, selectedAssetRow.decimals || 8)} ${selectedAssetRow.code}`} /><DetailRow label={t("assets.value")} value={formatDisplayValue(selectedAssetRow.totalValue, portfolioCurrency, privacyMode)} /></dl>
+        <div className="assets-detail-actions"><ActionPill label={t("assets.deposit")} onClick={onOpenAddFunds} /><ActionPill label={t("assets.send")} onClick={onOpenSend} /><ActionPill label={t("assets.withdraw")} onClick={onOpenWithdraw} /><ActionPill label={t("assets.convert")} onClick={onOpenSwap} /><ActionPill label={t("assets.transfer")} onClick={() => setShowTransferModal(true)} />{onOpenTrade ? <ActionPill label={t("assets.trade")} onClick={onOpenTrade} /> : null}</div>
+      </div></Sheet> : null}
 
-      <TransferModal
-        isOpen={showTransferModal}
-        onClose={() => setShowTransferModal(false)}
-        onTransfer={handleTransfer}
-        assets={Array.from(new Set([
-          ...mergedAssets.map((asset) => asset.code),
-          ...accounts.flatMap((account) => (account.assets || []).map((item) => item.asset)),
-        ])).filter(Boolean).sort()}
-        balances={accounts}
-      />
+      <TransferModal isOpen={showTransferModal} onClose={() => setShowTransferModal(false)} onTransfer={handleTransfer} assets={Array.from(new Set([...mergedAssets.map((asset) => asset.code), ...accounts.flatMap((account) => (account.assets || []).map((item) => item.asset))])).filter(Boolean).sort()} balances={accounts} />
     </main>
   );
 }
 
-function SummaryMetric({ label, value, hint, loading }) {
-  return (
-    <div className="rounded-xl border border-[var(--exa-border-subtle)] bg-white/[0.025] px-3 py-3">
-      <p className="text-xs uppercase tracking-[0.16em] text-slate-500">{label}</p>
-      {loading ? <div className="mt-2 h-6 w-24 animate-pulse rounded bg-white/[0.05]" /> : <p className="mt-2 text-base font-semibold text-white">{value}</p>}
-      {hint ? <p className="mt-1 text-[11px] text-slate-500">{hint}</p> : null}
-    </div>
-  );
+function WalletAction({ icon: Icon, label, onClick, tone = "neutral" }) {
+  return <button type="button" onClick={onClick} className={`assets-action ${tone === "primary" ? "is-primary" : ""}`}><span><Icon size={20} strokeWidth={1.8} /></span><strong>{label}</strong></button>;
 }
 
-function QuickAction({ icon: Icon, label, onClick }) {
-  return (
-    <button type="button" onClick={onClick} className="flex flex-col items-center gap-2 rounded-xl px-2 py-2 text-xs font-semibold text-[var(--exa-text-secondary)] transition hover:bg-[var(--exa-gold-surface)] hover:text-[var(--exa-text-primary)] exa-focusable">
-      <span className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--exa-border-subtle)] bg-white/[0.035] text-[var(--exa-gold-light)]">
-        <Icon className="h-4 w-4" />
-      </span>
-      <span>{label}</span>
-    </button>
-  );
-}
-
-function AssetAvatar({ code, tone }) {
-  return <span className={`inline-flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br ${tone} text-xs font-bold text-white`}>{code.slice(0, 2)}</span>;
+function AssetAvatar({ code, logoUrl, color = "#596579" }) {
+  const initials = String(code || "?").slice(0, 2);
+  return <span className="assets-avatar" style={{ "--asset-color": color }} aria-hidden="true"><b>{initials}</b>{logoUrl ? <img src={logoUrl} alt="" loading="lazy" onError={(event) => { event.currentTarget.remove(); }} /> : null}</span>;
 }
 
 function EmptyState({ title, body }) {
@@ -611,12 +504,13 @@ function EmptyState({ title, body }) {
 }
 
 function Sheet({ title, children, onClose }) {
+  const titleId = useId();
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm lg:p-4">
-      <div className="max-h-[92vh] w-full overflow-hidden rounded-t-[28px] border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] shadow-[var(--exa-shadow-md)] lg:max-w-xl lg:rounded-[28px]">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm lg:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="max-h-[92vh] w-full overflow-hidden rounded-t-[28px] border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] shadow-[var(--exa-shadow-md)] lg:max-w-xl lg:rounded-[28px]" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="flex items-center justify-between border-b border-white/8 px-4 py-4">
-          <h2 className="text-base font-semibold text-[var(--exa-text-primary)]">{title}</h2>
-          <button type="button" onClick={onClose} className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-slate-300">
+          <h2 id={titleId} className="text-base font-semibold text-[var(--exa-text-primary)]">{title}</h2>
+          <button type="button" autoFocus onClick={onClose} aria-label="Close dialog" className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-slate-300">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -636,7 +530,7 @@ function DetailRow({ label, value }) {
 }
 
 function ActionPill({ label, onClick }) {
-  return <button type="button" onClick={onClick} className="rounded-xl border border-[var(--exa-border)] bg-white/[0.035] px-3 py-3 text-sm font-semibold text-[var(--exa-text-secondary)] transition hover:border-[var(--exa-border-active)] hover:bg-[var(--exa-gold-surface)] hover:text-[var(--exa-text-primary)] exa-focusable">{label}</button>;
+  return <button type="button" onClick={onClick} className="assets-detail-action">{label}</button>;
 }
 
 export default Assets;

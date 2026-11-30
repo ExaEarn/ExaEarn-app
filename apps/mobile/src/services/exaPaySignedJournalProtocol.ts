@@ -33,13 +33,33 @@ export type DeviceProtocolCrypto = {
   randomUuid: () => string;
   digestSha256Hex: (value: string) => Promise<string>;
   secureStoreOptions?: unknown;
+  nativeKeyStore?: {
+    create: (alias: string, challengeBase64Url: string) => Promise<{
+      publicKeySec1Hex: string;
+      securityLevel: string;
+      attestationFormat: "android_keystore" | "strongbox" | "ios_app_attest";
+      attestation: Record<string, unknown>;
+    }>;
+    sign: (alias: string, payload: string) => Promise<string>;
+    delete: (alias: string) => Promise<void>;
+  };
 };
 
 type DeviceIdentity = {
   version: 1;
   deviceUuid: string;
   keyVersion: 1;
-  privateKeyHex: string;
+  privateKeyHex?: string;
+  nativeKeyAlias?: string;
+  publicKeySec1Hex?: string;
+  hardwareSecurityLevel?: string;
+  attestation?: {
+    challengeId: string;
+    challenge: string;
+    format: "android_keystore" | "strongbox" | "ios_app_attest";
+    evidence: Record<string, unknown>;
+    submitted?: boolean;
+  };
 };
 
 type PendingJournal = {
@@ -198,12 +218,38 @@ function readIdentity(value: string | null): DeviceIdentity | null {
   try { parsed = JSON.parse(value); } catch { throw new Error("Stored device identity is corrupt; preserve it for recovery."); }
   const identity = readRecord(parsed);
   if (!identity || identity.version !== 1 || identity.keyVersion !== 1
-    || typeof identity.deviceUuid !== "string" || !UUID_PATTERN.test(identity.deviceUuid)
-    || typeof identity.privateKeyHex !== "string" || !/^[a-f0-9]{64}$/i.test(identity.privateKeyHex)) {
+    || typeof identity.deviceUuid !== "string" || !UUID_PATTERN.test(identity.deviceUuid)) {
     throw new Error("Stored device identity is invalid; it will not be replaced automatically.");
   }
-  if (!p256.utils.isValidSecretKey(hexToBytes(identity.privateKeyHex))) throw new Error("Stored device key is invalid; it will not be replaced automatically.");
+  if (typeof identity.privateKeyHex === "string") {
+    if (!/^[a-f0-9]{64}$/i.test(identity.privateKeyHex) || !p256.utils.isValidSecretKey(hexToBytes(identity.privateKeyHex))) {
+      throw new Error("Stored software device key is invalid; it will not be replaced automatically.");
+    }
+  } else if (typeof identity.nativeKeyAlias !== "string" || !/^[A-Za-z0-9._-]{1,80}$/.test(identity.nativeKeyAlias)
+    || typeof identity.publicKeySec1Hex !== "string" || !/^04[a-f0-9]{128}$/i.test(identity.publicKeySec1Hex)) {
+    throw new Error("Stored native device-key reference is invalid; it will not be replaced automatically.");
+  }
   return identity as unknown as DeviceIdentity;
+}
+
+function identityPublicKey(identity: DeviceIdentity) {
+  if (identity.privateKeyHex) return p256.getPublicKey(hexToBytes(identity.privateKeyHex), false);
+  if (identity.publicKeySec1Hex) return hexToBytes(identity.publicKeySec1Hex);
+  throw new Error("No device public key is available.");
+}
+
+function signIdentity(identity: DeviceIdentity, payload: string, nativeKeyStore?: DeviceProtocolCrypto["nativeKeyStore"]) {
+  if (identity.privateKeyHex) return signDevicePayloadDer(payload, identity.privateKeyHex);
+  if (!identity.nativeKeyAlias || !nativeKeyStore) throw new Error("The native device signing provider is unavailable; signing is disabled.");
+  return nativeKeyStore.sign(identity.nativeKeyAlias, payload);
+}
+
+function signatureMatchesIdentity(identity: DeviceIdentity, payload: string, signature: string) {
+  try {
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(signature) || signature.length % 4 !== 0) return false;
+    const bytes = Uint8Array.from(atob(signature), (character) => character.charCodeAt(0));
+    return p256.verify(bytes, new TextEncoder().encode(payload), identityPublicKey(identity), { prehash: true, format: "der" });
+  } catch { return false; }
 }
 
 function readJournal(value: string | null, deviceUuid: string): DeviceJournalState {
@@ -275,6 +321,42 @@ export function createExaPaySignedDeviceProtocol(deps: Dependencies) {
     const existing = readIdentity(raw);
     if (existing) return existing;
 
+    if (deps.crypto.nativeKeyStore) {
+      const deviceUuid = deps.crypto.randomUuid().toLowerCase();
+      if (!UUID_PATTERN.test(deviceUuid)) throw new Error("Secure device identifier generation failed.");
+      const challengeResponse = readRecord(unwrap(await deps.request("/api/exapay/offline/devices/attestation-challenge", { method: "GET" })));
+      const challenge = typeof challengeResponse?.challenge === "string" ? challengeResponse.challenge : "";
+      const challengeId = typeof challengeResponse?.challenge_id === "string" ? challengeResponse.challenge_id : "";
+      if (!/^[A-Za-z0-9_-]{43}$/.test(challenge) || !UUID_PATTERN.test(challengeId)
+        || challengeResponse?.real_funds_enabled !== false) {
+        throw new Error("A fresh server challenge is required before native device-key generation.");
+      }
+      const nativeKeyAlias = `exaearn.exapay.${deviceUuid}`;
+      const generated = await deps.crypto.nativeKeyStore.create(nativeKeyAlias, challenge);
+      if (!/^04[a-f0-9]{128}$/i.test(generated.publicKeySec1Hex)
+        || !["android_keystore", "strongbox", "ios_app_attest"].includes(generated.attestationFormat)
+        || !generated.attestation || Object.keys(generated.attestation).length === 0) {
+        await deps.crypto.nativeKeyStore.delete(nativeKeyAlias).catch(() => undefined);
+        throw new Error("The native key provider returned incomplete key or attestation data.");
+      }
+      const identity: DeviceIdentity = {
+        version: 1, deviceUuid, keyVersion: 1, nativeKeyAlias,
+        publicKeySec1Hex: generated.publicKeySec1Hex.toLowerCase(),
+        hardwareSecurityLevel: generated.securityLevel,
+        attestation: { challengeId, challenge, format: generated.attestationFormat, evidence: generated.attestation },
+      };
+      const serialized = JSON.stringify(identity);
+      try {
+        await deps.identityStore.setItemAsync(identityStorageKey, serialized, deps.crypto.secureStoreOptions);
+      } catch {
+        if (await deps.identityStore.getItemAsync(identityStorageKey) !== serialized) {
+          await deps.crypto.nativeKeyStore.delete(nativeKeyAlias).catch(() => undefined);
+          throw new Error("Native device identity persistence is uncertain; enrollment was not sent.");
+        }
+      }
+      return identity;
+    }
+
     let privateKey = new Uint8Array(32);
     for (let attempt = 0; attempt < 8 && !p256.utils.isValidSecretKey(privateKey); attempt += 1) {
       privateKey = new Uint8Array(await deps.crypto.randomBytes(32));
@@ -312,11 +394,11 @@ export function createExaPaySignedDeviceProtocol(deps: Dependencies) {
   async function enrollDevice(): Promise<EnrolledDevice> {
     await assertSimulationCapability();
     const identity = await loadOrCreateIdentity();
-    const publicKey = p256.getPublicKey(hexToBytes(identity.privateKeyHex), false);
+    const publicKey = identityPublicKey(identity);
     const nonce = bytesToBase64Url(await deps.crypto.randomBytes(32));
     const signedAt = Math.floor(Date.now() / 1000);
     const enrollmentMessage = ["exaearn-offline-enroll:v1", deps.userId, identity.deviceUuid, nonce, String(signedAt)].join("|");
-    const signature = signDevicePayloadDer(enrollmentMessage, identity.privateKeyHex);
+    const signature = await signIdentity(identity, enrollmentMessage, deps.crypto.nativeKeyStore);
     const result = readRecord(unwrap(await deps.request("/api/exapay/offline/devices/enroll", {
       method: "POST",
       body: JSON.stringify({
@@ -330,6 +412,24 @@ export function createExaPaySignedDeviceProtocol(deps: Dependencies) {
     if (!result || result.device_uuid !== identity.deviceUuid || result.status !== "active"
       || result.real_funds_enabled !== false || typeof result.hardware_security_level !== "string") {
       throw new Error("Laravel did not confirm the expected SIMUSDT software-only device enrollment.");
+    }
+    if (identity.attestation && !identity.attestation.submitted) {
+      const attestationResult = readRecord(unwrap(await deps.request(
+        `/api/exapay/offline/devices/${encodeURIComponent(identity.deviceUuid)}/attestation`,
+        { method: "POST", body: JSON.stringify({
+          format: identity.attestation.format,
+          challenge_id: identity.attestation.challengeId,
+          challenge: identity.attestation.challenge,
+          attestation: identity.attestation.evidence,
+        }) },
+      )));
+      if (!attestationResult || attestationResult.device_uuid !== identity.deviceUuid
+        || attestationResult.real_funds_accessible !== false
+        || !["UNSUPPORTED", "NOT_VERIFIED", "VERIFIED", "REJECTED"].includes(String(attestationResult.attestation_status))) {
+        throw new Error("Laravel did not return an explicit fail-closed device attestation decision.");
+      }
+      identity.attestation.submitted = true;
+      await deps.identityStore.setItemAsync(identityStorageKey, JSON.stringify(identity), deps.crypto.secureStoreOptions);
     }
     return {
       deviceUuid: identity.deviceUuid,
@@ -365,6 +465,7 @@ export function createExaPaySignedDeviceProtocol(deps: Dependencies) {
       deviceUuid: identity.deviceUuid,
       keyVersion: identity.keyVersion,
       privateKeyHex: identity.privateKeyHex,
+      signPayload: (payload) => signIdentity(identity, payload, deps.crypto.nativeKeyStore),
       certificate,
       issuerPublicKeyPin,
       amountMinor: input.amountMinor,
@@ -398,14 +499,14 @@ export function createExaPaySignedDeviceProtocol(deps: Dependencies) {
     const identity = await loadOrCreateIdentity();
     if (!enrolled.certificate) throw new Error("The backend device certificate is required for offline SIMUSDT transfers.");
     const issuerPublicKey = await pinIssuerKey(enrolled.certificate.issuer_public_key);
-    const publicKeyPem = pemFromPublicKey(p256.getPublicKey(hexToBytes(identity.privateKeyHex), false));
+    const publicKeyPem = pemFromPublicKey(identityPublicKey(identity));
     return {
       deviceUuid: identity.deviceUuid,
       keyVersion: identity.keyVersion,
       publicKeyPem,
       certificate: enrolled.certificate,
       trustedIssuerPublicKey: issuerPublicKey,
-      signPayload: (payload: string) => signDevicePayloadDer(payload, identity.privateKeyHex),
+      signPayload: (payload: string) => signIdentity(identity, payload, deps.crypto.nativeKeyStore),
     };
   }
 
@@ -453,7 +554,7 @@ export function createExaPaySignedDeviceProtocol(deps: Dependencies) {
 
     let signed = pending;
     if (!signed.signature || !signed.eventDigest) {
-      const signature = signDevicePayloadDer(signed.canonicalPayload, identity.privateKeyHex);
+      const signature = await signIdentity(identity, signed.canonicalPayload, deps.crypto.nativeKeyStore);
       const eventDigest = await deps.crypto.digestSha256Hex(signed.canonicalPayload);
       if (!DIGEST_PATTERN.test(eventDigest)) throw new Error("Device journal digest generation failed.");
       signed = await deps.journalStore.updateItemAtomically<PendingJournal>(journalStorageKey, (raw) => {
@@ -468,7 +569,7 @@ export function createExaPaySignedDeviceProtocol(deps: Dependencies) {
     }
 
     if (!signed.signature || !signed.eventDigest) throw new Error("Signed journal is incomplete and was not submitted.");
-    if (signed.signature !== signDevicePayloadDer(signed.canonicalPayload, identity.privateKeyHex)
+    if (!signatureMatchesIdentity(identity, signed.canonicalPayload, signed.signature)
       || signed.eventDigest !== await deps.crypto.digestSha256Hex(signed.canonicalPayload)) {
       await quarantineJournal(identity.deviceUuid, signed.counter, "local_signed_journal_integrity_failure");
       throw new Error("Stored signed journal integrity check failed; its evidence was quarantined.");
@@ -560,18 +661,19 @@ export function createExaPaySignedDeviceProtocol(deps: Dependencies) {
     }
     const identity = await loadOrCreateIdentity();
     const challengeResponse = readRecord(unwrap(await deps.request(
-      `/api/exapay/offline/devices/${encodeURIComponent(identity.deviceUuid)}/attestation-challenge`,
+      "/api/exapay/offline/devices/attestation-challenge",
       { method: "GET" },
     )));
     const challenge = typeof challengeResponse?.challenge === "string" ? challengeResponse.challenge : "";
+    const challengeId = typeof challengeResponse?.challenge_id === "string" ? challengeResponse.challenge_id : "";
     if (!/^[A-Za-z0-9_-]{43}$/.test(challenge)
-      || challengeResponse?.device_uuid !== identity.deviceUuid
+      || !UUID_PATTERN.test(challengeId)
       || challengeResponse?.real_funds_enabled !== false) {
       throw new Error("A fresh Laravel attestation challenge is unavailable; hardware trust was not requested.");
     }
     const result = readRecord(unwrap(await deps.request(
       `/api/exapay/offline/devices/${encodeURIComponent(identity.deviceUuid)}/attestation`,
-      { method: "POST", body: JSON.stringify({ format, challenge, attestation }) },
+      { method: "POST", body: JSON.stringify({ format, challenge_id: challengeId, challenge, attestation }) },
     )));
     const allowed = ["UNSUPPORTED", "NOT_VERIFIED", "VERIFIED", "REJECTED"];
     if (!result || !allowed.includes(String(result.attestation_status))

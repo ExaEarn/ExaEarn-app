@@ -1,32 +1,178 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://exaearn-website.vercel.app/</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/markets</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/buy-crypto</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/spot</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/futures</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/convert</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/p2p</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/exaai</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/earn</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/staking</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/wallet</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/exapay</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/exacard</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/exatoken</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/products</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/exaskills</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/nft</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/agriculture</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/crowdfunding</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/gift-cards</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/institutional</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/developers</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/security</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/status</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/fees</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/risk</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/legal</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/roadmap</loc></url>
-  <url><loc>https://exaearn-website.vercel.app/support</loc></url>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://exaearn.com/</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/more</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/more" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/more" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/markets</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/markets" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/markets" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/products</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/products" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/products" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/roadmap</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/roadmap" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/roadmap" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/institutional</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/institutional" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/institutional" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/developers</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/developers" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/developers" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/listing</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/listing" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/listing" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/mobile</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/mobile" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/mobile" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/buy-crypto</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/buy-crypto" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/buy-crypto" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/spot</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/spot" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/spot" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/futures</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/futures" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/futures" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/convert</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/convert" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/convert" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/p2p</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/p2p" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/p2p" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/exaai</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/exaai" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/exaai" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/earn</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/earn" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/earn" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/staking</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/staking" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/staking" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/wallet</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/wallet" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/wallet" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/exapay</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/exapay" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/exapay" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/exacard</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/exacard" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/exacard" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/exatoken</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/exatoken" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/exatoken" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/exaskills</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/exaskills" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/exaskills" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/nft</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/nft" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/nft" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/agriculture</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/agriculture" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/agriculture" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/crowdfunding</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/crowdfunding" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/crowdfunding" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/gift-cards</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/gift-cards" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/gift-cards" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/security</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/security" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/security" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/status</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/status" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/status" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/fees</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/fees" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/fees" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/risk</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/risk" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/risk" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/legal</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/legal" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/legal" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/terms</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/terms" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/terms" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/privacy</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/privacy" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/privacy" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/support</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/support" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/support" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/about</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/about" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/about" />
+  </url>
 </urlset>

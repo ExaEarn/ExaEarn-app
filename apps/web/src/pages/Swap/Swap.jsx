@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import { resolveAssetForType } from "./swapModel.js";
 
 const PRODUCT_TABS = ["Convert", "Spot", "Futures", "Options", "TradFi"];
 const PERCENTAGES = [25, 50, 75, 100];
@@ -289,18 +290,23 @@ function Swap({ onBack, onOpenTrade, onOpenFutures, onOpenOptions, onOpenTradFi 
       setQuote(null);
       setQuoteError(sameAsset ? "Choose two different assets." : "");
       setExpiresIn(0);
+      setQuoteLoading(false);
       return;
     }
     if (insufficientBalance) {
       setQuote(null);
       setQuoteError("Insufficient available balance for this conversion.");
       setExpiresIn(0);
+      setQuoteLoading(false);
       return;
     }
 
     let cancelled = false;
+    setQuote(null);
+    setQuoteError("");
+    setExpiresIn(0);
+    setQuoteLoading(true);
     const timer = window.setTimeout(async () => {
-      setQuoteLoading(true);
       try {
         const payload = await request("/api/swap/quote", {
           method: "POST",
@@ -319,7 +325,7 @@ function Swap({ onBack, onOpenTrade, onOpenFutures, onOpenOptions, onOpenTradFi 
       } finally {
         if (!cancelled) setQuoteLoading(false);
       }
-    }, 350);
+    }, 100);
 
     return () => {
       cancelled = true;
@@ -381,22 +387,32 @@ function Swap({ onBack, onOpenTrade, onOpenFutures, onOpenOptions, onOpenTradFi 
       setToCode(code);
       setRecentCodes((prev) => persistRecent([fromCode, code, ...prev]));
     }
+    setQuote(null);
+    setQuoteError("");
+    setExpiresIn(0);
     setSelectorRole("");
     setSelectorSearch("");
   };
 
   const handleTypeChange = (role, type) => {
-    const source = type === "fiat" ? supportedFiat : supportedCrypto;
-    const fallback = source.find((item) => item.code !== (role === "from" ? toCode : fromCode)) || source[0];
-    if (!fallback) return;
-    if (role === "from") setFromCode(fallback.code);
-    if (role === "to") setToCode(fallback.code);
+    const currentCode = role === "from" ? fromCode : toCode;
+    const otherCode = role === "from" ? toCode : fromCode;
+    const nextAsset = resolveAssetForType(assets, type, currentCode, otherCode);
+    if (!nextAsset || nextAsset.code === currentCode) return;
+    if (role === "from") setFromCode(nextAsset.code);
+    if (role === "to") setToCode(nextAsset.code);
+    setQuote(null);
+    setQuoteError("");
+    setExpiresIn(0);
   };
 
   const handleReverse = () => {
     if (!fromCode || !toCode) return;
     setFromCode(toCode);
     setToCode(fromCode);
+    setQuote(null);
+    setQuoteError("");
+    setExpiresIn(0);
   };
 
   const handlePercent = (percent) => {

@@ -70,7 +70,9 @@ export function isLaravelSseEnabled() {
 
 export function isLocalApiPreview() {
   const runtimeConfig = readRuntimeConfig();
-  return import.meta.env.DEV && isRuntimeLocalApiAllowed(runtimeConfig) && isLocalBackendUrl(runtimeConfig.API_URL);
+  const apiUrl = cleanRuntimeUrl(runtimeConfig.API_URL, runtimeConfig)
+    || cleanRuntimeUrl(import.meta.env.VITE_API_URL, runtimeConfig);
+  return import.meta.env.DEV && isLocalBackendUrl(apiUrl);
 }
 export function isDemoAuthEnabled() {
   const runtimeConfig = readRuntimeConfig();

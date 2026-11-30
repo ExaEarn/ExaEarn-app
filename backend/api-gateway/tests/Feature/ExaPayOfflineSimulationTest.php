@@ -57,17 +57,19 @@ final class ExaPayOfflineSimulationTest extends TestCase
     private string $devicePrivateKey;
     private string $devicePublicKey;
 
-    public function test_hardware_attestation_requires_fresh_one_time_server_challenge_and_stays_unverified_without_adapter(): void
+    public function test_hardware_attestation_requires_fresh_server_challenge_and_exact_retries_are_idempotent_without_platform_verifier(): void
     {
         $this->enrollDevice();
-        $path = '/api/exapay/offline/devices/'.$this->deviceUuid.'/attestation-challenge';
+        $path = '/api/exapay/offline/devices/attestation-challenge';
         $challengeResponse = $this->actingAs($this->user)->getJson($path)->assertOk()
             ->assertJsonPath('data.real_funds_enabled', false)
             ->assertJsonPath('data.expires_in_seconds', 300);
         $challenge = (string) $challengeResponse->json('data.challenge');
+        $challengeId = (string) $challengeResponse->json('data.challenge_id');
         $this->assertSame(43, strlen($challenge));
+        $this->assertTrue(Str::isUuid($challengeId));
 
-        $payload = ['format' => 'android_keystore', 'challenge' => $challenge, 'attestation' => []];
+        $payload = ['format' => 'android_keystore', 'challenge_id' => $challengeId, 'challenge' => $challenge, 'attestation' => []];
         $this->actingAs($this->user)->postJson('/api/exapay/offline/devices/'.$this->deviceUuid.'/attestation', $payload)
             ->assertAccepted()
             ->assertJsonPath('data.attestation_status', 'UNSUPPORTED')
@@ -75,16 +77,27 @@ final class ExaPayOfflineSimulationTest extends TestCase
             ->assertJsonPath('data.real_funds_accessible', false);
 
         $this->actingAs($this->user)->postJson('/api/exapay/offline/devices/'.$this->deviceUuid.'/attestation', $payload)
+            ->assertAccepted()
+            ->assertJsonPath('data.attestation_status', 'UNSUPPORTED')
+            ->assertJsonPath('data.trust_class', 'SOFTWARE_ONLY');
+
+        $conflictingRetry = $payload;
+        $conflictingRetry['attestation'] = ['different' => 'evidence'];
+        $this->actingAs($this->user)->postJson('/api/exapay/offline/devices/'.$this->deviceUuid.'/attestation', $conflictingRetry)
             ->assertStatus(409)
             ->assertJsonPath('error_code', 'attestation_challenge_expired_or_invalid');
     }
 
-    public function test_attestation_challenge_cannot_be_requested_for_another_users_device(): void
+    public function test_attestation_challenge_is_bound_to_the_issuing_account(): void
     {
         $device = $this->enrollDevice();
         $other = User::factory()->create();
-        $this->actingAs($other)->getJson('/api/exapay/offline/devices/'.$device->device_uuid.'/attestation-challenge')
-            ->assertNotFound();
+        $challenge = $this->actingAs($other)->getJson('/api/exapay/offline/devices/attestation-challenge')->assertOk()
+            ->json('data');
+        $this->actingAs($this->user)->postJson('/api/exapay/offline/devices/'.$device->device_uuid.'/attestation', [
+            'format' => 'android_keystore', 'challenge_id' => $challenge['challenge_id'],
+            'challenge' => $challenge['challenge'], 'attestation' => ['evidence' => 'unverified'],
+        ])->assertStatus(409)->assertJsonPath('error_code', 'attestation_challenge_expired_or_invalid');
     }
 
     protected function setUp(): void
@@ -710,9 +723,13 @@ final class ExaPayOfflineSimulationTest extends TestCase
     public function test_unverified_hardware_claim_is_not_trusted_and_stale_epoch_is_recorded_as_fraud(): void
     {
         $device = $this->enrollDevice();
+        $challengeResponse = $this->actingAs($this->user)->getJson('/api/exapay/offline/devices/attestation-challenge')->assertOk();
         $this->actingAs($this->user)->postJson('/api/exapay/offline/devices/' . $device->device_uuid . '/attestation', [
-            'format' => 'strongbox', 'attestation' => ['claimed_hardware_backed' => true],
-        ])->assertStatus(202)->assertJsonPath('data.attestation_status', 'NOT_VERIFIED')
+            'format' => 'strongbox',
+            'challenge_id' => (string) $challengeResponse->json('data.challenge_id'),
+            'challenge' => (string) $challengeResponse->json('data.challenge'),
+            'attestation' => ['claimed_hardware_backed' => true],
+        ])->assertStatus(202)->assertJsonPath('data.attestation_status', 'UNSUPPORTED')
             ->assertJsonPath('data.trust_class', 'SOFTWARE_ONLY');
 
         ExaPayOfflineSecurityControl::query()->whereKey(1)->update(['trust_epoch' => 2]);

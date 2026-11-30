@@ -12,6 +12,8 @@ function Login({ onSuccess, onCreateAccount, onForgotPassword, onNeedHelp }) {
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
   const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [requiresTwoFactor, setRequiresTwoFactor] = useState(false);
+  const [twoFactorCode, setTwoFactorCode] = useState("");
   const googleLoginStarted = useRef(false);
   const {
     user,
@@ -35,7 +37,13 @@ function Login({ onSuccess, onCreateAccount, onForgotPassword, onNeedHelp }) {
     event.preventDefault();
     setLoginMessage("");
 
-    const result = await login({ email, password });
+    const result = await login({ email, password, twoFactorCode: requiresTwoFactor ? twoFactorCode : undefined });
+    if (result.code === "2FA_REQUIRED") {
+      setRequiresTwoFactor(true);
+      setTwoFactorCode("");
+      return;
+    }
+    if (requiresTwoFactor && !result.success) setTwoFactorCode("");
     if (result.success) onSuccess?.();
   };
 
@@ -55,6 +63,27 @@ function Login({ onSuccess, onCreateAccount, onForgotPassword, onNeedHelp }) {
         <span aria-hidden="true">←</span> Back to Smart Access
       </button>
       <form onSubmit={handleSubmit} className="space-y-4">
+        {requiresTwoFactor ? (
+          <>
+            <p className="text-sm text-[var(--exa-text-muted)]">Enter the six-digit code from your authenticator app to finish signing in as <strong className="text-white">{email}</strong>.</p>
+            <ExaField label="Authenticator code">
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                autoComplete="one-time-code"
+                autoFocus
+                value={twoFactorCode}
+                onChange={(event) => setTwoFactorCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                aria-label="Six-digit authenticator code"
+                required
+              />
+            </ExaField>
+            <button type="button" onClick={() => { setRequiresTwoFactor(false); setTwoFactorCode(""); setPassword(""); }} className="exa-focusable min-h-9 text-xs text-[var(--exa-text-muted)] hover:text-white">Use a different account</button>
+          </>
+        ) : (
+          <>
         <ExaField
           label={t("auth.email")}
           type="email"
@@ -103,9 +132,11 @@ function Login({ onSuccess, onCreateAccount, onForgotPassword, onNeedHelp }) {
             {t("auth.forgotPassword")}
           </button>
         </div>
+          </>
+        )}
 
-        <ExaButton type="submit" loading={authLoading} disabled={authLoading} className="w-full">
-          {t("auth.login")}
+        <ExaButton type="submit" loading={authLoading} disabled={authLoading || (requiresTwoFactor && twoFactorCode.length !== 6)} className="w-full">
+          {requiresTwoFactor ? "Verify and sign in" : t("auth.login")}
         </ExaButton>
       </form>
 
@@ -126,7 +157,7 @@ function Login({ onSuccess, onCreateAccount, onForgotPassword, onNeedHelp }) {
             googleLoginStarted.current = true;
             startGoogleLogin();
           }}
-          disabled={isGoogleAuthLoading}
+          disabled={isGoogleAuthLoading || !isGoogleConfigured}
           className="w-full"
         >
           {isGoogleAuthLoading ? (
@@ -139,7 +170,7 @@ function Login({ onSuccess, onCreateAccount, onForgotPassword, onNeedHelp }) {
           )}
         </ExaButton>
         {googleAuthError ? <p className="text-xs text-rose-300">{googleAuthError}</p> : null}
-        {!isGoogleConfigured ? <p className="text-xs text-[var(--exa-text-muted)]">{t("auth.googleNotConfigured")}</p> : null}
+        {!isGoogleConfigured ? <p className="text-xs text-[var(--exa-text-muted)]">Google sign-in is unavailable until ExaEarn Identity can verify it server-side.</p> : null}
         <ExaButton type="button" variant="secondary" onClick={onCreateAccount} className="w-full">
           {t("auth.createAccount")}
         </ExaButton>

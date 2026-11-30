@@ -80,6 +80,7 @@ function makeProtocol(input: {
   apiBaseUrl?: string;
   serverEnabled?: boolean;
   syncBehavior?: (body: Record<string, unknown>) => Promise<unknown>;
+  nativeKeyStore?: boolean;
 } = {}) {
   const stores = makeStores();
   const requests: Array<{ path: string; body: Record<string, unknown> | null }> = [];
@@ -95,7 +96,7 @@ function makeProtocol(input: {
         real_funds_accessible: false,
       } };
     } else if (path.endsWith("/attestation-challenge")) {
-      result = { data: { device_uuid: DEVICE_UUID, challenge: "A".repeat(43), expires_in_seconds: 300, real_funds_enabled: false } };
+      result = { data: { challenge_id: DEVICE_UUID, challenge: "A".repeat(43), expires_in_seconds: 300, real_funds_enabled: false } };
     } else if (path.endsWith("/attestation")) {
       result = { data: { device_uuid: DEVICE_UUID, attestation_status: "UNSUPPORTED", trust_class: "SOFTWARE_ONLY", real_funds_accessible: false, reason_code: "hardware_attestation_adapter_unavailable" } };
     } else if (path.endsWith("/devices/enroll")) {
@@ -130,6 +131,13 @@ function makeProtocol(input: {
       },
       randomUuid: () => DEVICE_UUID,
       digestSha256Hex: async (value) => digest(value),
+      ...(input.nativeKeyStore ? { nativeKeyStore: {
+        create: async () => ({ publicKeySec1Hex: Array.from(PUBLIC_KEY, (byte) => byte.toString(16).padStart(2, "0")).join(""),
+          securityLevel: "TEE_UNVERIFIED", attestationFormat: "android_keystore" as const,
+          attestation: { attestation_chain_base64: ["test-only-chain"] } }),
+        sign: async (_alias: string, payload: string) => signDevicePayloadDer(payload, PRIVATE_KEY),
+        delete: async () => undefined,
+      } } : {}),
     },
   });
   return { protocol, requests, stores };
@@ -200,7 +208,15 @@ export async function runSignedJournalProtocolTests() {
   const attestationProtocol = makeProtocol();
   const attestation = await attestationProtocol.protocol.submitHardwareAttestation("android_keystore", { certificates: ["test-certificate"] });
   assert(attestation.status === "UNSUPPORTED" && attestation.trustClass === "SOFTWARE_ONLY", "A signed request cannot promote a device without a configured server root verifier.");
-  assert(attestationProtocol.requests.some((item) => item.path.endsWith("/attestation") && item.body?.challenge === "A".repeat(43)), "Hardware evidence must be bound to the fresh server challenge.");
+  assert(attestationProtocol.requests.some((item) => item.path.endsWith("/attestation") && item.body?.challenge === "A".repeat(43)
+    && item.body?.challenge_id === DEVICE_UUID), "Hardware evidence must be bound to the fresh server challenge.");
+
+  const native = makeProtocol({ nativeKeyStore: true });
+  await native.protocol.enrollDevice();
+  const nativeIdentity = JSON.parse((await native.stores.identityStore.getItemAsync("exaearn.exapay.device-key.v1.user-42"))!);
+  assert(nativeIdentity.privateKeyHex === undefined && nativeIdentity.nativeKeyAlias, "Native-key flow must persist an alias/reference and never export private key bytes.");
+  assert(native.requests.some((item) => item.path.endsWith("/attestation") && item.body?.format === "android_keystore"
+    && item.body?.challenge_id === DEVICE_UUID), "Native enrollment must submit challenge-bound platform evidence to Laravel.");
 
   let productionBlocked = false;
   try { makeProtocol({ apiBaseUrl: "https://api.exaearn.com" }); } catch { productionBlocked = true; }

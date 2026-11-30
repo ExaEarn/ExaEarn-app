@@ -71,9 +71,15 @@ export function useMarketData() {
   const [pairs, setPairs] = useState([]);
 
   const loadMarkets = useCallback(async () => {
-    const nextMarkets = await marketDataService.getMarkets(request);
-    setPairs((previous) => mergeMarkets(previous, nextMarkets));
-    setOffline(false);
+    try {
+      const nextMarkets = await marketDataService.getMarkets(request);
+      setPairs((previous) => mergeMarkets(previous, nextMarkets));
+      setOffline(false);
+    } catch (error) {
+      console.warn("Failed to load live market tickers.", error);
+      setPairs((previous) => previous.map((item) => ({ ...item, stale: true })));
+      setOffline(true);
+    }
   }, [request]);
 
   useEffect(() => {
@@ -82,11 +88,6 @@ export function useMarketData() {
     async function runLoad() {
       try {
         await loadMarkets();
-      } catch (error) {
-        if (!ignore) {
-          console.warn("Failed to load live market tickers.", error);
-          setOffline(true);
-        }
       } finally {
         if (!ignore) {
           setLoading(false);

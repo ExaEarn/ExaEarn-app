@@ -6,7 +6,7 @@ namespace App\Services\ExaPay\Offline;
 
 final class UnsupportedOfflineDeviceAttestationVerifier implements OfflineDeviceAttestationVerifier
 {
-    public function verify(string $deviceUuid, string $publicKeyFingerprint, string $challenge, array $attestation): array
+    public function verify(string $deviceUuid, string $publicKey, string $publicKeyFingerprint, string $format, string $challenge, array $attestation): array
     {
         // A fresh challenge alone is not hardware proof. Keep every platform
         // SOFTWARE_ONLY until chain, app identity, key binding and revocation roots

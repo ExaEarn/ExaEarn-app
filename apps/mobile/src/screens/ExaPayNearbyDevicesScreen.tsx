@@ -17,13 +17,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AnimatedPressable } from "../components/AnimatedPressable";
 import {
-  createNearbyDeviceSimulator,
+  createNearbyDeviceAdapter,
   type IncomingTransferRequest,
   type NearbyConnectionState,
   type NearbyDevice,
   type NearbyHistoryItem,
   type NearbyTransferState,
-} from "../services/exaPayNearbySimulator";
+} from "../services/exaPayNearbyBleAdapter";
 import { colors, fonts } from "../theme/colors";
 
 type Props = {
@@ -103,13 +103,12 @@ function DeviceCard({
   connected: boolean;
   onPress: () => void;
 }) {
-  const isTrusted = device.trust === "trusted-simulation";
   const isConnecting = connected && connectionState === "connecting";
   return (
     <AnimatedPressable
       style={styles.deviceCard}
       onPress={onPress}
-      accessibilityLabel={`${device.name}, ${isTrusted ? "trusted in simulation" : "unverified"}, signal ${device.signalQuality}`}
+      accessibilityLabel={`${device.name}, unverified device, signal ${device.signalQuality}`}
     >
       <View style={styles.deviceGlyph}>
         <Ionicons name="phone-portrait-outline" size={19} color="#b4a1ed" />
@@ -117,16 +116,16 @@ function DeviceCard({
       <View style={styles.deviceCopy}>
         <Text style={styles.deviceName} numberOfLines={1}>{device.name}</Text>
         <View style={styles.deviceMetaRow}>
-          <StatusBadge label={isTrusted ? "Trusted · sample" : "Unverified"} tone={isTrusted ? "purple" : "amber"} />
+          <StatusBadge label="Unverified" tone="amber" />
           <View style={styles.signalMeta}>
             <Ionicons name="wifi-outline" size={12} color="#929eae" />
             <Text style={styles.signalText}>{device.signalQuality} signal</Text>
           </View>
         </View>
         {isConnecting ? (
-          <Text style={styles.connectionHint}>Connecting in simulation…</Text>
+          <Text style={styles.connectionHint}>Connecting over native BLE…</Text>
         ) : connected && connectionState === "connected" ? (
-          <Text style={styles.connectedHint}>Connected · simulation only</Text>
+          <Text style={styles.connectedHint}>BLE link connected · identity unverified</Text>
         ) : null}
       </View>
       <Ionicons name="chevron-forward" size={18} color="#8995a5" />
@@ -207,12 +206,12 @@ export default function ExaPayNearbyDevicesScreen({
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const shellWidth = Math.min(width - 32, 500);
-  const simulator = useMemo(() => createNearbyDeviceSimulator(), []);
+  const nearby = useMemo(() => createNearbyDeviceAdapter(), []);
   const [devices, setDevices] = useState<NearbyDevice[]>([]);
-  const [incoming, setIncoming] = useState<IncomingTransferRequest | null>(() => simulator.getIncomingRequest());
-  const [history, setHistory] = useState<NearbyHistoryItem[]>(() => simulator.getHistory());
+  const [incoming, setIncoming] = useState<IncomingTransferRequest | null>(() => nearby.getIncomingRequest());
+  const [history, setHistory] = useState<NearbyHistoryItem[]>(() => nearby.getHistory());
   const [sheet, setSheet] = useState<SheetState>(null);
-  const [selectedDeviceId, setSelectedDeviceId] = useState("sim-nearby-kendrick");
+  const [selectedDeviceId, setSelectedDeviceId] = useState("");
   const [connectionState, setConnectionState] = useState<NearbyConnectionState>("disconnected");
   const [connectedDeviceId, setConnectedDeviceId] = useState("");
   const [isDiscovering, setIsDiscovering] = useState(false);
@@ -235,17 +234,17 @@ export default function ExaPayNearbyDevicesScreen({
     setDiscoveryError("");
     try {
       const [found, permission] = await Promise.all([
-        simulator.discoverDevices(),
-        simulator.requestBluetoothPermission(),
+        nearby.discoverDevices(),
+        nearby.requestBluetoothPermission(),
       ]);
       setDevices(found);
       setPermissionNote(permission.message);
     } catch {
-      setDiscoveryError("Nearby sample devices could not be loaded. Try again.");
+      setDiscoveryError("Nearby BLE scan failed or the native module is unavailable. Try again or use QR.");
     } finally {
       setIsDiscovering(false);
     }
-  }, [simulator]);
+  }, [nearby]);
 
   useEffect(() => {
     void discoverDevices();
@@ -271,28 +270,28 @@ export default function ExaPayNearbyDevicesScreen({
     setConnectedDeviceId(deviceId);
     setActionError("");
     setPermissionNote(
-      "Bluetooth permission was not requested: this build has no native BLE transport configured. Connecting is simulation-only.",
+      "Native BLE connection requested; link encryption and the signed application protocol are required.",
     );
     try {
       const state = retry
-        ? await simulator.retryConnection(deviceId)
-        : await simulator.connectToDevice(deviceId);
+        ? await nearby.retryConnection(deviceId)
+        : await nearby.connectToDevice(deviceId);
       setConnectionState(state);
       setConnectedDeviceId(state === "connected" ? deviceId : "");
       if (state !== "connected") {
-        setActionError("The simulated connection could not be established. Check availability and retry.");
+        setActionError("The BLE connection could not be established. Confirm the peer is advertising and retry.");
       }
     } catch {
       setConnectionState("failed");
       setConnectedDeviceId("");
-      setActionError("The simulated connection failed. Retry to try again.");
+      setActionError("The BLE connection failed. Retry or use signed QR.");
     } finally {
       setIsConnecting(false);
     }
   }
 
   function disconnect() {
-    setConnectionState(simulator.disconnect());
+    setConnectionState(nearby.disconnect());
     setConnectedDeviceId("");
     setAuthenticatedReference("");
     setActionError("");
@@ -318,14 +317,14 @@ export default function ExaPayNearbyDevicesScreen({
     setIsAuthenticating(true);
     setActionError("");
     try {
-      const result = await simulator.authenticateIncomingRequest(incoming.reference);
+      const result = await nearby.authenticateIncomingRequest(incoming.reference);
       if (!result.authenticated) {
-        setActionError("The sender could not be authenticated in the simulator.");
+        setActionError("The sender could not be authenticated in the nearby.");
         return;
       }
       setAuthenticatedReference(incoming.reference);
     } catch {
-      setActionError("Simulated device authentication failed. No payment was accepted.");
+      setActionError("Signed sender verification failed. No payment was accepted.");
     } finally {
       setIsAuthenticating(false);
     }
@@ -337,10 +336,10 @@ export default function ExaPayNearbyDevicesScreen({
     setIsSubmitting(true);
     setActionError("");
     try {
-      const result = await simulator.acceptIncomingRequest(incoming.reference);
+      const result = await nearby.acceptIncomingRequest(incoming.reference);
       setLastDecision(result.state);
-      setIncoming(simulator.getIncomingRequest());
-      setHistory(simulator.getHistory());
+      setIncoming(nearby.getIncomingRequest());
+      setHistory(nearby.getHistory());
       if (result.state === "FAILED" || result.state === "RECOVERY_REQUIRED") {
         setActionError("The incoming request was not completed. No simulated value was added to any balance.");
       }
@@ -361,10 +360,10 @@ export default function ExaPayNearbyDevicesScreen({
     setIsSubmitting(true);
     setActionError("");
     try {
-      const result = await simulator.rejectIncomingRequest(incoming.reference);
+      const result = await nearby.rejectIncomingRequest(incoming.reference);
       setLastDecision(result.state);
-      setIncoming(simulator.getIncomingRequest());
-      setHistory(simulator.getHistory());
+      setIncoming(nearby.getIncomingRequest());
+      setHistory(nearby.getHistory());
       setSheet(null);
     } catch {
       setActionError("The simulated request could not be rejected. Try again.");
@@ -419,20 +418,20 @@ export default function ExaPayNearbyDevicesScreen({
           <View style={styles.simulationNotice}>
             <Ionicons name="information-circle-outline" size={17} color="#e5c181" />
             <Text style={styles.simulationNoticeText}>
-              Simulation Mode · Sample devices only. Native Bluetooth scanning and permission prompts are not configured in this build.
+              SIMUSDT simulation only. Nearby discovery uses native Bluetooth in a development build; discovered devices remain unverified until signed payment evidence is validated.
             </Text>
           </View>
 
           <View style={styles.sectionHeader}>
             <View>
               <Text style={styles.sectionTitle}>Nearby devices</Text>
-              <Text style={styles.sectionHint}>Signal quality shown · distance unavailable</Text>
+              <Text style={styles.sectionHint}>Live BLE signal estimate · device identity is unverified</Text>
             </View>
             <AnimatedPressable
               style={styles.refreshButton}
               onPress={() => void discoverDevices()}
               disabled={isDiscovering}
-              accessibilityLabel="Refresh nearby sample devices"
+              accessibilityLabel="Scan for nearby Bluetooth devices"
             >
               {isDiscovering
                 ? <ActivityIndicator size="small" color={colors.auric300} />
@@ -450,7 +449,7 @@ export default function ExaPayNearbyDevicesScreen({
             </View>
           ) : null}
           {isDiscovering && devices.length === 0 ? (
-            <View style={styles.loadingCard}><ActivityIndicator color={colors.auric300} /><Text style={styles.emptyCopy}>Loading sample devices…</Text></View>
+            <View style={styles.loadingCard}><ActivityIndicator color={colors.auric300} /><Text style={styles.emptyCopy}>Scanning nearby devices…</Text></View>
           ) : devices.length ? (
             <View style={styles.deviceList}>
               {devices.map((device) => (
@@ -470,7 +469,7 @@ export default function ExaPayNearbyDevicesScreen({
             <View style={styles.emptyCard}>
               <View style={styles.emptyIcon}><Ionicons name="radio-outline" size={22} color="#a991f0" /></View>
               <Text style={styles.emptyTitle}>No nearby devices</Text>
-              <Text style={styles.emptyCopy}>Try refreshing the sample list. This screen does not run a live Bluetooth scan.</Text>
+              <Text style={styles.emptyCopy}>No native BLE peers were found. Use signed QR exchange if Bluetooth is unavailable.</Text>
               <AnimatedPressable style={styles.retryButton} onPress={() => void discoverDevices()}>
                 <Ionicons name="refresh" size={16} color="#e8d69e" />
                 <Text style={styles.retryButtonText}>Refresh devices</Text>
@@ -478,6 +477,12 @@ export default function ExaPayNearbyDevicesScreen({
             </View>
           ) : null}
           {permissionNote ? <Text style={styles.permissionNote}>{permissionNote}</Text> : null}
+
+          <AnimatedPressable style={styles.qrFallback} onPress={onOpenQrFallback} accessibilityLabel="Open signed SIMUSDT payment and QR fallback">
+            <Ionicons name="qr-code-outline" size={16} color="#bda9ef" />
+            <Text style={styles.qrFallbackText}>Open signed payment / QR fallback</Text>
+            <Ionicons name="arrow-forward" size={14} color="#a4adba" />
+          </AnimatedPressable>
 
           <SectionHeader title="Incoming transfer" />
           {incoming ? (
@@ -496,7 +501,7 @@ export default function ExaPayNearbyDevicesScreen({
                   <Text style={styles.senderName}>{incoming.senderName}</Text>
                   <Text style={styles.senderMethod}>Bluetooth · Sample request</Text>
                 </View>
-                <StatusBadge label={senderAuthenticated ? "Authenticated · simulated" : "Not authenticated"} tone={senderAuthenticated ? "purple" : "amber"} />
+                <StatusBadge label={senderAuthenticated ? "Signed request · unverified" : "Not authenticated"} tone={senderAuthenticated ? "purple" : "amber"} />
               </View>
               <View style={styles.transferDetails}>
                 <View style={styles.transferDetailRow}>
@@ -557,7 +562,7 @@ export default function ExaPayNearbyDevicesScreen({
             ))}
             {!history.length ? (
               <View style={styles.historyEmpty}>
-                <Text style={styles.emptyCopy}>No offline activity yet. Accepted sample requests will appear here.</Text>
+              <Text style={styles.emptyCopy}>No locally recorded transfer history is available in this discovery view.</Text>
               </View>
             ) : null}
           </View>
@@ -579,19 +584,19 @@ export default function ExaPayNearbyDevicesScreen({
               <View style={styles.deviceGlyphLarge}><Ionicons name="phone-portrait-outline" size={23} color="#b4a1ed" /></View>
               <View style={styles.sheetDeviceCopy}>
                 <Text style={styles.sheetDeviceName}>{selectedDevice.name}</Text>
-                <Text style={styles.sheetDeviceProduct}>ExaPay device · sample entry</Text>
+                <Text style={styles.sheetDeviceProduct}>ExaPay device · identity unverified</Text>
               </View>
             </View>
             <View style={styles.sheetDetails}>
-              <View style={styles.sheetDetailRow}><Text style={styles.transferDetailLabel}>Identity status</Text><Text style={styles.transferDetailValue}>{selectedDevice.trust === "trusted-simulation" ? "Trusted in simulation only" : "Unverified device"}</Text></View>
+              <View style={styles.sheetDetailRow}><Text style={styles.transferDetailLabel}>Identity status</Text><Text style={styles.transferDetailValue}>Unverified until signed transfer authentication</Text></View>
               <View style={styles.sheetDetailRow}><Text style={styles.transferDetailLabel}>Signal quality</Text><Text style={styles.transferDetailValue}>{selectedDevice.signalQuality}</Text></View>
-              <View style={[styles.sheetDetailRow, styles.transferDetailLast]}><Text style={styles.transferDetailLabel}>Bluetooth status</Text><Text style={styles.transferDetailValue}>{connectedDeviceId === selectedDevice.id && connectionState === "connected" ? "Connected · simulated" : connectionState === "failed" && selectedDeviceId === selectedDevice.id ? "Connection failed" : "Not connected"}</Text></View>
+              <View style={[styles.sheetDetailRow, styles.transferDetailLast]}><Text style={styles.transferDetailLabel}>Bluetooth status</Text><Text style={styles.transferDetailValue}>{connectedDeviceId === selectedDevice.id && connectionState === "connected" ? "Connected · unverified" : connectionState === "failed" && selectedDeviceId === selectedDevice.id ? "Connection failed" : "Not connected"}</Text></View>
             </View>
-            <Text style={styles.sheetDisclosure}>No live device identity, cryptographic proof, hardware security, or radio link is verified by this simulator.</Text>
+            <Text style={styles.sheetDisclosure}>BLE discovery does not authenticate a payment. Only signed ExaPay protocol messages can authorize a SIMUSDT simulation transfer.</Text>
             {connectedDeviceId === selectedDevice.id && connectionState === "connected" ? (
               <AnimatedPressable style={styles.outlineAction} onPress={disconnect}>
                 <Ionicons name="bluetooth-outline" size={17} color="#cbb9f4" />
-                <Text style={styles.outlineActionText}>Disconnect (simulation)</Text>
+                <Text style={styles.outlineActionText}>Disconnect</Text>
               </AnimatedPressable>
             ) : (
               <AnimatedPressable
@@ -600,7 +605,7 @@ export default function ExaPayNearbyDevicesScreen({
                 disabled={isConnecting}
               >
                 {isConnecting ? <ActivityIndicator size="small" color="#17140c" /> : <Ionicons name={connectionState === "failed" ? "refresh" : "bluetooth-outline"} size={17} color="#17140c" />}
-                <Text style={styles.primarySheetActionText}>{connectionState === "failed" ? "Retry connection (simulation)" : "Connect (simulation)"}</Text>
+                <Text style={styles.primarySheetActionText}>{connectionState === "failed" ? "Retry BLE connection" : "Connect by BLE"}</Text>
               </AnimatedPressable>
             )}
           </>
@@ -622,11 +627,11 @@ export default function ExaPayNearbyDevicesScreen({
             </View>
             <View style={styles.sheetDetails}>
               <View style={styles.sheetDetailRow}><Text style={styles.transferDetailLabel}>Reference</Text><Text style={styles.transferDetailValue}>{incoming.reference}</Text></View>
-              <View style={styles.sheetDetailRow}><Text style={styles.transferDetailLabel}>Device identity</Text><Text style={styles.transferDetailValue}>{senderAuthenticated ? "Authenticated in simulation" : "Not authenticated"}</Text></View>
+              <View style={styles.sheetDetailRow}><Text style={styles.transferDetailLabel}>Device identity</Text><Text style={styles.transferDetailValue}>{senderAuthenticated ? "Signed identity not verified" : "Not authenticated"}</Text></View>
               <View style={[styles.sheetDetailRow, styles.transferDetailLast]}><Text style={styles.transferDetailLabel}>Result if accepted</Text><Text style={styles.transferDetailValue}>Pending reconciliation only</Text></View>
             </View>
             <Text style={styles.sheetDisclosure}>
-              Device authentication is a separate simulated step. Accepting records a non-spendable sample event; it does not credit your wallet or complete a real payment.
+              Payment authorization requires a signed SIMUSDT transfer commitment. This discovery screen cannot accept a payment by itself.
             </Text>
             {actionError ? <Text style={styles.sheetError}>{actionError}</Text> : null}
             {!senderAuthenticated ? (
@@ -639,7 +644,7 @@ export default function ExaPayNearbyDevicesScreen({
                   ? <ActivityIndicator size="small" color="#17140c" />
                   : <Ionicons name={senderConnected ? "shield-checkmark-outline" : "bluetooth-outline"} size={18} color="#17140c" />}
                 <Text style={styles.primarySheetActionText}>
-                  {senderConnected ? "Authenticate sender (simulation)" : "Connect to sender (simulation)"}
+                  {senderConnected ? "Verify signed sender" : "Connect to sender"}
                 </Text>
               </AnimatedPressable>
             ) : (
@@ -676,7 +681,7 @@ export default function ExaPayNearbyDevicesScreen({
               <Text style={styles.reviewSender}>{incoming.senderName} · {incoming.method}</Text>
             </View>
             <Text style={styles.sheetDisclosure}>
-              The request will be marked declined in local simulation history. No funds or wallet balances will change.
+              No incoming signed transfer is available to decline here. Use the signed transfer review flow instead.
             </Text>
             {actionError ? <Text style={styles.sheetError}>{actionError}</Text> : null}
             <AnimatedPressable style={styles.rejectConfirmButton} onPress={() => void rejectPayment()} disabled={isSubmitting}>

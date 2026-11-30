@@ -1,3 +1,4 @@
+import { primeCsrfCookie, readXsrfHeader } from "../../../packages/auth/src/csrf.js";
 const apiBase = (import.meta.env.VITE_API_URL || "https://api.exaearn.com").replace(/\/$/, "");
 
 export class ApiError extends Error {
@@ -8,10 +9,19 @@ export async function api<T>(path: string, options: RequestInit = {}, timeoutMs 
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
+    const method = String(options.method || "GET").toUpperCase();
+    let xsrfHeaders: Record<string, string> = {};
+    if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+      xsrfHeaders = readXsrfHeader();
+      if (!xsrfHeaders["X-XSRF-TOKEN"]) {
+        await primeCsrfCookie(apiBase);
+        xsrfHeaders = readXsrfHeader();
+      }
+    }
     const response = await fetch(`${apiBase}${path}`, {
-      credentials: "include",
-      headers: { Accept: "application/json", ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }), ...(options.headers || {}) },
       ...options,
+      credentials: "include",
+      headers: { Accept: "application/json", ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }), ...(options.headers || {}), ...xsrfHeaders },
       signal: controller.signal,
     });
     const requestId = response.headers.get("x-request-id") || undefined;

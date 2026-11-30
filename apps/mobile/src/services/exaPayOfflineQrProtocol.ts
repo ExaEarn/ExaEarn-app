@@ -136,7 +136,8 @@ export function verifyIssuerDeviceCertificate(certificate: SignedOfflineDeviceCe
 export async function createSignedOfflineQrRequest(input: {
   deviceUuid: string;
   keyVersion: number;
-  privateKeyHex: string;
+  privateKeyHex?: string;
+  signPayload?: (payload: string) => string | Promise<string>;
   certificate: SignedOfflineDeviceCertificate;
   issuerPublicKeyPin: string;
   amountMinor: number;
@@ -178,11 +179,12 @@ export async function createSignedOfflineQrRequest(input: {
     throw new Error("The signed QR request could not be created safely.");
   }
   const canonical = JSON.stringify(request);
+  if (!input.signPayload && !input.privateKeyHex) throw new Error("A protected device signing operation is required for offline QR requests.");
   return JSON.stringify({
     type: "EXAEARN_SIMUSDT_OFFLINE_REQUEST",
     protocol_version: 1,
     canonical_payload: canonical,
-    signature: signDevicePayloadDer(canonical, input.privateKeyHex),
+    signature: input.signPayload ? await input.signPayload(canonical) : signDevicePayloadDer(canonical, input.privateKeyHex!),
     device_certificate: input.certificate,
   } satisfies SignedOfflineQrRequest);
 }

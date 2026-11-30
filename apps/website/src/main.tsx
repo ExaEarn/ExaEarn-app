@@ -1,12 +1,25 @@
 import React, { StrictMode, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { I18nextProvider, useTranslation } from "react-i18next";
 import {
-  ArrowRight, BarChart3, Bot, Building2, Check, ChevronDown, CircleDollarSign,
+  ArrowDown, ArrowRight, ArrowUp, BarChart3, Bot, Building2, Check, ChevronDown, CircleDollarSign,
   Coins, Code2, CreditCard, Globe2, GraduationCap, Landmark, Leaf, LockKeyhole,
-  Menu, Play, Search, ShieldCheck, Smartphone, Sparkles, Store,
+  Gem, Handshake, House, Menu, Play, Search, ShieldCheck, Sparkles, Store,
   TrendingUp, Users, Wallet, X, Zap, ArrowDownLeft, ArrowUpRight, RefreshCw, Send,
 } from "lucide-react";
 import logo from "./assets/exaearn-logo.png";
+import siteMetadata from "./siteMetadata.json";
+import playStoreBadge from "./assets/playstore.jpeg";
+import appStoreBadge from "./assets/appstore.jpeg";
+import instagramIcon from "./assets/instagram.jpeg";
+import telegramIcon from "./assets/telegram.jpeg";
+import twitterIcon from "./assets/twitter.jpeg";
+import facebookIcon from "./assets/facebook.jpeg";
+import UniversalHome from "../../web/src/features/home/UniversalHome.jsx";
+import { SiteHelpCenter, SiteSupportWidget } from "./SupportExperience";
+import LanguageSelector from "./components/LanguageSelector";
+import { completeLanguages, getIntlLocale, initializeI18n, i18n, localizedPath, localeFromPath, normalizeLanguage, routeFromPath, tx } from "./i18n";
 import "./styles/index.css";
 
 type Status = "LIVE" | "BETA" | "IN DEVELOPMENT" | "COMING SOON";
@@ -43,6 +56,7 @@ function resolveWebAppBaseUrl() {
 }
 
 const WEB_APP = resolveWebAppBaseUrl();
+const SITE_ORIGIN = siteMetadata.origin;
 const configuredApiUrl = String(import.meta.env.VITE_API_URL || "").trim();
 const API_BASE = (configuredApiUrl && (import.meta.env.DEV || !isLoopbackUrl(configuredApiUrl))
   ? configuredApiUrl
@@ -50,10 +64,42 @@ const API_BASE = (configuredApiUrl && (import.meta.env.DEV || !isLoopbackUrl(con
     ? "https://api.exaearn.com"
     : ""
 ).replace(/\/+$/, "");
-const DEVELOPERS = String(import.meta.env.VITE_DEVELOPER_PORTAL_URL || "/developers").trim();
-const LISTING = String(import.meta.env.VITE_LISTING_PORTAL_URL || "/listing").trim();
+const DEVELOPERS = String(import.meta.env.VITE_DEVELOPER_PORTAL_URL || "https://developers.exaearn.com").trim();
+const LISTING = String(import.meta.env.VITE_LISTING_PORTAL_URL || "https://listing.exaearn.com").trim();
+const ANDROID_STORE = resolveStoreUrl(import.meta.env.VITE_ANDROID_STORE_URL, "play.google.com");
+const IOS_STORE = resolveStoreUrl(import.meta.env.VITE_IOS_STORE_URL, "apps.apple.com");
 const appUrl = (path: string) => `${WEB_APP}${path.startsWith("/") ? path : `/${path}`}`;
 const apiUrl = (path: string) => `${API_BASE}${path}`;
+function siteHref(path: string) {
+  if (!path.startsWith("/") || path.startsWith("//") || path === "/app" || path.startsWith("/app/")) return path;
+  const locale = normalizeLanguage(i18n.resolvedLanguage) || "en";
+  return localizedPath(locale, path);
+}
+
+function resolveStoreUrl(value: string | undefined, expectedHost: string): string | undefined {
+  try {
+    const url = new URL(String(value || "").trim());
+    return url.protocol === "https:" && url.hostname === expectedHost ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function resolveSocialUrl(value: string | undefined, expectedHosts: string[]): string | undefined {
+  try {
+    const url = new URL(String(value || "").trim());
+    return url.protocol === "https:" && expectedHosts.includes(url.hostname.toLowerCase()) ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const socialProfiles = [
+  { name: "Instagram", image: instagramIcon, href: resolveSocialUrl(import.meta.env.VITE_INSTAGRAM_URL, ["instagram.com", "www.instagram.com"]) },
+  { name: "Telegram", image: telegramIcon, href: "https://t.me/ExaEarn" },
+  { name: "X", image: twitterIcon, href: resolveSocialUrl(import.meta.env.VITE_TWITTER_URL, ["x.com", "www.x.com", "twitter.com", "www.twitter.com"]) },
+  { name: "Facebook", image: facebookIcon, href: resolveSocialUrl(import.meta.env.VITE_FACEBOOK_URL, ["facebook.com", "www.facebook.com"]) },
+];
 
 const statusMap: Record<string, Status> = {
   markets: "LIVE", spot: "LIVE", futures: "LIVE", convert: "LIVE", p2p: "LIVE",
@@ -135,76 +181,283 @@ function useMarkets(): MarketState {
 function formatNumber(value?: string | null, options: Intl.NumberFormatOptions = {}) {
   if (value === null || value === undefined || value === "") return "--";
   const number = Number(value);
-  return Number.isFinite(number) ? number.toLocaleString(undefined, options) : "--";
+  return Number.isFinite(number) ? number.toLocaleString(getIntlLocale(), options) : "--";
 }
 
 function StatusBadge({ status }: { status: Status }) {
-  return <span className={`status status-${status.toLowerCase().replaceAll(" ", "-")}`}>{status}</span>;
+  return <span className={`status status-${status.toLowerCase().replaceAll(" ", "-")}`}>{tx(status)}</span>;
 }
 
 function Logo() {
-  return <a className="brand" href="/" aria-label="ExaEarn home"><img src={logo} alt="" /><strong>ExaEarn</strong></a>;
+  return <a className="brand" href={siteHref("/")} aria-label={tx("ExaEarn home")}><img src={logo} alt="" /><strong>{tx("ExaEarn")}</strong></a>;
+}
+
+type ServiceCategory = "Money & Payments" | "Explore" | "Rewards & Growth" | "For Business";
+type Service = { id: string; name: string; icon: ComponentType<{ size?: number; "aria-hidden"?: boolean }>; href?: string; category: ServiceCategory; keywords: string[]; status: Status };
+const serviceRegistry: Service[] = [
+  { id: "exapay", name: "ExaPay", icon: CircleDollarSign, href: appUrl("/exapay"), category: "Money & Payments", keywords: ["pay", "payments", "merchant"], status: "BETA" },
+  { id: "exacard", name: "ExaCard", icon: CreditCard, href: appUrl("/exacard"), category: "Money & Payments", keywords: ["card", "spend"], status: "BETA" },
+  { id: "p2p", name: "P2P", icon: Users, href: appUrl("/p2p"), category: "Money & Payments", keywords: ["peer", "buy", "sell"], status: "LIVE" },
+  { id: "gift-cards", name: "Gift Cards", icon: Store, href: appUrl("/gift-cards"), category: "Money & Payments", keywords: ["voucher", "gift"], status: "BETA" },
+  { id: "exaskills", name: "ExaSkills", icon: GraduationCap, href: "/exaskills", category: "Explore", keywords: ["learn", "education", "courses"], status: "BETA" },
+  { id: "games", name: "Games", icon: Play, category: "Explore", keywords: ["play", "gaming"], status: "COMING SOON" },
+  { id: "nft-market", name: "NFT Market", icon: Sparkles, href: "/nft", category: "Explore", keywords: ["nft", "collectibles", "marketplace"], status: "BETA" },
+  { id: "agritech", name: "AgriTech", icon: Leaf, href: "/agriculture", category: "Explore", keywords: ["agriculture", "farms"], status: "BETA" },
+  { id: "crowdfunding", name: "Crowdfunding", icon: Users, href: "/crowdfunding", category: "Explore", keywords: ["funding", "campaigns"], status: "BETA" },
+  { id: "rewards", name: "Rewards", icon: Zap, href: appUrl("/rewards"), category: "Rewards & Growth", keywords: ["loyalty", "points"], status: "BETA" },
+  { id: "affiliate", name: "Affiliate", icon: TrendingUp, href: appUrl("/referral"), category: "Rewards & Growth", keywords: ["partner", "commission"], status: "BETA" },
+  { id: "referrals", name: "Referrals", icon: Users, href: appUrl("/referral"), category: "Rewards & Growth", keywords: ["invite", "refer"], status: "BETA" },
+  { id: "developer-apis", name: "Developer APIs", icon: Code2, href: DEVELOPERS, category: "For Business", keywords: ["developers", "api", "sdk", "documentation"], status: "LIVE" },
+  { id: "list-token", name: "List a Token", icon: Coins, href: LISTING === "/listing" ? "/listing" : LISTING, category: "For Business", keywords: ["listing", "asset"], status: "BETA" },
+  { id: "institutional", name: "Institutional", icon: Landmark, href: "/institutional", category: "For Business", keywords: ["business", "otc", "enterprise"], status: "BETA" },
+];
+const serviceCategories: ServiceCategory[] = ["Money & Payments", "Explore", "Rewards & Growth", "For Business"];
+const defaultQuickAccess = ["exapay", "exacard", "p2p", "rewards"];
+const quickAccessStorageKey = "exaearn.website.quick-access.v1";
+function readQuickAccess() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(quickAccessStorageKey) || "null");
+    if (Array.isArray(saved)) {
+      const valid = saved.filter((id): id is string => typeof id === "string" && serviceRegistry.some(service => service.id === id && service.href));
+      return [...new Set(valid)].slice(0, 4);
+    }
+  } catch { /* use defaults when storage is unavailable or invalid */ }
+  return defaultQuickAccess;
+}
+
+function ServiceLink({ service, children }: { service: Service; children?: ReactNode }) {
+  const Icon = service.icon;
+  return service.href
+    ? <a className="service-tile" href={siteHref(service.href)}><span className="service-icon"><Icon size={19} aria-hidden={true} /></span><strong>{tx(service.name)}</strong><small>{tx(service.status)}</small>{children}</a>
+    : <div className="service-tile is-unavailable" aria-label={`${tx(service.name)}, ${tx("COMING SOON")}`}><span className="service-icon"><Icon size={19} aria-hidden={true} /></span><strong>{tx(service.name)}</strong><small>{tx("COMING SOON")}</small>{children}</div>;
+}
+
+function MorePage() {
+  const [query, setQuery] = useState("");
+  const [quickIds, setQuickIds] = useState<string[]>(readQuickAccess);
+  const normalizedQuery = query.trim().toLocaleLowerCase(getIntlLocale());
+  const matches = (service: Service) => `${service.name} ${tx(service.name)} ${service.keywords.join(" ")} ${tx(service.category)}`.toLocaleLowerCase(getIntlLocale()).includes(normalizedQuery);
+  const filteredServices = serviceRegistry.filter(matches);
+  const persist = (next: string[]) => {
+    const unique = [...new Set(next)].filter(id => serviceRegistry.some(service => service.id === id && service.href)).slice(0, 4);
+    setQuickIds(unique);
+    try { localStorage.setItem(quickAccessStorageKey, JSON.stringify(unique)); } catch { /* personalization remains available for this session */ }
+  };
+  const moveShortcut = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= quickIds.length) return;
+    const next = [...quickIds];
+    [next[index], next[target]] = [next[target], next[index]];
+    persist(next);
+  };
+  const quickServices = quickIds.map(id => serviceRegistry.find(service => service.id === id)).filter((service): service is Service => Boolean(service));
+  return <StandardShell><div className="more-page">
+    <div className="more-page-heading"><a href={siteHref("/")} aria-label={tx("Back to home")}><ArrowRight className="back-arrow" size={18} aria-hidden="true" />{" "}{tx("Back")}</a><div><span>{tx("EXAEARN SERVICES")}</span><h1>{tx("More")}</h1></div></div>
+    <label className="service-search"><Search size={18} aria-hidden="true" /><span className="sr-only">{tx("Search services")}</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder={tx("Search services")} type="search" /></label>
+    {!normalizedQuery && <section className="quick-access" aria-labelledby="quick-access-title"><div className="discovery-section-heading"><div><span>{tx("YOUR SHORTCUTS")}</span><h2 id="quick-access-title">{tx("Quick Access")}</h2></div><small>{quickIds.length}/4</small></div>
+      {quickServices.length ? <div className="quick-access-list">{quickServices.map((service, index) => { const Icon = service.icon; const name = tx(service.name); return <div className="quick-access-item" key={service.id}><a href={service.href ? siteHref(service.href) : undefined}><Icon size={17} aria-hidden={true} />{name}</a><button type="button" aria-label={tx("Move {{name}} up", { name })} disabled={index === 0} onClick={() => moveShortcut(index, -1)}><ArrowUp size={16} aria-hidden="true" /></button><button type="button" aria-label={tx("Move {{name}} down", { name })} disabled={index === quickServices.length - 1} onClick={() => moveShortcut(index, 1)}><ArrowDown size={16} aria-hidden="true" /></button><button type="button" aria-label={tx("Remove {{name}} from Quick Access", { name })} onClick={() => persist(quickIds.filter(id => id !== service.id))}><X size={16} aria-hidden="true" /></button></div>; })}</div> : <p className="quick-access-empty">{tx("Add up to four services below for quick access.")}</p>}
+      <div className="quick-access-add" aria-label={tx("Add Quick Access shortcut")}>{serviceRegistry.filter(service => service.href && !quickIds.includes(service.id)).slice(0, 8).map(service => <button key={service.id} type="button" disabled={quickIds.length >= 4} onClick={() => persist([...quickIds, service.id])}>+ {tx(service.name)}</button>)}</div>
+      <p className="preference-note">{tx("Shortcuts are saved on this device. Sign in to sync preferences when account settings support them.")}</p>
+    </section>}
+    {normalizedQuery ? <section className="discovery-category"><div className="discovery-section-heading"><div><span>{tx("SEARCH RESULTS")}</span><h2>{tx("Services")}</h2></div><small>{filteredServices.length}</small></div>{filteredServices.length ? <div className="service-grid">{filteredServices.map(service => <ServiceLink key={service.id} service={service} />)}</div> : <p className="quick-access-empty">{tx("No services match “{{query}}”. Try another name or keyword.", { query })}</p>}</section> : serviceCategories.map(category => { const services = serviceRegistry.filter(service => service.category === category && matches(service)); return <section className="discovery-category" key={category}><div className="discovery-section-heading"><div><span>{tx("EXPLORE")}</span><h2>{tx(category)}</h2></div></div><div className="service-grid">{services.map(service => <ServiceLink key={service.id} service={service} />)}</div></section>; })}
+    <nav className="more-utilities" aria-label={tx("ExaEarn information")}><a href={siteHref("/about")}>{tx("About ExaEarn")}</a><a href={siteHref("/security")}>{tx("Security")}</a><a href={siteHref("/support")}>{tx("Help")}</a></nav>
+  </div></StandardShell>;
 }
 
 function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const drawerSearchRef = useRef<HTMLInputElement>(null);
+  const [identityUser, setIdentityUser] = useState<{ id: number; name?: string } | null>(null);
   const [tradeOpen, setTradeOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState("");
   const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    if (!API_BASE) return;
+    const controller = new AbortController();
+    let checking = false;
+    const refreshIdentity = async () => {
+      if (checking || document.visibilityState === "hidden") return;
+      checking = true;
+      try {
+        const response = await fetch(apiUrl("/api/user"), {
+          credentials: "include",
+          headers: { Accept: "application/json" },
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          if (response.status === 401 || response.status === 403) setIdentityUser(null);
+          return;
+        }
+        const payload = await response.json();
+        setIdentityUser(payload.user ?? payload.data?.user ?? null);
+      } catch {
+        // Keep the last verified UI state during a brief outage; the server still authorizes every action.
+      } finally {
+        checking = false;
+      }
+    };
+    const onVisibilityChange = () => { if (document.visibilityState === "visible") void refreshIdentity(); };
+    void refreshIdentity();
+    window.addEventListener("focus", refreshIdentity);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      controller.abort();
+      window.removeEventListener("focus", refreshIdentity);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
   useEffect(() => { const update = () => setScrolled(window.scrollY > 36); update(); window.addEventListener("scroll", update, { passive: true }); return () => window.removeEventListener("scroll", update); }, []);
-  const tradeLinks = [["Spot", "/spot"], ["Futures", "/futures"], ["Convert", "/convert"], ["P2P", "/p2p"], ["Copy Trading", appUrl("/copy-trading")]];
+  const tradeLinks = [["Spot", appUrl("/trade/spot")], ["Futures", appUrl("/trade/futures")], ["Convert", appUrl("/convert")], ["Copy Trading", appUrl("/copy-trading")]];
   const moreLinks = [["Wallet", "/wallet"], ["ExaPay", "/exapay"], ["ExaToken", "/exatoken"], ["ExaSkills", "/exaskills"], ["NFT Marketplace", "/nft"], ["Agriculture", "/agriculture"], ["Crowdfunding", "/crowdfunding"], ["Gift Cards", "/gift-cards"], ["Support", "/support"]];
-  const close = () => { setMenuOpen(false); setTradeOpen(false); setMoreOpen(false); };
+  const close = () => { setMenuOpen(false); setTradeOpen(false); };
+  useEffect(() => {
+    if (!menuOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        close();
+        menuButtonRef.current?.focus();
+        return;
+      }
+      if (event.key === "Tab" && drawerRef.current) {
+        const focusable = Array.from(drawerRef.current.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])')).filter(element => element.getClientRects().length > 0);
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }
+    };
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKeyDown);
+    window.requestAnimationFrame(() => drawerSearchRef.current?.focus());
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
+  const matchingServices = globalSearch.trim() ? serviceRegistry.filter(service => `${service.name} ${tx(service.name)} ${service.keywords.join(" ")}`.toLocaleLowerCase(getIntlLocale()).includes(globalSearch.trim().toLocaleLowerCase(getIntlLocale()))) : [];
+  const openMenu = () => { setMenuOpen(true); setGlobalSearch(""); };
   return (
+    <>
     <header className={`site-header ${scrolled ? "is-scrolled" : ""}`}>
-      <nav className="nav-shell" aria-label="Primary navigation">
+      <nav className="nav-shell" aria-label={tx("Primary navigation")}>
         <Logo />
         <div className="desktop-nav">
-          <a href="/buy-crypto">Buy Crypto</a><a href="/markets">Markets</a>
+          <a href={siteHref("/buy-crypto")}>{tx("Buy Crypto")}</a><a href={siteHref("/markets")}>{tx("Markets")}</a>
           <Dropdown label="Trade" open={tradeOpen} setOpen={setTradeOpen} links={tradeLinks} />
-          <a href="/earn">Earn</a><a href="/exaai">ExaAI</a><a href="/exacard">ExaCard</a>
+          <a href={siteHref("/earn")}>{tx("Earn")}</a><a href={siteHref("/exaai")}>{tx("ExaAI")}</a><a href={siteHref("/exacard")}>{tx("ExaCard")}</a>
           <Dropdown label="More" open={moreOpen} setOpen={setMoreOpen} links={moreLinks} wide />
         </div>
-        <div className="nav-right"><a className="nav-specialist" href="/institutional">Institutional</a><a className="nav-specialist" href={DEVELOPERS}>Developers</a><a href={appUrl("/login")}>Log In</a><a className="button button-primary button-small" href={appUrl("/register")}>Sign Up</a></div>
-        <div className="mobile-nav-actions"><a href="/spot">Trade</a><button type="button" onClick={() => setMenuOpen(true)} aria-label="Open menu"><Menu size={22} /></button></div>
+        <div className="nav-right"><LanguageSelector/><a className="nav-specialist" href={siteHref("/institutional")}>{tx("Institutional")}</a><a className="nav-specialist" href={DEVELOPERS}>{tx("Developers")}</a>{identityUser ? <a className="button button-primary button-small" href={appUrl("/")}>{tx("Dashboard")}</a> : <><a href={appUrl("/login")}>{tx("Log In")}</a><a className="button button-primary button-small" href={appUrl("/register")}>{tx("Sign Up")}</a></>}</div>
+        <div className="mobile-nav-actions"><LanguageSelector/><span className="mobile-nav-divider" aria-hidden="true"/><a href={appUrl("/trade/spot")}>{tx("Trade")}</a><span className="mobile-nav-divider" aria-hidden="true"/><button ref={menuButtonRef} type="button" onClick={openMenu} aria-label={tx("Open menu")} aria-expanded={menuOpen} aria-controls="website-mobile-menu"><Menu size={22} /></button></div>
       </nav>
-      {menuOpen ? <div className="mobile-drawer" role="dialog" aria-modal="true" aria-label="Navigation"><div className="drawer-head"><Logo /><button type="button" onClick={close} aria-label="Close menu"><X size={22} /></button></div><div className="drawer-links">{[["Buy Crypto", "/buy-crypto"], ["Markets", "/markets"], ...tradeLinks, ["Earn", "/earn"], ["ExaAI", "/exaai"], ["ExaCard", "/exacard"], ...moreLinks, ["Institutional", "/institutional"], ["Developers", DEVELOPERS]].map(([label, href]) => <a key={`${label}-${href}`} href={href} onClick={close}>{label}<ArrowRight size={16} /></a>)}</div><div className="drawer-auth"><a href={appUrl("/login")}>Log In</a><a className="button button-primary" href={appUrl("/register")}>Create Account</a></div></div> : null}
     </header>
+    {menuOpen ? createPortal(<div className="mobile-drawer-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) { close(); menuButtonRef.current?.focus(); } }}><section ref={drawerRef} id="website-mobile-menu" className="mobile-drawer" role="dialog" aria-modal="true" aria-label={tx("ExaEarn navigation")}><div className="drawer-head"><Logo /><button type="button" onClick={() => { close(); menuButtonRef.current?.focus(); }} aria-label={tx("Close menu")}><X size={22} /></button></div>
+      <label className="drawer-global-search"><Search size={18} aria-hidden="true"/><span className="sr-only">{tx("Global Search ExaEarn")}</span><input ref={drawerSearchRef} type="search" value={globalSearch} onChange={event => setGlobalSearch(event.target.value)} placeholder={tx("Search ExaEarn")} /></label>
+      {globalSearch.trim() ? <div className="drawer-search-results" aria-live="polite">{matchingServices.length ? matchingServices.slice(0, 6).map(service => service.href ? <a key={service.id} href={siteHref(service.href)} onClick={close}><span>{tx(service.name)}</span><ArrowRight size={15} aria-hidden="true"/></a> : <span className="drawer-result-unavailable" key={service.id}>{tx(service.name)}<small>{tx("Coming Soon")}</small></span>) : <p>{tx("No matching services.")}</p>}</div> : <nav className="drawer-primary" aria-label={tx("Main destinations")}>
+        <a href={siteHref("/markets")} onClick={close}>{tx("Markets")}<ArrowRight size={17} aria-hidden="true"/></a>
+        <a href={siteHref("/buy-crypto")} onClick={close}>{tx("Buy Crypto")}<ArrowRight size={17} aria-hidden="true"/></a>
+        <div className="drawer-trade"><button type="button" onClick={() => setTradeOpen(value => !value)} aria-expanded={tradeOpen}>{tx("Trade")}<ChevronDown size={17} aria-hidden="true"/></button>{tradeOpen ? <div className="drawer-trade-links">{tradeLinks.map(([label, href]) => <a key={label} href={href} onClick={close}>{label}<ArrowRight size={15} aria-hidden="true"/></a>)}</div> : null}</div>
+        <a href={siteHref("/earn")} onClick={close}>{tx("Earn")}<ArrowRight size={17} aria-hidden="true"/></a>
+        <a href={siteHref("/exaai")} onClick={close}>{tx("ExaAI")}<ArrowRight size={17} aria-hidden="true"/></a>
+        <a href={siteHref("/more")} onClick={close}>{tx("More")}<ArrowRight size={17} aria-hidden="true"/></a>
+      </nav>}
+      <div className="drawer-utility"><a href={appUrl("/login")} onClick={close}><Globe2 size={17} aria-hidden="true"/><span>{tx("Display currency")}<small>{tx("Sign in to manage preferences")}</small></span></a><a href={siteHref("/support")} onClick={close}><ShieldCheck size={17} aria-hidden="true"/><span>{tx("Support")}</span></a></div>
+      <div className="drawer-auth">{identityUser ? <a className="button button-primary" href={appUrl("/")} onClick={close}>{tx("Dashboard")}</a> : <><a href={appUrl("/login")} onClick={close}>{tx("Log In")}</a><a className="button button-primary" href={appUrl("/register")} onClick={close}>{tx("Sign Up")}</a></>}</div>
+      <div className="drawer-app-download"><span><strong>{tx("Get the ExaEarn App")}</strong><small>{tx("View mobile app availability")}</small></span><div className="drawer-store-badges"><a href={ANDROID_STORE || siteHref("/mobile")} aria-label={tx("View ExaEarn on Google Play")} target={ANDROID_STORE ? "_blank" : undefined} rel={ANDROID_STORE ? "noreferrer" : undefined} onClick={close}><img src={playStoreBadge} alt={tx("Google Play")} /></a><a href={IOS_STORE || siteHref("/mobile")} aria-label={tx("Download on the App Store")} target={IOS_STORE ? "_blank" : undefined} rel={IOS_STORE ? "noreferrer" : undefined} onClick={close}><img src={appStoreBadge} alt={tx("App Store")} /></a></div></div>
+    </section></div>, document.body) : null}
+    </>
   );
 }
 
 function Dropdown({ label, open, setOpen, links, wide = false }: { label: string; open: boolean; setOpen: (value: boolean) => void; links: string[][]; wide?: boolean }) {
-  return <div className="nav-dropdown"><button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>{label}<ChevronDown size={14} /></button>{open ? <div className={`dropdown-panel ${wide ? "wide" : ""}`}>{links.map(([text, href]) => <a key={text} href={href}>{text}<ArrowRight size={14} /></a>)}</div> : null}</div>;
+  return <div className="nav-dropdown"><button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>{tx(label)}<ChevronDown size={14} /></button>{open ? <div className={`dropdown-panel ${wide ? "wide" : ""}`}>{links.map(([text, href]) => <a key={text} href={siteHref(href)}>{tx(text)}<ArrowRight size={14} /></a>)}</div> : null}</div>;
 }
 
-function HeroDevice({ rows, loading }: { rows: Ticker[]; loading: boolean }) {
-  return <div className="hero-device-stage" aria-label="ExaEarn product dashboard preview"><div className="network-orbit" aria-hidden="true"/><div className="hero-phone"><div className="device-speaker"/><div className="device-screen"><div className="device-header"><div className="device-avatar">EX</div><span><small>ExaEarn UID</small><b>PRODUCT PREVIEW</b></span><i/></div><section className="device-portfolio"><span>Total portfolio value</span><strong>--</strong><small>Sign in to view your balance</small></section><nav className="device-actions" aria-label="Dashboard actions">{[[ArrowDownLeft,"Deposit"],[ArrowUpRight,"Withdraw"],[RefreshCw,"Convert"],[Send,"Transfer"]].map(([Icon,label]) => <span key={String(label)}><i><Icon size={13}/></i><b>{String(label)}</b></span>)}</nav><section className="device-markets"><header><strong>Markets</strong><span>{rows.length ? "LIVE DATA" : "CONNECTING"}</span></header>{loading ? <div className="device-skeleton"/> : rows.slice(0,3).map(row => <div key={row.symbol}><span><i>{row.symbol.split("/")[0].slice(0,1)}</i><b>{row.symbol}</b></span><strong>{formatNumber(row.last_price ?? row.reference_price,{maximumFractionDigits:5})}</strong><small className={Number(row.price_change_percent || 0) >= 0 ? "positive" : "negative"}>{formatPercent(row.price_change_percent)}</small></div>)}</section><section className="device-smart"><Bot size={16}/><span><small>ExaAI</small><b>Market context and governed automation</b></span><em>BETA</em></section></div></div><aside className="hero-ai-float"><Bot size={17}/><span><small>EXAAI INTELLIGENCE</small><b>Risk-aware market context</b><em>Governed automation · Beta</em></span></aside><aside className="hero-system-float"><Check size={15}/><span><b>One connected account</b><small>Trade · Pay · Earn</small></span></aside></div>;
+function HeroDevice({ rows, loading, marketOffline }: { rows: Ticker[]; loading: boolean; marketOffline: boolean }) {
+  const dashboardMarkets = rows.map((row) => ({
+    pair: row.symbol.replace(/-/g, "/"),
+    last: row.last_price ?? row.reference_price,
+    change24h: row.price_change_percent,
+  }));
+  const noAction = () => {};
+
+  return (
+    <div className="hero-device-stage">
+      <div className="network-orbit" aria-hidden="true" />
+      <div className="hero-phone" aria-label={tx("ExaEarn dashboard preview")}>
+        <div className="device-speaker" />
+        <div className="device-screen">
+          <div className="hero-dashboard-canvas" aria-hidden="true" inert>
+            <UniversalHome
+              user={null}
+              apiBaseUrl={API_BASE}
+              portfolioValue={null}
+              portfolioCurrency=""
+              portfolioDayPnl={null}
+              portfolioDayPnlPercent={null}
+              portfolioLoading={false}
+              portfolioError={false}
+              onRetryPortfolio={noAction}
+              markets={dashboardMarkets}
+              marketOffline={marketOffline}
+              marketLoading={loading}
+              notifications={[]}
+              notificationLoading={false}
+              notificationOpen={false}
+              unreadNotificationCount={0}
+              notificationError={null}
+              onRetryNotifications={noAction}
+              onToggleNotifications={noAction}
+              onCloseNotifications={noAction}
+              onOpenNotification={noAction}
+              onNavigate={noAction}
+              personalizedContent={[]}
+              personalizedContentLoading={false}
+              personalizedContentError={null}
+              onContentInteraction={noAction}
+              criticalAlerts={[]}
+              onRetryMarkets={noAction}
+              earnApy={null}
+            />
+            <nav className="hero-dashboard-bottom-nav" aria-label={tx("Dashboard navigation")}>
+              <span className="is-active"><House size={16} /><small>{tx("Home")}</small></span>
+              <span><BarChart3 size={16} /><small>{tx("Markets")}</small></span>
+              <span className="is-trade"><Gem size={19} /><small>{tx("Trade")}</small></span>
+              <span><Handshake size={16} /><small>{tx("P2P")}</small></span>
+              <span><Wallet size={16} /><small>{tx("Assets")}</small></span>
+            </nav>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function MarketTicker({ state }: { state: MarketState }) {
-  if (state.loading && !state.tickers.length) return <div className="market-transition"><span>Connecting to ExaEarn markets</span><i/></div>;
-  if (!state.tickers.length) return <div className="market-transition is-stale"><span>Market connection unavailable</span><a href="/markets">Open Markets</a></div>;
+  if (state.loading && !state.tickers.length) return <div className="market-transition"><span>{tx("Connecting to ExaEarn markets")}</span><i/></div>;
+  if (!state.tickers.length) return <div className="market-transition is-stale"><span>{tx("Market connection unavailable")}</span><a href={siteHref("/markets")}>{tx("Open Markets")}</a></div>;
   const rows = state.tickers.slice(0,6);
-  return <section className="live-ticker" aria-label="ExaEarn market ticker"><div className={`ticker-status ${state.stale ? "stale" : ""}`}><i/>{state.stale ? "Last known" : "Live markets"}</div><div className="live-ticker-track">{[...rows,...rows].map((row,index) => <a href={`/markets/${row.symbol.replace("/","-")}`} key={`${row.symbol}-${index}`}><strong>{row.symbol}</strong><span>{formatNumber(row.last_price ?? row.reference_price,{maximumFractionDigits:6})}</span><em className={Number(row.price_change_percent || 0) >= 0 ? "positive" : "negative"}>{formatPercent(row.price_change_percent)}</em></a>)}</div></section>;
-}
-
-function TelegramIcon() {
-  return <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" focusable="false"><path fill="currentColor" d="M21.8 4.1 18.5 20c-.2 1-.8 1.2-1.6.7l-4.8-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.9 8.9-8c.4-.3-.1-.5-.6-.2L6.4 13.7 1.7 12.2c-1-.3-1-1 0-1.4L20.1 3.7c.8-.3 1.6.2 1.7.4Z"/></svg>;
+  return <section className="live-ticker" aria-label={tx("ExaEarn market ticker")}><div className={`ticker-status ${state.stale ? "stale" : ""}`}><i/>{state.stale ? tx("Last known") : tx("Live markets")}</div><div className="live-ticker-track">{[...rows,...rows].map((row,index) => <a href={siteHref(`/markets/${row.symbol.replace("/","-")}`)} key={`${row.symbol}-${index}`}><strong>{row.symbol}</strong><span>{formatNumber(row.last_price ?? row.reference_price,{maximumFractionDigits:6})}</span><em className={Number(row.price_change_percent || 0) >= 0 ? "positive" : "negative"}>{formatPercent(row.price_change_percent)}</em></a>)}</div></section>;
 }
 
 function ProductDemo({ onClose }: { onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { closeRef.current?.focus(); const close = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); }; window.addEventListener("keydown", close); return () => window.removeEventListener("keydown", close); }, [onClose]);
-  return <div className="demo-backdrop" role="presentation" onMouseDown={onClose}><section className="demo-modal" role="dialog" aria-modal="true" aria-labelledby="demo-title" onMouseDown={event => event.stopPropagation()}><header><div><small>PRODUCT WALKTHROUGH</small><h2 id="demo-title">See ExaEarn in action</h2></div><button ref={closeRef} type="button" onClick={onClose} aria-label="Close product demo"><X/></button></header><div className="demo-journey"><article><span>01</span><ArrowDownLeft/><strong>Fund</strong><p>Choose an eligible deposit or payment route.</p></article><article><span>02</span><RefreshCw/><strong>Convert</strong><p>Review a server-calculated quote before confirmation.</p></article><article><span>03</span><BarChart3/><strong>Trade</strong><p>Access Spot or eligible advanced markets.</p></article><article><span>04</span><Bot/><strong>Understand</strong><p>Use ExaAI for governed market and risk context.</p></article></div><p className="demo-disclosure">Interactive product preview. Account values and financial results are not simulated.</p><a className="button button-primary" href={appUrl("/register")}>Create your account<ArrowRight size={16}/></a></section></div>;
+  return <div className="demo-backdrop" role="presentation" onMouseDown={onClose}><section className="demo-modal" role="dialog" aria-modal="true" aria-labelledby="demo-title" onMouseDown={event => event.stopPropagation()}><header><div><small>{tx("PRODUCT WALKTHROUGH")}</small><h2 id="demo-title">{tx("See ExaEarn in action")}</h2></div><button ref={closeRef} type="button" onClick={onClose} aria-label={tx("Close product demo")}><X/></button></header><div className="demo-journey"><article><span>01</span><ArrowDownLeft/><strong>{tx("Fund")}</strong><p>{tx("Choose an eligible deposit or payment route.")}</p></article><article><span>02</span><RefreshCw/><strong>{tx("Convert")}</strong><p>{tx("Review a server-calculated quote before confirmation.")}</p></article><article><span>03</span><BarChart3/><strong>{tx("Trade")}</strong><p>{tx("Access Spot or eligible advanced markets.")}</p></article><article><span>04</span><Bot/><strong>{tx("Understand")}</strong><p>{tx("Use ExaAI for governed market and risk context.")}</p></article></div><p className="demo-disclosure">{tx("Interactive product preview. Account values and financial results are not simulated.")}</p><a className="button button-primary" href={appUrl("/register")}>{tx("Create your account")}<ArrowRight size={16}/></a></section></div>;
 }
 
 function formatPercent(value?: string | null) {
   const number = Number(value || 0);
-  return `${number >= 0 ? "+" : ""}${number.toFixed(2)}%`;
+  return `${new Intl.NumberFormat(getIntlLocale(), { signDisplay: "always", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(number)}%`;
 }
 
 function SectionHead({ eyebrow, title, copy }: { eyebrow: string; title: string; copy: string }) {
-  return <div className="section-head"><span>{eyebrow}</span><h2>{title}</h2><p>{copy}</p></div>;
+  return <div className="section-head"><span>{tx(eyebrow)}</span><h2>{tx(title)}</h2><p>{tx(copy)}</p></div>;
 }
 
 function HomePage() {
@@ -214,30 +467,28 @@ function HomePage() {
   return <>
     <Header />
     <main>
-      <section className="hero-network" id="top"><div className="network-grid" aria-hidden="true"/><div className="network-nodes" aria-hidden="true">{Array.from({length:18}).map((_,index)=><i key={index} style={{"--node":index} as React.CSSProperties}/>)}</div><div className="hero section"><div className="hero-copy"><span className="eyebrow">DIGITAL-ASSET EXCHANGE</span><h1>Trade crypto.<br />Move money.<br /><em>Do more.</em></h1><p>Trade digital assets across Spot and Futures, buy and convert crypto, access P2P markets and manage your financial activity from one ExaEarn account.</p><div className="hero-actions"><a className="button button-primary" href={appUrl("/trade/spot")}>Start Trading<ArrowRight size={17} /></a><a className="button" href="/markets">Explore Markets</a><a className="text-link" href="/buy-crypto">Buy Crypto<ArrowRight size={15} /></a></div><button className="demo-trigger" type="button" onClick={() => setDemoOpen(true)}><Play size={17}/>See ExaEarn in action</button><div className="hero-products">Spot <i /> Futures <i /> P2P <i /> Convert <i /> ExaAI <i /> Earn</div></div><HeroDevice rows={rows} loading={markets.loading}/></div></section>
+      <section className="hero-network" id="top"><div className="network-grid" aria-hidden="true"/><div className="network-nodes" aria-hidden="true">{Array.from({length:18}).map((_,index)=><i key={index} style={{"--node":index} as React.CSSProperties}/>)}</div><div className="hero section"><div className="hero-copy"><span className="eyebrow">{tx("DIGITAL-ASSET EXCHANGE")}</span><h1>{tx("Trade crypto.")}<br />{tx("Move money.")}<br /><em>{tx("Do more.")}</em></h1><p>{tx("Trade digital assets across Spot and Futures, buy and convert crypto, access P2P markets and manage your financial activity from one ExaEarn account.")}</p><div className="hero-actions"><a className="button button-primary" href={appUrl("/trade/spot")}>{tx("Start Trading")}<ArrowRight size={17} /></a><a className="button" href={siteHref("/markets")}>{tx("Explore Markets")}</a><a className="text-link" href={siteHref("/buy-crypto")}>{tx("Buy Crypto")}<ArrowRight size={15} /></a></div><button className="demo-trigger" type="button" onClick={() => setDemoOpen(true)}><Play size={17}/>{tx("See ExaEarn in action")}</button><div className="hero-downloads" aria-label={tx("Get the ExaEarn mobile app")}><span>{tx("GET THE APP")}</span><div><a href={siteHref("/mobile")} aria-label={tx("View ExaEarn on Google Play")}><img src={playStoreBadge} alt={tx("Get it on Google Play")} /></a><a href={siteHref("/mobile")} aria-label={tx("Download on the App Store")}><img src={appStoreBadge} alt={tx("Download on the App Store")} /></a></div></div><div className="hero-products">{tx("Spot")}{" "}<i />{" "}{tx("Futures")}{" "}<i />{" "}{tx("P2P")}{" "}<i />{" "}{tx("Convert")}{" "}<i />{" "}{tx("ExaAI")}{" "}<i />{" "}{tx("Earn")}</div></div><HeroDevice rows={rows} loading={markets.loading} marketOffline={markets.error || markets.stale}/></div></section>
       <MarketTicker state={markets}/>
 
       <MarketsSection state={markets} />
 
-      <section className="section" id="trade"><SectionHead eyebrow="TRADE" title="One account. Multiple ways to trade." copy="Move from simple asset conversion to advanced digital-asset markets without leaving ExaEarn."/><div className="product-grid trade-grid">{tradeProducts.map((product) => <ProductCard key={product.title} product={product} />)}</div><div className="copy-strip"><div><StatusBadge status={statusMap.copy}/><strong>Copy Trading</strong><span>Discover eligible trading strategies and automate supported trade replication.</span></div><a href={appUrl("/copy-trading")}>Learn more<ArrowRight size={15}/></a></div></section>
+      <section className="section" id="trade"><SectionHead eyebrow="TRADE" title={tx("One account. Multiple ways to trade.")} copy="Move from simple asset conversion to advanced digital-asset markets without leaving ExaEarn."/><div className="product-grid trade-grid">{tradeProducts.map((product) => <ProductCard key={product.title} product={product} />)}</div><div className="copy-strip"><div><StatusBadge status={statusMap.copy}/><strong>{tx("Copy Trading")}</strong><span>{tx("Discover eligible trading strategies and automate supported trade replication.")}</span></div><a href={appUrl("/copy-trading")}>{tx("Learn more")}<ArrowRight size={15}/></a></div></section>
 
-      <section className="section intelligence"><SectionHead eyebrow="TRADE SMARTER. GROW FURTHER." title="Intelligence and earning, built into ExaEarn." copy="Use analytical context and supported earning products without moving between disconnected platforms."/><div className="split-feature"><article><div className="feature-icon"><Bot size={23}/></div><StatusBadge status={statusMap.exaai}/><h3>Trade with more context.</h3><p>ExaAI brings market analysis, risk intelligence, strategy assistance and automation into the ExaEarn experience.</p><FeatureList items={["Market Analysis", "Risk Signals", "Strategy Assistance", "Portfolio Insights", "Automation"]}/><a className="text-link" href="/exaai">Explore ExaAI<ArrowRight size={15}/></a></article><article><div className="feature-icon"><Coins size={23}/></div><StatusBadge status={statusMap.earn}/><h3>Put your assets to work.</h3><p>Access supported staking, Earn products and eligible reward opportunities from your ExaEarn account.</p><FeatureList items={["Staking", "Earn", "Rewards", "Referral"]}/><a className="text-link" href="/earn">Explore Earn<ArrowRight size={15}/></a></article></div></section>
+      <section className="section intelligence"><SectionHead eyebrow="TRADE SMARTER. GROW FURTHER." title={tx("Intelligence and earning, built into ExaEarn.")} copy="Use analytical context and supported earning products without moving between disconnected platforms."/><div className="split-feature"><article><div className="feature-icon"><Bot size={23}/></div><StatusBadge status={statusMap.exaai}/><h3>{tx("Trade with more context.")}</h3><p>{tx("ExaAI brings market analysis, risk intelligence, strategy assistance and automation into the ExaEarn experience.")}</p><FeatureList items={["Market Analysis", "Risk Signals", "Strategy Assistance", "Portfolio Insights", "Automation"]}/><a className="text-link" href={siteHref("/exaai")}>{tx("Explore ExaAI")}<ArrowRight size={15}/></a></article><article><div className="feature-icon"><Coins size={23}/></div><StatusBadge status={statusMap.earn}/><h3>{tx("Put your assets to work.")}</h3><p>{tx("Access supported staking, Earn products and eligible reward opportunities from your ExaEarn account.")}</p><FeatureList items={["Staking", "Earn", "Rewards", "Referral"]}/><a className="text-link" href={siteHref("/earn")}>{tx("Explore Earn")}<ArrowRight size={15}/></a></article></div></section>
 
-      <section className="section money"><SectionHead eyebrow="MONEY" title="From digital assets to everyday money." copy="Hold it. Send it. Convert it. Pay with it. ExaEarn connects digital assets with practical financial activity."/><div className="money-flow">{[[Wallet,"Wallet",statusMap.wallet],[Zap,"ExaPay",statusMap.exapay],[Landmark,"Fiat",statusMap.fiat],[Users,"P2P",statusMap.p2p],[CreditCard,"ExaCard",statusMap.exacard]].map(([Icon,label,status], index) => <div key={String(label)}><span><Icon size={20}/></span><strong>{String(label)}</strong><StatusBadge status={status as Status}/>{index < 4 ? <ArrowRight className="flow-arrow" size={17}/> : null}</div>)}</div><div className="card-feature"><div className="exa-card"><div className="card-brand">EXAEARN</div><div className="card-chip"/><div className="card-number">•••• •••• ••••</div><div><span>EXACARD</span><small>ELIGIBLE ACCOUNTS</small></div></div><div><StatusBadge status={statusMap.exacard}/><h3>Crypto that moves with you.</h3><p>ExaCard is designed to connect eligible ExaEarn balances with supported card payment activity. Card availability depends on provider and regional eligibility.</p><a className="button" href="/exacard">Explore ExaCard<ArrowRight size={16}/></a></div></div></section>
+      <section className="section money"><SectionHead eyebrow="MONEY" title={tx("From digital assets to everyday money.")} copy="Hold it. Send it. Convert it. Pay with it. ExaEarn connects digital assets with practical financial activity."/><div className="money-flow">{[[Wallet,"Wallet",statusMap.wallet],[Zap,"ExaPay",statusMap.exapay],[Landmark,"Fiat",statusMap.fiat],[Users,"P2P",statusMap.p2p],[CreditCard,"ExaCard",statusMap.exacard]].map(([Icon,label,status], index) => <div key={String(label)}><span><Icon size={20}/></span><strong>{tx(String(label))}</strong><StatusBadge status={status as Status}/>{index < 4 ? <ArrowRight className="flow-arrow" size={17}/> : null}</div>)}</div><div className="card-feature"><div className="exa-card"><div className="card-brand">{tx("EXAEARN")}</div><div className="card-chip"/><div className="card-number">•••• •••• ••••</div><div><span>{tx("EXACARD")}</span><small>{tx("ELIGIBLE ACCOUNTS")}</small></div></div><div><StatusBadge status={statusMap.exacard}/><h3>{tx("Crypto that moves with you.")}</h3><p>{tx("ExaCard is designed to connect eligible ExaEarn balances with supported card payment activity. Card availability depends on provider and regional eligibility.")}</p><a className="button" href={siteHref("/exacard")}>{tx("Explore ExaCard")}<ArrowRight size={16}/></a></div></div></section>
 
-      <section className="section why"><SectionHead eyebrow="WHY EXAEARN" title="More utility. Less fragmentation." copy="ExaEarn brings trading, payments, intelligent tools and digital-asset utility together so users can do more without moving between disconnected platforms."/><div className="three-grid">{[[BarChart3,"Trade","Spot, Futures, Convert and P2P from one connected account."],[Wallet,"Use","Wallet, payments and ExaCard extend digital assets beyond trading."],[Sparkles,"Grow","ExaAI, staking, Earn and broader ecosystem opportunities create more ways to participate."]].map(([Icon,title,copy]) => <article key={String(title)}><Icon size={22}/><h3>{String(title)}</h3><p>{String(copy)}</p></article>)}</div></section>
+      <section className="section why"><SectionHead eyebrow="WHY EXAEARN" title={tx("More utility. Less fragmentation.")} copy="ExaEarn brings trading, payments, intelligent tools and digital-asset utility together so users can do more without moving between disconnected platforms."/><div className="three-grid">{[[BarChart3,"Trade","Spot, Futures, Convert and P2P from one connected account."],[Wallet,"Use","Wallet, payments and ExaCard extend digital assets beyond trading."],[Sparkles,"Grow","ExaAI, staking, Earn and broader ecosystem opportunities create more ways to participate."]].map(([Icon,title,copy]) => <article key={String(title)}><Icon size={22}/><h3>{tx(String(title))}</h3><p>{tx(String(copy))}</p></article>)}</div></section>
 
-      <section className="section security"><div><SectionHead eyebrow="SECURITY" title="Built around control and protection." copy="ExaEarn combines account security, wallet controls, transaction safeguards and operational monitoring across the platform."/><div className="security-links"><a href="/security">Security Center</a><a href="/status">System Status</a><a href="/risk">Risk Disclosure</a><span>Proof of Reserves — In Development</span></div></div><div className="security-list">{[[LockKeyhole,"Account security","Authentication, 2FA and device-level protection."],[Wallet,"Asset controls","Withdrawal safeguards and wallet-security architecture."],[ShieldCheck,"Risk monitoring","Operational controls designed to identify abnormal activity."],[BarChart3,"Transparency","Clear account activity, transaction records and system information."]].map(([Icon,title,copy]) => <div key={String(title)}><Icon size={20}/><span><strong>{String(title)}</strong><small>{String(copy)}</small></span></div>)}</div></section>
+      <section className="section security"><div><SectionHead eyebrow="SECURITY" title={tx("Built around control and protection.")} copy="ExaEarn combines account security, wallet controls, transaction safeguards and operational monitoring across the platform."/><div className="security-links"><a href={siteHref("/security")}>{tx("Security Center")}</a><a href={siteHref("/status")}>{tx("System Status")}</a><a href={siteHref("/risk")}>{tx("Risk Disclosure")}</a><span>{tx("Proof of Reserves — In Development")}</span></div></div><div className="security-list">{[[LockKeyhole,"Account security","Authentication, 2FA and device-level protection."],[Wallet,"Asset controls","Withdrawal safeguards and wallet-security architecture."],[ShieldCheck,"Risk monitoring","Operational controls designed to identify abnormal activity."],[BarChart3,"Transparency","Clear account activity, transaction records and system information."]].map(([Icon,title,copy]) => <div key={String(title)}><Icon size={20}/><span><strong>{tx(String(title))}</strong><small>{tx(String(copy))}</small></span></div>)}</div></section>
 
-      <section className="section explore"><SectionHead eyebrow="EXPLORE MORE" title="Beyond the exchange." copy="Discover additional experiences connected to the broader ExaEarn economy."/><div className="explore-scroll">{exploreProducts.map(product => <ProductCard product={product} key={product.title}/>)}</div><a className="text-link section-link" href="/products">Explore all products<ArrowRight size={15}/></a></section>
+      <section className="section explore"><SectionHead eyebrow="EXPLORE MORE" title={tx("Beyond the exchange.")} copy="Discover additional experiences connected to the broader ExaEarn economy."/><div className="explore-scroll">{exploreProducts.map(product => <ProductCard product={product} key={product.title}/>)}</div><a className="text-link section-link" href={siteHref("/products")}>{tx("Explore all products")}<ArrowRight size={15}/></a></section>
 
-      <section className="section business"><SectionHead eyebrow="BUSINESS" title="Built for more than retail." copy="Professional infrastructure and developer access, separated from the everyday trading experience."/><div className="business-grid"><article><Building2 size={24}/><StatusBadge status={statusMap.institutional}/><h3>Institutional</h3><p>Advanced infrastructure for professional participants, liquidity partners and market makers.</p><a href="/institutional">Explore Institutional<ArrowRight size={15}/></a></article><article><Code2 size={24}/><StatusBadge status={statusMap.developers}/><h3>Developers</h3><p>Build with ExaEarn market data, trading APIs, WebSocket infrastructure and developer tools.</p><a href={DEVELOPERS}>Explore Developers<ArrowRight size={15}/></a></article></div></section>
-
-      <section className="section mobile"><div><StatusBadge status={statusMap.mobile}/><SectionHead eyebrow="EXAEARN MOBILE" title="Your exchange wherever you go." copy="Trade, manage assets, access P2P, monitor Earn products and use ExaAI from the ExaEarn mobile experience."/><div className="feature-tags"><span>Trading</span><span>Wallet</span><span>P2P</span><span>Earn</span><span>ExaAI</span><span>ExaCard</span></div><a className="button" href="/mobile">Mobile app status<ArrowRight size={16}/></a></div><PhonePreview rows={rows}/></section>
+      <section className="section business"><SectionHead eyebrow="BUSINESS" title={tx("Built for more than retail.")} copy="Professional infrastructure and developer access, separated from the everyday trading experience."/><div className="business-grid"><article><Building2 size={24}/><StatusBadge status={statusMap.institutional}/><h3>{tx("Institutional")}</h3><p>{tx("Advanced infrastructure for professional participants, liquidity partners and market makers.")}</p><a href={siteHref("/institutional")}>{tx("Explore Institutional")}<ArrowRight size={15}/></a></article><article><Code2 size={24}/><StatusBadge status={statusMap.developers}/><h3>{tx("Developers")}</h3><p>{tx("Build with ExaEarn market data, trading APIs, WebSocket infrastructure and developer tools.")}</p><a href={DEVELOPERS}>{tx("Explore Developers")}<ArrowRight size={15}/></a></article></div></section>
 
       <FAQ />
-      <section className="get-started"><span>GET STARTED</span><strong>Create your account. Fund it. Start trading.</strong><a className="button button-primary" href={appUrl("/register")}>Create Account<ArrowRight size={16}/></a></section>
-      <section className="final-cta"><h2>Trade. Pay. Earn.<br/>One ExaEarn account.</h2><p>Enter a digital-asset platform built for markets, money and more.</p><div><a className="button button-primary" href={appUrl("/register")}>Create Account<ArrowRight size={16}/></a><a className="button" href="/markets">Explore Markets</a></div></section>
+      <section className="get-started"><span>{tx("GET STARTED")}</span><strong>{tx("Create your account. Fund it. Start trading.")}</strong><a className="button button-primary" href={appUrl("/register")}>{tx("Create Account")}<ArrowRight size={16}/></a></section>
+      <section className="final-cta"><h2>{tx("Trade. Pay. Earn.")}<br/>{tx("One ExaEarn account.")}</h2><p>{tx("Enter a digital-asset platform built for markets, money and more.")}</p><div><a className="button button-primary" href={appUrl("/register")}>{tx("Create Account")}<ArrowRight size={16}/></a><a className="button" href={siteHref("/markets")}>{tx("Explore Markets")}</a></div></section>
     </main>
     <Footer />
     {demoOpen ? <ProductDemo onClose={() => setDemoOpen(false)}/> : null}
@@ -252,14 +503,12 @@ function MarketsSection({ state }: { state: MarketState }) {
     if (tab === "Top Volume") copy.sort((a,b) => Number(b.quote_volume_24h || 0) - Number(a.quote_volume_24h || 0));
     return copy.slice(0, 6);
   }, [state.tickers, tab]);
-  return <section className="section markets" id="markets"><div className="markets-heading"><SectionHead eyebrow="MARKETS" title="Markets moving now." copy="Explore supported digital assets and trading opportunities across ExaEarn."/><a href="/markets">View all markets<ArrowRight size={15}/></a></div><div className="market-tabs" role="tablist">{["Popular","Top Gainers","Top Volume","New Listings"].map(item => <button type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)} key={item}>{item}</button>)}</div><div className="market-table"><div className="market-row market-head"><span>Pair</span><span>Price</span><span>24h</span><span>Volume</span><span>Trend</span><span/></div>{state.loading ? <MarketSkeleton/> : state.error ? <div className="market-message">Market data is temporarily unavailable.</div> : rows.length ? rows.map(row => { const change = Number(row.price_change_percent || 0); return <a className="market-row" href={`/markets/${row.symbol.replace("/", "-")}`} key={row.symbol}><strong>{row.symbol}</strong><span>{formatNumber(row.last_price ?? row.reference_price, { maximumFractionDigits: 8 })}</span><em className={change >= 0 ? "positive" : "negative"}>{formatPercent(row.price_change_percent)}</em><span>{formatNumber(row.quote_volume_24h, { notation: "compact", maximumFractionDigits: 2 })}</span><i className={change >= 0 ? "trend-up" : "trend-down"}/><b>Trade<ArrowRight size={14}/></b></a>}) : <div className="market-message">Market data is temporarily unavailable.</div>}</div></section>;
+  return <section className="section markets" id="markets"><div className="markets-heading"><SectionHead eyebrow="MARKETS" title={tx("Markets moving now.")} copy="Explore supported digital assets and trading opportunities across ExaEarn."/><a href={siteHref("/markets")}>{tx("View all markets")}<ArrowRight size={15}/></a></div><div className="market-tabs" role="tablist">{["Popular","Top Gainers","Top Volume","New Listings"].map(item => <button type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)} key={item}>{tx(item)}</button>)}</div><div className="market-table"><div className="market-row market-head"><span>{tx("Pair")}</span><span>{tx("Price")}</span><span>{tx("24h")}</span><span>{tx("Volume")}</span><span>{tx("Trend")}</span><span/></div>{state.loading ? <MarketSkeleton/> : state.error ? <div className="market-message">{tx("Market data is temporarily unavailable.")}</div> : rows.length ? rows.map(row => { const change = Number(row.price_change_percent || 0); return <a className="market-row" href={siteHref(`/markets/${row.symbol.replace("/", "-")}`)} key={row.symbol}><strong>{row.symbol}</strong><span>{formatNumber(row.last_price ?? row.reference_price, { maximumFractionDigits: 8 })}</span><em className={change >= 0 ? "positive" : "negative"}>{formatPercent(row.price_change_percent)}</em><span>{formatNumber(row.quote_volume_24h, { notation: "compact", maximumFractionDigits: 2 })}</span><i className={change >= 0 ? "trend-up" : "trend-down"}/><b>{tx("Trade")}<ArrowRight size={14}/></b></a>}) : <div className="market-message">{tx("Market data is temporarily unavailable.")}</div>}</div></section>;
 }
 
-function MarketSkeleton() { return <div className="market-skeleton" aria-label="Loading markets"><i/><i/><i/><i/></div>; }
-function FeatureList({ items }: { items: string[] }) { return <div className="feature-list">{items.map(item => <span key={item}><Check size={14}/>{item}</span>)}</div>; }
-function ProductCard({ product }: { product: Product }) { const Icon = product.icon; return <article className="product-card"><div className="product-card-top"><span><Icon size={21}/></span><StatusBadge status={product.status}/></div><h3>{product.title}</h3><p>{product.copy}</p><a href={product.href}>Explore<ArrowRight size={15}/></a></article>; }
-
-function PhonePreview({ rows }: { rows: Ticker[] }) { return <div className="phone"><div className="phone-island"/><div className="phone-screen"><div className="phone-brand"><img src={logo} alt=""/><span>ExaEarn</span></div><small>Markets</small>{(rows.length ? rows.slice(0,4) : [{symbol:"BTC/USDT"},{symbol:"ETH/USDT"},{symbol:"SOL/USDT"}]).map(row => <div className="phone-market" key={row.symbol}><span>{row.symbol}</span><strong>{row.last_price ? formatNumber(row.last_price,{maximumFractionDigits:4}) : "--"}</strong></div>)}<div className="phone-actions"><span>Trade</span><span>Wallet</span><span>Earn</span></div></div></div>; }
+function MarketSkeleton() { return <div className="market-skeleton" aria-label={tx("Loading markets")}><i/><i/><i/><i/></div>; }
+function FeatureList({ items }: { items: string[] }) { return <div className="feature-list">{items.map(item => <span key={item}><Check size={14}/>{tx(item)}</span>)}</div>; }
+function ProductCard({ product }: { product: Product }) { const Icon = product.icon; return <article className="product-card"><div className="product-card-top"><span><Icon size={21}/></span><StatusBadge status={product.status}/></div><h3>{tx(product.title)}</h3><p>{tx(product.copy)}</p><a href={siteHref(product.href)}>{tx("Explore")}<ArrowRight size={15}/></a></article>; }
 
 const faqs = [
   ["What is ExaEarn?", "ExaEarn is a digital-asset exchange and financial platform for supported trading, money movement and digital-asset products."],
@@ -276,7 +525,7 @@ const faqs = [
   ["How does ExaEarn protect accounts?", "ExaEarn uses authentication, 2FA, device controls, withdrawal safeguards, monitoring and auditable account activity."],
   ["Which countries are supported?", "Product availability is determined server-side by jurisdiction and compliance policy. Confirm eligibility during onboarding."],
 ];
-function FAQ() { return <section className="section faq" id="faq"><SectionHead eyebrow="FAQ" title="What you should know." copy="Clear answers about trading, products, access and account protection."/><div className="faq-list">{faqs.map(([question,answer]) => <details key={question}><summary>{question}<ChevronDown size={17}/></summary><p>{answer}</p></details>)}</div></section>; }
+function FAQ() { return <section className="section faq" id="faq"><SectionHead eyebrow="FAQ" title={tx("What you should know.")} copy="Clear answers about trading, products, access and account protection."/><div className="faq-list">{faqs.map(([question,answer]) => <details key={question}><summary>{tx(question)}<ChevronDown size={17}/></summary><p>{tx(answer)}</p></details>)}</div></section>; }
 
 const footerGroups: Record<string, string[][]> = {
   Trade: [["Buy Crypto","/buy-crypto"],["Markets","/markets"],["Spot","/spot"],["Futures","/futures"],["Convert","/convert"],["P2P","/p2p"]],
@@ -289,13 +538,13 @@ const footerGroups: Record<string, string[][]> = {
   Company: [["About","/about"],["Careers","/about"],["Partners","/about"],["Roadmap","/roadmap"]],
   Legal: [["Terms","/terms"],["Privacy","/privacy"],["Risk Disclosure","/risk"],["AML/KYC","/legal"],["Security","/security"]],
 };
-function Footer() { return <footer><div className="footer-main"><div className="footer-intro"><Logo/><p>A digital-asset exchange and financial platform for markets, money and more.</p><div className="social-row"><a href="https://t.me/ExaEarn" rel="noreferrer" target="_blank" aria-label="ExaEarn on Telegram"><TelegramIcon/>Telegram</a></div></div><div className="footer-groups">{Object.entries(footerGroups).map(([group,links]) => <div key={group}><strong>{group}</strong>{links.map(([label,href]) => <a key={label} href={href}>{label}</a>)}</div>)}</div></div><div className="footer-bottom"><span>© {new Date().getFullYear()} ExaEarn. Product availability varies by jurisdiction.</span><span>Digital assets involve risk.</span></div></footer>; }
+function Footer() { return <footer><div className="footer-main"><div className="footer-intro"><Logo/><p>{tx("A digital-asset exchange and financial platform for markets, money and more.")}</p><div className="social-row" aria-label={tx("ExaEarn social profiles")}>{socialProfiles.map(profile => profile.href ? <a key={profile.name} href={profile.href} rel="noreferrer" target="_blank" aria-label={tx("ExaEarn on {{name}}", { name: profile.name })} title={profile.name}><img src={profile.image} alt=""/></a> : <span key={profile.name} aria-label={tx("{{name}} profile link not configured", { name: profile.name })} title={tx("{{name}} profile link not configured", { name: profile.name })}><img src={profile.image} alt=""/></span>)}</div></div><div className="footer-groups">{Object.entries(footerGroups).map(([group,links]) => <div key={group}><strong>{tx(group)}</strong>{links.map(([label,href]) => <a key={label} href={siteHref(href)}>{tx(label)}</a>)}</div>)}</div></div><div className="footer-bottom"><span>© {new Intl.DateTimeFormat(getIntlLocale(), { year: "numeric" }).format(new Date())}{" "}{tx("ExaEarn. Product availability varies by jurisdiction.")}</span><span>{tx("Digital assets involve risk.")}</span></div></footer>; }
 
-function MarketsPage() { const state = useMarkets(); return <StandardShell><section className="page-hero"><span>EXAEARN MARKETS</span><h1>Explore digital-asset markets.</h1><p>Public market information comes from the ExaEarn Market Data API and identifies internally operated and reference sources.</p><a className="button button-primary" href={appUrl("/trade/spot")}>Start Trading<ArrowRight size={16}/></a></section><MarketsSection state={state}/></StandardShell>; }
+function MarketsPage() { const state = useMarkets(); return <StandardShell><section className="page-hero"><span>{tx("EXAEARN MARKETS")}</span><h1>{tx("Explore digital-asset markets.")}</h1><p>{tx("Public market information comes from the ExaEarn Market Data API and identifies internally operated and reference sources.")}</p><a className="button button-primary" href={appUrl("/trade/spot")}>{tx("Start Trading")}<ArrowRight size={16}/></a></section><MarketsSection state={state}/></StandardShell>; }
 
-function ProductPage({ data }: { data: (typeof productPages)[string] }) { return <StandardShell><section className="page-hero product-page-hero"><StatusBadge status={data.status}/><span>{data.eyebrow}</span><h1>{data.title}</h1><p>{data.copy}</p><a className="button button-primary" href={data.href}>{data.action}<ArrowRight size={16}/></a></section><section className="page-points">{data.points.map(item => <div key={item}><Check size={18}/><strong>{item}</strong></div>)}</section><section className="page-disclosure"><ShieldCheck size={21}/><div><strong>Availability and risk</strong><p>Features are enabled server-side based on product status, account eligibility, jurisdiction, providers and operational controls. Nothing on this page guarantees availability or financial performance.</p></div></section></StandardShell>; }
+function ProductPage({ data }: { data: (typeof productPages)[string] }) { return <StandardShell><section className="page-hero product-page-hero"><StatusBadge status={data.status}/><span>{tx(data.eyebrow)}</span><h1>{tx(data.title)}</h1><p>{tx(data.copy)}</p><a className="button button-primary" href={siteHref(data.href)}>{tx(data.action)}<ArrowRight size={16}/></a></section><section className="page-points">{data.points.map(item => <div key={item}><Check size={18}/><strong>{tx(item)}</strong></div>)}</section><section className="page-disclosure"><ShieldCheck size={21}/><div><strong>{tx("Availability and risk")}</strong><p>{tx("Features are enabled server-side based on product status, account eligibility, jurisdiction, providers and operational controls. Nothing on this page guarantees availability or financial performance.")}</p></div></section></StandardShell>; }
 
-function ProductsPage() { return <StandardShell><section className="page-hero"><span>PRODUCTS</span><h1>The ExaEarn platform, organized clearly.</h1><p>Start with markets and trading, then explore money, intelligence, earning and broader products.</p></section><section className="all-products"><h2>Trade</h2><div className="product-grid">{tradeProducts.map(item => <ProductCard key={item.title} product={item}/>)}</div><h2>Explore more</h2><div className="product-grid">{exploreProducts.map(item => <ProductCard key={item.title} product={item}/>)}</div></section></StandardShell>; }
+function ProductsPage() { return <StandardShell><section className="page-hero"><span>{tx("PRODUCTS")}</span><h1>{tx("The ExaEarn platform, organized clearly.")}</h1><p>{tx("Start with markets and trading, then explore money, intelligence, earning and broader products.")}</p></section><section className="all-products"><h2>{tx("Trade")}</h2><div className="product-grid">{tradeProducts.map(item => <ProductCard key={item.title} product={item}/>)}</div><h2>{tx("Explore more")}</h2><div className="product-grid">{exploreProducts.map(item => <ProductCard key={item.title} product={item}/>)}</div></section></StandardShell>; }
 
 function InfoPage({ kind }: { kind: string }) {
   const pages: Record<string, [string,string,string[]]> = {
@@ -306,47 +555,100 @@ function InfoPage({ kind }: { kind: string }) {
     legal: ["Legal and compliance", "Product access follows applicable policy.", ["KYC and identity controls", "Jurisdiction eligibility", "AML monitoring", "Product-specific disclosures"]],
     terms: ["Terms", "Rules governing ExaEarn access.", ["Account responsibilities", "Product eligibility", "Prohibited activity", "Service availability"]],
     privacy: ["Privacy", "How account information is handled.", ["Data minimization", "Security controls", "Service providers", "User rights"]],
-    support: ["Support", "Help with your ExaEarn account.", ["Account access", "Deposits and withdrawals", "Trading and orders", "Security concerns"]],
+    support: ["Support", "Search verified guidance across ExaEarn products and services.", ["Published help articles", "Account protection and scam awareness", "Account-specific support tickets in the Web App"]],
     about: ["About ExaEarn", "A digital-asset exchange built around markets, money and useful products.", ["Retail exchange", "Financial products", "Institutional infrastructure", "Developer platform"]],
-    mobile: ["ExaEarn Mobile", "The mobile application is in development.", ["Trading", "Wallet", "P2P", "Earn and ExaAI"]],
   };
   const [eyebrow,title,points] = pages[kind] || pages.about;
-  return <StandardShell><section className="page-hero"><StatusBadge status={kind === "mobile" ? statusMap.mobile : "LIVE"}/><span>{eyebrow.toUpperCase()}</span><h1>{title}</h1><p>Use the authenticated ExaEarn app for account-specific information and actions.</p></section><section className="page-points">{points.map(point => <div key={point}><Check size={18}/><strong>{point}</strong></div>)}</section></StandardShell>;
+  return <StandardShell><section className="page-hero"><StatusBadge status="LIVE"/><span>{tx(eyebrow.toUpperCase())}</span><h1>{tx(title)}</h1><p>{tx("Use the authenticated ExaEarn app for account-specific information and actions.")}</p></section><section className="page-points">{points.map(point => <div key={point}><Check size={18}/><strong>{tx(point)}</strong></div>)}</section></StandardShell>;
 }
 
-function RoadmapPage() { return <StandardShell><section className="page-hero"><span>ROADMAP</span><h1>What is live, developing and planned.</h1><p>Status reflects software and public-product availability conservatively. External approvals and providers remain separate gates.</p></section><section className="roadmap-grid">{(["LIVE","BETA","IN DEVELOPMENT","COMING SOON"] as Status[]).map(status => <article key={status}><StatusBadge status={status}/><h2>{status === "LIVE" ? "Available now" : status}</h2>{Object.entries(statusMap).filter(([,value]) => value === status).map(([name]) => <span key={name}>{name.replaceAll("_"," ")}</span>)}</article>)}</section></StandardShell>; }
+function StoreDownload({ platform, image, href }: { platform: string; image: string; href?: string }) {
+  const content = <><img src={image} alt={platform}/>{href ? null : <span>{tx("Coming soon")}</span>}</>;
+  return href
+    ? <a className="store-download" href={href} target="_blank" rel="noreferrer" aria-label={tx("Download ExaEarn for {{platform}}", { platform: tx(platform) })}>{content}</a>
+    : <div className="store-download is-unavailable" aria-label={tx("{{platform}} download coming soon", { platform: tx(platform) })}>{content}</div>;
+}
 
-function InstitutionalPage() { return <StandardShell><section className="page-hero"><StatusBadge status={statusMap.institutional}/><span>INSTITUTIONAL</span><h1>Infrastructure for professional digital-asset operations.</h1><p>Institutional onboarding, team controls, subaccounts, treasury operations and scoped API access are subject to KYB and approval.</p><a className="button button-primary" href={appUrl("/register")}>Start secure application<ArrowRight size={16}/></a></section><section className="page-points">{["KYB-gated onboarding","Team permissions","Segregated subaccounts","Institutional API access"].map(point => <div key={point}><Check size={18}/><strong>{point}</strong></div>)}</section></StandardShell>; }
-function DeveloperPage() { return <StandardShell><section className="page-hero"><StatusBadge status={statusMap.developers}/><span>DEVELOPERS</span><h1>Build on ExaEarn infrastructure.</h1><p>Use public market data, signed private APIs, WebSocket streams, sandbox projects and supported SDK tooling.</p><a className="button button-primary" href={DEVELOPERS}>Open Developer Portal<ArrowRight size={16}/></a></section></StandardShell>; }
-function ListingPage() { return <StandardShell><section className="page-hero"><StatusBadge status="BETA"/><span>ASSET LISTING</span><h1>Apply through the dedicated listing portal.</h1><p>Project submissions, evidence, due diligence and review status are handled outside the retail exchange experience.</p><a className="button button-primary" href={LISTING === "/listing" ? appUrl("/support") : LISTING}>Open Listing Portal<ArrowRight size={16}/></a></section></StandardShell>; }
+function MobileDownloadPage() {
+  return <StandardShell><section className="page-hero mobile-download-hero"><StatusBadge status={statusMap.mobile}/><span>{tx("EXAEARN MOBILE")}</span><h1>{tx("Your ExaEarn account, wherever you go.")}</h1><p>{tx("ExaEarn’s mobile app is being prepared for the official stores. We’ll link the verified listings here as soon as they are available.")}</p><div className="store-downloads"><StoreDownload platform="Google Play" image={playStoreBadge} href={ANDROID_STORE}/><StoreDownload platform="the App Store" image={appStoreBadge} href={IOS_STORE}/></div><small className="store-disclosure">{tx("Only official ExaEarn store listings will be linked here.")}</small></section><section className="page-disclosure"><ShieldCheck size={21}/><div><strong>{tx("Stay safe")}</strong><p>{tx("Install ExaEarn only from the official Apple App Store or Google Play listing linked on this page. We will never ask you to install an app from an unverified file-sharing link.")}</p></div></section></StandardShell>;
+}
+
+function RoadmapPage() { return <StandardShell><section className="page-hero"><span>{tx("ROADMAP")}</span><h1>{tx("What is live, developing and planned.")}</h1><p>{tx("Status reflects software and public-product availability conservatively. External approvals and providers remain separate gates.")}</p></section><section className="roadmap-grid">{(["LIVE","BETA","IN DEVELOPMENT","COMING SOON"] as Status[]).map(status => <article key={status}><StatusBadge status={status}/><h2>{tx(status === "LIVE" ? "Available now" : status)}</h2>{Object.entries(statusMap).filter(([,value]) => value === status).map(([name]) => <span key={name}>{name.replaceAll("_"," ")}</span>)}</article>)}</section></StandardShell>; }
+
+function InstitutionalPage() { return <StandardShell><section className="page-hero"><StatusBadge status={statusMap.institutional}/><span>{tx("INSTITUTIONAL")}</span><h1>{tx("Infrastructure for professional digital-asset operations.")}</h1><p>{tx("Institutional onboarding, team controls, subaccounts, treasury operations and scoped API access are subject to KYB and approval.")}</p><a className="button button-primary" href={appUrl("/register")}>{tx("Start secure application")}<ArrowRight size={16}/></a></section><section className="page-points">{["KYB-gated onboarding","Team permissions","Segregated subaccounts","Institutional API access"].map(point => <div key={point}><Check size={18}/><strong>{point}</strong></div>)}</section></StandardShell>; }
+function DeveloperPage() { return <StandardShell><section className="page-hero"><StatusBadge status={statusMap.developers}/><span>{tx("DEVELOPERS")}</span><h1>{tx("Build on ExaEarn infrastructure.")}</h1><p>{tx("Use public market data, signed private APIs, WebSocket streams, sandbox projects and supported SDK tooling.")}</p><a className="button button-primary" href={DEVELOPERS}>{tx("Open Developer Portal")}<ArrowRight size={16}/></a></section></StandardShell>; }
+function ListingPage() { return <StandardShell><section className="page-hero"><StatusBadge status="BETA"/><span>{tx("ASSET LISTING")}</span><h1>{tx("Apply through the dedicated listing portal.")}</h1><p>{tx("Project submissions, evidence, due diligence and review status are handled outside the retail exchange experience.")}</p><a className="button button-primary" href={LISTING === "/listing" ? appUrl("/support") : LISTING}>{tx("Open Listing Portal")}<ArrowRight size={16}/></a></section></StandardShell>; }
 function StandardShell({ children }: { children: ReactNode }) { return <><Header/><main className="standard-page">{children}</main><Footer/></>; }
 
 function setPageMetadata(path: string) {
-  const item = productPages[path];
-  const title = item ? `${item.eyebrow} | ExaEarn` : path === "/" ? "ExaEarn | Crypto Exchange and Digital-Asset Platform" : `${path.slice(1).replaceAll("-", " ")} | ExaEarn`;
+  const language = normalizeLanguage(i18n.resolvedLanguage) || "en";
+  const metadataPath = path.startsWith("/markets/") ? "/markets" : path;
+  const page = siteMetadata.pages.find((entry) => entry.path === metadataPath);
+  const title = page
+    ? page.path === "/" ? tx(page.title) : `${tx(page.title)} | ExaEarn`
+    : `${tx("Page not found.")} | ExaEarn`;
   document.title = title;
-  const description = item?.copy || "Trade crypto and explore supported digital-asset products through ExaEarn.";
+  const description = tx(page?.description || "Explore supported ExaEarn products and services.");
   document.querySelector('meta[name="description"]')?.setAttribute("content", description);
   document.querySelector('meta[property="og:title"]')?.setAttribute("content", title);
   document.querySelector('meta[property="og:description"]')?.setAttribute("content", description);
+  document.querySelector('meta[property="og:url"]')?.setAttribute("content", `${SITE_ORIGIN}${localizedPath(language, path) || "/"}`);
   document.querySelector('meta[name="twitter:title"]')?.setAttribute("content", title);
   document.querySelector('meta[name="twitter:description"]')?.setAttribute("content", description);
-  document.querySelector('link[rel="canonical"]')?.setAttribute("href", `https://exaearn-website.vercel.app${path === "/" ? "/" : path}`);
+  const canonical = `${SITE_ORIGIN}${localizedPath(language, path) || "/"}`;
+  document.querySelector('link[rel="canonical"]')?.setAttribute("href", canonical);
+  for (const link of document.head.querySelectorAll('link[rel="alternate"][hreflang]')) link.remove();
+  for (const supported of completeLanguages) {
+    const alternate = document.createElement("link");
+    alternate.rel = "alternate";
+    alternate.hreflang = supported.code;
+    alternate.href = `${SITE_ORIGIN}${localizedPath(supported.code, path) || "/"}`;
+    document.head.appendChild(alternate);
+  }
+  const defaultAlternate = document.createElement("link");
+  defaultAlternate.rel = "alternate";
+  defaultAlternate.hreflang = "x-default";
+  defaultAlternate.href = `${SITE_ORIGIN}${localizedPath("en", path) || "/"}`;
+  document.head.appendChild(defaultAlternate);
 }
 
 function App() {
-  const path = window.location.pathname.replace(/\/+$/, "") || "/";
-  useEffect(() => { setPageMetadata(path); window.scrollTo(0, 0); }, [path]);
+  const { i18n: activeI18n } = useTranslation();
+  const [, setLocationVersion] = useState(0);
+  const path = routeFromPath(window.location.pathname).replace(/\/+$/, "") || "/";
+  const language = normalizeLanguage(activeI18n.resolvedLanguage) || "en";
+  useEffect(() => {
+    const updateLocation = () => setLocationVersion((version) => version + 1);
+    window.addEventListener("popstate", updateLocation);
+    return () => window.removeEventListener("popstate", updateLocation);
+  }, []);
+  useEffect(() => { setPageMetadata(path); }, [path, language]);
+  useEffect(() => { window.scrollTo(0, 0); }, [path]);
   if (path === "/") return <HomePage/>;
+  if (path === "/more") return <MorePage/>;
   if (path === "/markets" || path.startsWith("/markets/")) return <MarketsPage/>;
   if (path === "/products") return <ProductsPage/>;
   if (path === "/roadmap") return <RoadmapPage/>;
   if (path === "/institutional") return <InstitutionalPage/>;
   if (path === "/developers") return <DeveloperPage/>;
   if (path === "/listing") return <ListingPage/>;
+  if (path === "/mobile") return <MobileDownloadPage/>;
   if (productPages[path]) return <ProductPage data={productPages[path]}/>;
-  if (["/security","/status","/fees","/risk","/legal","/terms","/privacy","/support","/about","/mobile"].includes(path)) return <InfoPage kind={path.slice(1)}/>;
-  return <StandardShell><section className="page-hero"><span>404</span><h1>Page not found.</h1><p>The page may have moved as ExaEarn's public website was reorganized.</p><a className="button button-primary" href="/">Return home</a></section></StandardShell>;
+  if (path === "/support" || path.startsWith("/support/articles/")) return <StandardShell><SiteHelpCenter/></StandardShell>;
+  if (["/security","/status","/fees","/risk","/legal","/terms","/privacy","/about"].includes(path)) return <InfoPage kind={path.slice(1)}/>;
+  return <StandardShell><section className="page-hero"><span>404</span><h1>{tx("Page not found.")}</h1><p>{tx("The page may have moved as ExaEarn's public website was reorganized.")}</p><a className="button button-primary" href={siteHref("/")}>{tx("Return home")}</a></section></StandardShell>;
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode><App/></StrictMode>);
+const rootElement = document.getElementById("root");
+if (!rootElement) throw new Error("Website root element is missing");
+const hot = import.meta.hot;
+const root = hot?.data.root || createRoot(rootElement);
+if (hot) {
+  hot.dispose((data) => { data.root = root; });
+}
+void initializeI18n()
+  .then(() => root.render(<StrictMode><I18nextProvider i18n={i18n}><><App/><SiteSupportWidget/></></I18nextProvider></StrictMode>))
+  .catch((error: unknown) => {
+    console.error("Website localization could not be initialized", error);
+    root.render(<main role="alert">{tx("ExaEarn is temporarily unavailable. Please refresh the page.")}</main>);
+  });

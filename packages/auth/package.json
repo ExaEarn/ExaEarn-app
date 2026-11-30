@@ -1,0 +1,9 @@
+{
+  "name": "@exaearn/auth",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test src/securityHelpers.test.js"
+  }
+}

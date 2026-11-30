@@ -41,7 +41,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(\App\Services\ExaPay\Offline\OfflineIssuerSigningProvider::class, \App\Services\ExaPay\Offline\ConfiguredOpenSslIssuerSigningProvider::class);
-        $this->app->bind(\App\Services\ExaPay\Offline\OfflineDeviceAttestationVerifier::class, \App\Services\ExaPay\Offline\UnsupportedOfflineDeviceAttestationVerifier::class);
+        $this->app->bind(\App\Services\ExaPay\Offline\OfflineDeviceAttestationVerifier::class, \App\Services\ExaPay\Offline\KeyBoundOfflineDeviceAttestationVerifier::class);
         $this->app->bind(\App\Services\ExaPay\Offline\OfflineSecureDeviceAdapter::class, \App\Services\ExaPay\Offline\UnsupportedOfflineSecureDeviceAdapter::class);
         $this->app->bind(SecureSignerInterface::class, HttpSecureSigner::class);
         $this->app->bind(ExternalSpotVenue::class, BinanceSpotVenueAdapter::class);

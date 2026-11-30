@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
 import * as Crypto from "expo-crypto";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "react-native-qrcode-svg";
 import {
   Image,
@@ -84,8 +84,18 @@ export default function ExaPayTransferDraftScreen({
   const [finalizedOutputUuid, setFinalizedOutputUuid] = useState("");
   const [handshakeStatus, setHandshakeStatus] = useState("");
   const qrAssembler = useRef<ExaPayQrFrameAssembler | null>(null);
+  const bleTransport = useRef<Awaited<ReturnType<ReturnType<typeof createExaPayNativeOfflineTransfers>["createBleTransport"]>> | null>(null);
+  const [bleStatus, setBleStatus] = useState("");
+  const [bleBusy, setBleBusy] = useState(false);
   const isQr = mode === "qr";
   const parsedAmount = useMemo(() => parsePaymentAmount(amount), [amount]);
+
+  useEffect(() => () => {
+    bleTransport.current?.dispose();
+    bleTransport.current?.disconnect();
+    bleTransport.current?.stopAdvertising();
+    bleTransport.current = null;
+  }, []);
 
   function signedTransfers() {
     const userId = user?.id === undefined || user?.id === null ? "" : String(user.id);
@@ -207,6 +217,43 @@ export default function ExaPayTransferDraftScreen({
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "The offline transfer could not be prepared.");
     }
+  }
+
+  async function startBleReceiver() {
+    if (!recipientRequest || bleBusy) return;
+    setBleBusy(true); setFormError(""); setBleStatus("");
+    try {
+      const transport = await signedTransfers().createBleTransport(recipientRequest, async (transferUuid) => {
+        setBleStatus(`Transfer ${transferUuid.slice(0, 8)} finalized in the encrypted SIMUSDT journal. Reconcile with Laravel when online.`);
+        await refreshOfflineOutputs();
+      });
+      bleTransport.current?.dispose();
+      bleTransport.current = transport;
+      await transport.advertise();
+      setBleStatus("Advertising over native BLE. Devices remain untrusted until signed protocol checks succeed; waiting for a signed SIMUSDT preparation.");
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Native BLE receiver could not start.");
+    } finally { setBleBusy(false); }
+  }
+
+  async function sendPreparationOverBle() {
+    if (!validatedQr || !preparedTransferUuid || !incomingTransfer || bleBusy) return;
+    setBleBusy(true); setFormError(""); setBleStatus("");
+    try {
+      const transport = await signedTransfers().createBleTransport(validatedQr, undefined, async (transferUuid) => {
+        setBleStatus(`Signed commit ${transferUuid.slice(0, 8)} sent over BLE. The receiver must confirm local finalization; this is not settled value. Reconcile with Laravel when online.`);
+      });
+      bleTransport.current?.dispose();
+      bleTransport.current = transport;
+      setBleStatus("Scanning for the recipient device advertising the signed SIMUSDT request.");
+      const devices = await transport.discover(10000);
+      if (devices.length === 0) throw new Error("No nearby ExaPay BLE recipient was found. Keep the recipient screen advertising or use QR frames.");
+      await transport.connect(devices[0].id);
+      await transport.sendSignedEnvelope(record(JSON.parse(incomingTransfer)));
+      setBleStatus("Signed preparation sent. The recipient acknowledgment and sender commit are processed by the durable protocol; keep both devices nearby until the handoff completes.");
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "BLE transfer is uncertain. Preserve the reserved output and recover using its original transfer ID.");
+    } finally { setBleBusy(false); }
   }
 
   async function createRecipientRequest() {
@@ -477,6 +524,7 @@ export default function ExaPayTransferDraftScreen({
                   <Field label="Request note · optional" value={message} onChangeText={setMessage} placeholder="Add a note" accessibilityLabel="Offline request note" maxLength={100} />
                   <AnimatedPressable style={styles.secondaryButton} onPress={() => void createRecipientRequest()}><Ionicons name="qr-code-outline" size={16} color="#c5b5ef" /><Text style={styles.secondaryButtonText}>Create signed payment request</Text></AnimatedPressable>
                   {recipientRequest ? <Text style={styles.unverifiedNote}>Signed request · {formatAmount(recipientRequest.amountMinor)} simUSDT · expires {new Date(recipientRequest.expiresAt * 1000).toLocaleTimeString()}</Text> : null}
+                  {recipientRequest ? <AnimatedPressable style={styles.secondaryButton} onPress={() => void startBleReceiver()} disabled={bleBusy}><Ionicons name="bluetooth-outline" size={16} color="#c5b5ef" /><Text style={styles.secondaryButtonText}>{bleBusy ? "Starting BLE…" : "Advertise for signed BLE payment"}</Text></AnimatedPressable> : null}
                   <Text style={[styles.sectionTitle, styles.sectionGap]}>Acknowledge sender preparation</Text>
                   <TextInput value={incomingTransfer} onChangeText={setIncomingTransfer} multiline autoCapitalize="none" autoCorrect={false} placeholder="Scan or paste sender preparation" placeholderTextColor="#697586" style={styles.payloadInput} accessibilityLabel="Incoming sender preparation envelope" />
                   <View style={styles.qrActions}>
@@ -505,6 +553,7 @@ export default function ExaPayTransferDraftScreen({
                     <AnimatedPressable style={styles.secondaryButton} onPress={() => { void refreshOfflineOutputs().catch((error) => setFormError(error.message)); }}><Ionicons name="refresh-outline" size={16} color="#c5b5ef" /><Text style={styles.secondaryButtonText}>Refresh journal outputs</Text></AnimatedPressable>
                     {availableOutputs.map((output) => <AnimatedPressable key={output.outputUuid} style={[styles.outputChoice, selectedOutputUuid === output.outputUuid ? styles.outputChoiceSelected : null]} onPress={() => setSelectedOutputUuid(output.outputUuid)} accessibilityRole="radio" accessibilityState={{ selected: selectedOutputUuid === output.outputUuid }}><Ionicons name={selectedOutputUuid === output.outputUuid ? "radio-button-on" : "radio-button-off"} size={17} color="#c5b5ef" /><Text style={styles.outputChoiceText}>{formatAmount(output.amountMinor)} simUSDT · {output.outputUuid.slice(0, 8)}</Text></AnimatedPressable>)}
                     <AnimatedPressable style={styles.validateButton} onPress={() => void prepareOfflineTransfer()}><Ionicons name="create-outline" size={16} color="#17140c" /><Text style={styles.validateButtonText}>Prepare & reserve transfer</Text></AnimatedPressable>
+                    {preparedTransferUuid ? <AnimatedPressable style={styles.secondaryButton} onPress={() => void sendPreparationOverBle()} disabled={bleBusy}><Ionicons name="bluetooth-outline" size={16} color="#c5b5ef" /><Text style={styles.secondaryButtonText}>{bleBusy ? "Connecting…" : "Send prepared commitment over BLE"}</Text></AnimatedPressable> : null}
                   </> : null}
                   <Text style={[styles.sectionTitle, styles.sectionGap]}>Commit after recipient acknowledgment</Text>
                   <TextInput value={incomingAcknowledgment} onChangeText={setIncomingAcknowledgment} multiline autoCapitalize="none" autoCorrect={false} placeholder="Scan or paste recipient's signed acknowledgment" placeholderTextColor="#697586" style={styles.payloadInput} accessibilityLabel="Signed recipient acknowledgment" />
@@ -517,6 +566,7 @@ export default function ExaPayTransferDraftScreen({
                 {pendingTransfers.length ? <View style={styles.card}><Text style={styles.sectionTitle}>Interrupted transfer recovery</Text><Text style={styles.unverifiedNote}>Reserved outputs stay unavailable until the original signed exchange resolves. No automatic refund is available.</Text>{pendingTransfers.map((pending) => { const transfer = record(pending.transfer); let id = "unknown"; try { id = String(record(JSON.parse(String(transfer.canonical_payload))).transfer_uuid); } catch { /* keep damaged evidence visible */ } return <AnimatedPressable key={id} style={styles.secondaryButton} onPress={() => void resumePendingTransfer(pending)}><Ionicons name="time-outline" size={16} color="#c5b5ef" /><Text style={styles.secondaryButtonText}>Resume {id.slice(0, 8)} · {String(pending.state ?? "pending")}</Text></AnimatedPressable>; })}<AnimatedPressable style={styles.secondaryButton} onPress={() => { void refreshOfflineOutputs().catch((error) => setFormError(error.message)); }}><Ionicons name="refresh-outline" size={16} color="#c5b5ef" /><Text style={styles.secondaryButtonText}>Refresh recovery status</Text></AnimatedPressable></View> : null}
                 {scannerVisible ? <View style={styles.scannerCard}><CameraView style={styles.scannerPreview} facing="back" barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onBarcodeScanned={({ data }) => { void acceptScannedQr(data); }} accessibilityLabel="Scan signed ExaEarn SIMUSDT offline payment messages" /><View style={styles.scannerFooter}><Text style={styles.scannerHint}>For multi-frame messages, scan every frame. The complete protocol signature is verified before acting.</Text><AnimatedPressable style={styles.cancelScanButton} onPress={() => { setScannerVisible(false); qrAssembler.current?.reset(); qrAssembler.current = null; qrScanHandled.current = false; }}><Text style={styles.cancelScanText}>Stop scan</Text></AnimatedPressable></View></View> : null}
                 {handshakeStatus ? <View style={styles.statusNotice} accessibilityRole="summary"><Ionicons name="information-circle-outline" size={17} color="#72d3a0" /><Text style={styles.statusText}>{handshakeStatus}</Text></View> : null}
+                {bleStatus ? <View style={styles.statusNotice} accessibilityRole="summary"><Ionicons name="bluetooth-outline" size={17} color="#72d3a0" /><Text style={styles.statusText}>{bleStatus}</Text></View> : null}
               </>            ) : (
               <View style={styles.card}>
                 <Field

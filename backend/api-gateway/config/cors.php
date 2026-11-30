@@ -7,6 +7,7 @@ $configuredFrontendOrigins = array_filter(array_map(
 
 $frontendOrigins = array_merge([
     'https://exaearn.com',
+    'https://www.exaearn.com',
     'https://app.exaearn.com',
     'https://admin.exaearn.com',
     'https://developers.exaearn.com',

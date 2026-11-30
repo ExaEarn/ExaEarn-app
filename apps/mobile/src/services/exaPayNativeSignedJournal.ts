@@ -13,15 +13,17 @@ import type { OfflineQrIdentity } from "./exaPayOfflineQrProtocol";
 import { isPinnedIssuerP256Key } from "./exaPayOfflineQrProtocol";
 import type { OfflineTransferAcknowledgment, SignedOfflineTransfer } from "./exaPayOfflineTransferProtocol";
 import type { OfflineTransferEvidence } from "./exaPayOfflineReconciliationApi";
+import { createExaPayNativeBleTransport } from "./exaPayNativeBleTransport";
+import { createExaPayNativeDeviceKeyStore } from "./exaPayNativePlatformKeys";
 
 const DEVICE_KEY_OPTIONS: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
 };
 
 /**
- * Creates the SIMUSDT-only device protocol. The private P-256 key is generated in
- * JavaScript and stored using OS secure storage; this is SOFTWARE_ONLY, not a
- * hardware-backed signing key or protected monetary state.
+ * Creates the SIMUSDT-only device protocol. Key operations are delegated to the
+ * native Keystore/Secure Enclave provider; attestation remains unverified until
+ * a configured server trust-root verifier accepts it.
  */
 export function createExaPayNativeSignedJournal(input: {
   request: DeviceProtocolRequest;
@@ -51,6 +53,7 @@ export function createExaPayNativeSignedJournal(input: {
         { encoding: Crypto.CryptoEncoding.HEX },
       ),
       secureStoreOptions: DEVICE_KEY_OPTIONS,
+      nativeKeyStore: createExaPayNativeDeviceKeyStore(),
     },
   });
 }
@@ -93,6 +96,7 @@ export function createExaPayNativeOfflineTransfers(input: {
     verifyPaymentRequest: (encoded: string) => device.verifyQrPaymentRequest(encoded),
     acknowledgeIssuedInstrument: async (issued: SignedIssuedInstrument) => {
       const context = await device.getSigningContext();
+      if (!context.certificate) throw new Error("A backend-issued device certificate is required for BLE transfers.");
       const current = await service();
       return current.saveInstrumentAfterAcknowledgment({ issued, certificate: context.certificate,
         trustedIssuerPublicKey: context.trustedIssuerPublicKey, privateKeyHex: undefined });
@@ -148,5 +152,95 @@ export function createExaPayNativeOfflineTransfers(input: {
     getCommittedTransfer: (transferUuid: string) => service().then((client) => client.getCommittedTransfer(transferUuid)),
     markRecoveryRequired: (transferUuid: string) => service().then((client) => client.markRecoveryRequired(transferUuid)),
     snapshot: () => service().then((client) => client.snapshot()),
+    createBleTransport: async (recipientRequest: OfflineQrIdentity, onRecipientFinalized?: (transferUuid: string) => void | Promise<void>,
+      onSenderCommitSent?: (transferUuid: string) => void | Promise<void>) => {
+      const context = await device.getSigningContext();
+      if (!context.certificate) throw new Error("A backend-issued device certificate is required for BLE transfers.");
+      const current = await service();
+      const acknowledgments = new Map<string, unknown>();
+      const commits = new Map<string, Record<string, unknown>>();
+      let transport: ReturnType<typeof createExaPayNativeBleTransport>;
+      transport = createExaPayNativeBleTransport({
+        verifyIncomingEnvelope: async (value) => {
+          const envelope = readRecord(value);
+          if (!envelope || envelope.asset && envelope.asset !== "SIMUSDT") return false;
+          try {
+            if (envelope.type === "EXAEARN_SIMUSDT_TRANSFER_PREPARE_V1") {
+              const accepted = await current.acceptTransfer({
+                envelope: envelope as unknown as Parameters<typeof current.acceptTransfer>[0]["envelope"],
+                recipientRequest,
+                recipientCertificate: context.certificate,
+                trustedIssuerPublicKey: context.trustedIssuerPublicKey,
+              });
+              const commitment = readRecord(JSON.parse(String(accepted.transfer.canonical_payload)));
+              const transferUuid = String(commitment?.transfer_uuid || "");
+              if (!transferUuid || accepted.type !== "EXAEARN_SIMUSDT_TRANSFER_ACK_V1") return false;
+              acknowledgments.set(transferUuid, accepted);
+              return true;
+            }
+            if (envelope.type === "EXAEARN_SIMUSDT_TRANSFER_ACK_V1") {
+              const transfer = readRecord(envelope.transfer);
+              const commitment = readRecord(JSON.parse(String(transfer?.canonical_payload || "{}")));
+              const transferUuid = String(commitment?.transfer_uuid || "");
+              const acknowledgment = readRecord(envelope.acknowledgment);
+              if (!transferUuid || !acknowledgment) return false;
+              const commitPayload = await current.commitTransfer({
+                transferUuid,
+                acknowledgment: acknowledgment as unknown as OfflineTransferAcknowledgment,
+                recipientRequest,
+                trustedIssuerPublicKey: context.trustedIssuerPublicKey,
+              });
+              const committed = readRecord(JSON.parse(commitPayload));
+              if (!committed || committed.type !== "EXAEARN_SIMUSDT_TRANSFER_COMMIT_V1") return false;
+              commits.set(transferUuid, committed);
+              return true;
+            }
+            if (envelope.type === "EXAEARN_SIMUSDT_TRANSFER_COMMIT_V1") {
+              const transfer = readRecord(envelope.transfer);
+              const commitment = readRecord(JSON.parse(String(transfer?.canonical_payload || "{}")));
+              const transferUuid = String(commitment?.transfer_uuid || "");
+              if (!transferUuid || !envelope.acknowledgment || !envelope.receipt || !envelope.source_instrument
+                || !Array.isArray(envelope.lineage_evidence)) return false;
+              await current.finalizeReceivedTransfer({
+                commit: envelope as unknown as Parameters<typeof current.finalizeReceivedTransfer>[0]["commit"],
+                trustedIssuerPublicKey: context.trustedIssuerPublicKey,
+                recipientRequest,
+              });
+              acknowledgments.set(`finalized:${transferUuid}`, { transferUuid });
+              return true;
+            }
+            return false;
+          } catch {
+            return false;
+          }
+        },
+        onVerifiedEnvelope: async (value) => {
+          const envelope = readRecord(value);
+          if (!envelope) return;
+          if (envelope.type === "EXAEARN_SIMUSDT_TRANSFER_PREPARE_V1") {
+            const transfer = readRecord(envelope.transfer);
+            const commitment = transfer && readRecord(JSON.parse(String(transfer.canonical_payload || "{}")));
+            const transferUuid = String(commitment?.transfer_uuid || "");
+            const acknowledgment = acknowledgments.get(transferUuid);
+            if (acknowledgment) await transport.sendSignedEnvelope(acknowledgment as Record<string, unknown>);
+          } else if (envelope.type === "EXAEARN_SIMUSDT_TRANSFER_ACK_V1") {
+            const transfer = readRecord(envelope.transfer);
+            const commitment = transfer && readRecord(JSON.parse(String(transfer.canonical_payload || "{}")));
+            const transferUuid = String(commitment?.transfer_uuid || "");
+            const committed = commits.get(transferUuid);
+            if (committed) {
+              await transport.sendSignedEnvelope(committed);
+              await onSenderCommitSent?.(transferUuid);
+            }
+          } else if (envelope.type === "EXAEARN_SIMUSDT_TRANSFER_COMMIT_V1") {
+            const transfer = readRecord(envelope.transfer);
+            const commitment = transfer && readRecord(JSON.parse(String(transfer.canonical_payload || "{}")));
+            const transferUuid = String(commitment?.transfer_uuid || "");
+            if (transferUuid && acknowledgments.has(`finalized:${transferUuid}`)) await onRecipientFinalized?.(transferUuid);
+          }
+        },
+      });
+      return transport;
+    },
   };
 }

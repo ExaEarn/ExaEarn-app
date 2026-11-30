@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["ExaPayNativeModule"] },
+  "android": { "modules": ["expo.modules.exapaynative.ExaPayNativeModule"] }
+}
