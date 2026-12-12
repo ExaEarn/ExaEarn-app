@@ -22,7 +22,9 @@ class ExaLaunchService
 
     public function capabilities(): array
     {
-        $protocols = $this->blockchain->exaLaunchProtocols()['data'] ?? [];
+        $protocols = $this->blockchain->isConfigured()
+            ? ($this->blockchain->exaLaunchProtocols()['data'] ?? [])
+            : [];
         return [
             'enabled' => (bool) config('exalaunch.enabled', true),
             'sandbox_enabled' => (bool) config('exalaunch.sandbox_enabled', true),
@@ -135,16 +137,22 @@ class ExaLaunchService
         $supply = FinancialDecimal::normalize((string) $payload['supply']);
         $allocations = $this->normalizeAllocations($payload['allocations'] ?? [], $supply);
 
-        $preview = $this->blockchain->previewExaLaunch([
-            'provider' => 'EXAEARN_SANDBOX',
-            'network' => 'localnet',
-            'token' => [
-                'name' => $payload['name'],
-                'symbol' => strtoupper((string) $payload['symbol']),
-                'supply' => $supply,
-            ],
-            'allocations' => $allocations,
-        ]);
+        $preview = $this->blockchain->isConfigured()
+            ? $this->blockchain->previewExaLaunch([
+                'provider' => 'EXAEARN_SANDBOX',
+                'network' => 'localnet',
+                'token' => [
+                    'name' => $payload['name'],
+                    'symbol' => strtoupper((string) $payload['symbol']),
+                    'supply' => $supply,
+                ],
+                'allocations' => $allocations,
+            ])
+            : [
+                'environment' => 'LOCAL_SANDBOX',
+                'mint_address' => null,
+                'transaction_signature' => null,
+            ];
 
         return [
             'preview_id' => (string) Str::uuid(),

@@ -29,6 +29,11 @@ class BlockchainService
         return $this->getOrFail('/health');
     }
 
+    public function isConfigured(): bool
+    {
+        return $this->baseUrl !== '' && $this->secret !== '';
+    }
+
     public function previewExaLaunch(array $payload): array
     {
         return $this->postOrFail('/launchpad/preview', $payload);

@@ -129,6 +129,16 @@ return [
         'large_withdrawal_threshold' => env('CUSTODY_LARGE_WITHDRAWAL_THRESHOLD', '10000'),
     ],
 
+    'remote_signer' => [
+        'url' => env('CUSTODY_SIGNER_URL'),
+        'timeout_seconds' => (int) env('CUSTODY_SIGNER_TIMEOUT_SECONDS', 5),
+        'ca_file' => env('CUSTODY_SIGNER_CA_FILE'),
+        'client_certificate_file' => env('CUSTODY_SIGNER_CLIENT_CERT_FILE'),
+        'client_key_file' => env('CUSTODY_SIGNER_CLIENT_KEY_FILE'),
+        'hmac_key_file' => env('CUSTODY_SIGNER_HMAC_KEY_FILE'),
+        'clock_skew_seconds' => (int) env('CUSTODY_SIGNER_CLOCK_SKEW_SECONDS', 30),
+    ],
+
     'providers' => [
         'default_timeout_seconds' => (int) env('CUSTODY_PROVIDER_TIMEOUT', 8),
         'max_requests_per_minute' => (int) env('CUSTODY_PROVIDER_RPM', 120),

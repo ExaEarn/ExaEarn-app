@@ -40,6 +40,7 @@ import PublicBuyCryptoPage from "./PublicBuyCryptoPage";
 import { SiteHelpCenter, SiteSupportWidget } from "./SupportExperience";
 import LanguageSelector from "./components/LanguageSelector";
 import { completeLanguages, getIntlLocale, initializeI18n, i18n, localizedPath, localeFromPath, normalizeLanguage, routeFromPath, tx } from "./i18n";
+import { DownloadPage } from "./DownloadPage";
 import "./styles/index.css";
 
 type Status = "LIVE" | "BETA" | "IN DEVELOPMENT" | "COMING SOON";
@@ -1580,6 +1581,7 @@ function App() {
   if (path === "/institutional") return <InstitutionalPage/>;
   if (path === "/developers") return <DeveloperPage/>;
   if (path === "/listing") return <ListingPage/>;
+  if (path === "/download") return <StandardShell><DownloadPage/></StandardShell>;
   if (path === "/mobile") return <MobileDownloadPage/>;
   if (productPages[path]) return <ProductPage data={productPages[path]}/>;
   if (path === "/support" || path.startsWith("/support/articles/")) return <StandardShell><SiteHelpCenter/></StandardShell>;

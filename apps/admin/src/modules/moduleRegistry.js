@@ -8,11 +8,13 @@ import { CrowdfundingOperationsPage } from "../pages/CrowdfundingOperationsPage"
 import { DeveloperProductionAccessPage } from "../pages/DeveloperProductionAccessPage";
 import { ExaPayOfflineOperationsPage } from "../pages/ExaPayOfflineOperationsPage";
 import { ExaLaunchAdminPage } from "../pages/ExaLaunchAdminPage";
+import { MobileAppWaitlistPage } from "../pages/MobileAppWaitlistPage";
 
 export const routeRegistry = {
   "/admin": { key: "dashboard", element: DashboardPage },
   "/admin/dashboard": { key: "dashboard", element: DashboardPage },
   "/admin/launchpad": { key: "launchpad", element: ExaLaunchAdminPage },
+  "/admin/mobile-app-waitlist": { key: "mobile-app-waitlist", element: MobileAppWaitlistPage },
   "/admin/users": { key: "users", element: ModulePage },
   "/admin/wallets": { key: "wallets", element: ModulePage },
   "/admin/transactions": { key: "transactions", element: ModulePage },

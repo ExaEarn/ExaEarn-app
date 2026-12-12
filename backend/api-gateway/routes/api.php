@@ -10,6 +10,8 @@ use App\Http\Controllers\BillPaymentWebhookController;
 use App\Http\Controllers\BillPaymentsController;
 use App\Http\Controllers\RegistrationMetadataController;
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\MobileAppController;
+use App\Http\Controllers\Admin\MobileAppWaitlistAdminController;
 use App\Http\Controllers\ExaPointController;
 use App\Http\Controllers\ExaCardController;
 use App\Http\Controllers\ExaCardWebhookController;
@@ -101,6 +103,7 @@ use App\Http\Controllers\Admin\AgriTechOperationsController;
 use App\Http\Controllers\Admin\AffiliateOperationsController;
 use App\Http\Controllers\Admin\FlightGameAdminController;
 use App\Http\Controllers\Admin\PersonalizedContentAdminController;
+use App\Http\Controllers\Admin\TradingGuidelinesAdminController;
 use App\Http\Controllers\API\AITradingAssistantController;
 use App\Http\Controllers\API\ExaAiController;
 use App\Http\Controllers\API\ExaSkillsController;
@@ -114,11 +117,14 @@ use App\Http\Controllers\ListingPortalController;
 use App\Http\Controllers\ListingKybController;
 use App\Http\Controllers\MarketMakerController;
 use App\Http\Controllers\MarketMakerBotController;
+use App\Http\Controllers\OptionsMarketDataController;
 use App\Http\Controllers\OtcController;
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\BlockchainEventController;
 use App\Http\Controllers\CopyTradingController;
 use App\Http\Controllers\EligibilityController;
+use App\Http\Controllers\SmartMoneySolanaController;
+use App\Http\Controllers\TradingGuidelinesController;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Session\Middleware\StartSession;
@@ -162,6 +168,50 @@ Route::prefix('v1/public/launchpad')->middleware('throttle:60,1')->group(functio
     Route::get('tokens/{network}/{address}/distribution', [ExaLaunchPublicController::class, 'distribution']);
 });
 
+Route::prefix('v1/trading-guidelines')->middleware('throttle:120,1')->group(function (): void {
+    Route::get('categories', [TradingGuidelinesController::class, 'categories']);
+    Route::get('articles', [TradingGuidelinesController::class, 'articles']);
+    Route::get('search', [TradingGuidelinesController::class, 'search']);
+    Route::get('articles/{slug}', [TradingGuidelinesController::class, 'article']);
+    Route::get('faqs', [TradingGuidelinesController::class, 'faqs']);
+    Route::get('announcements', [TradingGuidelinesController::class, 'announcements']);
+    Route::get('fees-and-limits', [TradingGuidelinesController::class, 'feeSchedules']);
+    Route::get('merchant-requirements', [TradingGuidelinesController::class, 'merchantRequirements']);
+    Route::post('acknowledgments', [TradingGuidelinesController::class, 'acknowledge'])->middleware('auth:sanctum');
+    Route::post('articles/{slug}/feedback', [TradingGuidelinesController::class, 'feedback'])->middleware('auth:sanctum');
+});
+
+Route::prefix('admin/v1/trading-guidelines')->middleware(['auth:sanctum', 'admin.security', 'admin.audit'])->group(function (): void {
+    Route::get('records', [TradingGuidelinesAdminController::class, 'index'])->middleware('check.permission:trading_guidelines.manage');
+    Route::post('records', [TradingGuidelinesAdminController::class, 'store'])->middleware('check.permission:trading_guidelines.manage');
+    Route::get('records/{record}', [TradingGuidelinesAdminController::class, 'show'])->middleware('check.permission:trading_guidelines.manage');
+    Route::match(['put', 'patch'], 'records/{record}', [TradingGuidelinesAdminController::class, 'update'])->middleware('check.permission:trading_guidelines.manage');
+    Route::post('records/{recordId}/authorize', [TradingGuidelinesAdminController::class, 'authorizeAndPublish'])->middleware('check.permission:trading_guidelines.authorize');
+    Route::post('records/{record}/archive', [TradingGuidelinesAdminController::class, 'archive'])->middleware('check.permission:trading_guidelines.authorize');
+});
+
+Route::prefix('v1')->middleware('throttle:120,1')->group(function (): void {
+    Route::get('exaai/marketplace', [ExaAiController::class, 'publicMarketplace']);
+    Route::get('exacard/products', [ExaCardController::class, 'publicProducts']);
+    Route::get('buy-crypto/capabilities', [WalletController::class, 'publicBuyCryptoCapabilities']);
+    Route::post('buy-crypto/indicative', [SwapController::class, 'publicIndicative'])->middleware('throttle:30,1');
+});
+
+Route::prefix('v1/options')->middleware('throttle:60,1')->group(function (): void {
+    Route::get('market', [OptionsMarketDataController::class, 'market']);
+    Route::get('open-interest', [OptionsMarketDataController::class, 'openInterest']);
+    Route::get('order-book', [OptionsMarketDataController::class, 'orderBook']);
+    Route::get('candles', [OptionsMarketDataController::class, 'candles']);
+    Route::get('health', [OptionsMarketDataController::class, 'health']);
+    Route::post('orders', [OptionsMarketDataController::class, 'executionDisabled']);
+    Route::delete('orders/{orderId}', [OptionsMarketDataController::class, 'executionDisabled']);
+});
+
+Route::prefix('v1/smart-money/solana')->middleware('throttle:60,1')->group(function (): void {
+    Route::get('activity', [SmartMoneySolanaController::class, 'activity']);
+    Route::get('health', [SmartMoneySolanaController::class, 'health']);
+});
+
 // Published help content and staffing availability are intentionally public;
 // account conversations, ticket records and messages remain authenticated below.
 Route::prefix('v1/support')->middleware('throttle:30,1')->group(function (): void {
@@ -172,6 +222,7 @@ Route::prefix('v1/support')->middleware('throttle:30,1')->group(function (): voi
 });
 
 Route::prefix('v1/market')->middleware('throttle:120,1')->group(function (): void {
+    Route::get('reference-tickers', [TradeController::class, 'referenceTickers']);
     Route::get('symbols', [TradeController::class, 'symbols']);
     Route::get('summary', [TradeController::class, 'summary']);
     Route::get('tickers', [TradeController::class, 'tickers']);
@@ -848,6 +899,10 @@ Route::middleware([
     StartSession::class,
 ])->group(function (): void {
     Route::get('registration/metadata', RegistrationMetadataController::class)->middleware('throttle:60,1');
+    Route::get('public/mobile-app', [MobileAppController::class, 'config'])->middleware('throttle:60,1');
+    Route::post('public/mobile-app/waitlist', [MobileAppController::class, 'register'])->middleware('throttle:5,1');
+    Route::post('public/mobile-app/waitlist/verify', [MobileAppController::class, 'verify'])->middleware('throttle:10,1');
+    Route::post('public/mobile-app/waitlist/unsubscribe', [MobileAppController::class, 'unsubscribe'])->middleware('throttle:10,1');
     Route::post('register', [AuthController::class, 'register'])->middleware('throttle:3,1');
     Route::post('account/check', [AuthController::class, 'checkAccount']);
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1');
@@ -880,6 +935,7 @@ Route::middleware([
         Route::post('auth/smart-access/passcode/change', [AuthController::class, 'smartAccessPasscodeChange'])->middleware('recent.auth');
         Route::post('auth/smart-access/passcode/revoke', [AuthController::class, 'smartAccessPasscodeRevoke'])->middleware('recent.auth');
         Route::post('logout', [AuthController::class, 'logout']);
+        Route::post('auth/change-password', [AuthController::class, 'changePassword'])->middleware('throttle:5,1');
         Route::post('auth/reauthenticate', [AuthController::class, 'reauthenticate'])->middleware('throttle:5,1');
         Route::get('auth/sessions', [AuthController::class, 'sessions']);
         Route::delete('auth/sessions/{tokenId}', [AuthController::class, 'revokeSession'])->middleware('recent.auth');
@@ -984,6 +1040,11 @@ Route::prefix('admin')->group(function (): void {
     Route::middleware(['auth:sanctum', 'admin.security', 'admin.audit'])->group(function (): void {
         Route::post('logout', [AdminAuthController::class, 'logout']);
         Route::get('me', [AdminAuthController::class, 'me']);
+        Route::prefix('v1/mobile-app-waitlist')->middleware('throttle:120,1')->group(function (): void {
+            Route::get('', [MobileAppWaitlistAdminController::class, 'index'])->middleware('check.permission:app_waitlist.view');
+            Route::get('export', [MobileAppWaitlistAdminController::class, 'export'])->middleware('check.permission:app_waitlist.export');
+            Route::patch('{id}/status', [MobileAppWaitlistAdminController::class, 'updateStatus'])->whereNumber('id')->middleware(['check.permission:app_waitlist.manage', 'rate.limit']);
+        });
         Route::prefix('v1/bill-payments')->group(function (): void {
             Route::get('readiness', [BillPaymentAdminController::class, 'readiness'])->middleware('check.permission:bill_payments.view');
             Route::get('providers', [BillPaymentAdminController::class, 'providers'])->middleware('check.permission:bill_payments.view');
@@ -1393,6 +1454,7 @@ Route::middleware(['dev.auth', 'security.layer'])->group(function (): void {
         Route::get('positions', [CopyTradingController::class, 'positions']);
         Route::get('pnl', [CopyTradingController::class, 'pnl']);
         Route::get('realtime/replay', [CopyTradingController::class, 'replay']);
+        Route::get('terms', [CopyTradingController::class, 'terms']);
         Route::post('terms/accept', [CopyTradingController::class, 'acceptTerms'])->middleware('rate.limit');
         Route::post('complaints', [CopyTradingController::class, 'complain'])->middleware('rate.limit');
         Route::post('lead/apply', [CopyTradingController::class, 'applyLead'])->middleware('rate.limit');
@@ -1652,6 +1714,7 @@ Route::middleware(['dev.auth', 'security.layer'])->group(function (): void {
 
     Route::prefix('kyc')->middleware('throttle:30,1')->group(function (): void {
         Route::post('upload', [KycController::class, 'upload']);
+        Route::get('status', [KycController::class, 'status'])->middleware('auth:sanctum');
     });
 
     Route::prefix('admin/settings')->middleware(['admin.security', 'admin.audit'])->group(function (): void {

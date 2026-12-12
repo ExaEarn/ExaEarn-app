@@ -18,7 +18,7 @@ class CustodyWithdrawalService
     public function __construct(
         private readonly CustodyRegistryService $registry,
         private readonly BlockchainProviderManager $providers,
-        private readonly DevelopmentSigningProvider $signer,
+        private readonly SigningProviderInterface $signer,
         private readonly WithdrawalFeeService $fees,
         private readonly WithdrawalRiskEngine $risk,
         private readonly LedgerService $ledger,
@@ -125,6 +125,18 @@ class CustodyWithdrawalService
             $withdrawal = $this->lock($withdrawalId);
             if (!in_array($withdrawal->status, ['BALANCE_RESERVED', 'APPROVED', 'QUEUED'], true)) {
                 throw new RuntimeException('Withdrawal is not ready for blockchain construction.');
+            }
+            if ($this->signer->providerId() !== 'development_local') {
+                if (!(bool) config('custody.production_enabled', false)) {
+                    throw new RuntimeException('Production custody signing is disabled.');
+                }
+                if (!(bool) config("custody.networks.{$withdrawal->network}.withdrawal_enabled", false)) {
+                    throw new RuntimeException('Withdrawals are disabled for the selected custody network.');
+                }
+                $signerHealth = $this->signer->healthCheck();
+                if (($signerHealth['state'] ?? null) !== 'HEALTHY' || ($signerHealth['signing_enabled'] ?? false) !== true) {
+                    throw new RuntimeException('The isolated custody signer is not ready to sign transactions.');
+                }
             }
 
             $wallet = DB::table('custody_wallets')
