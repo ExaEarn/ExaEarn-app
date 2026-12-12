@@ -42,6 +42,9 @@ return [
         'roles.manage',
         'notifications.send',
         'security.manage',
+        'app_waitlist.view',
+        'app_waitlist.export',
+        'app_waitlist.manage',
     ],
 
     'role_permissions' => [
@@ -83,6 +86,9 @@ return [
             'settings.manage',
             'notifications.send',
             'security.manage',
+            'app_waitlist.view',
+            'app_waitlist.export',
+            'app_waitlist.manage',
         ],
         'moderator' => [
             'users.view',

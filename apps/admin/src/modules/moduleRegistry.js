@@ -6,6 +6,7 @@ import { NotificationOperationsPage } from "../pages/NotificationOperationsPage"
 import { SupportOperationsPage } from "../pages/SupportOperationsPage";
 import { CrowdfundingOperationsPage } from "../pages/CrowdfundingOperationsPage";
 import { DeveloperProductionAccessPage } from "../pages/DeveloperProductionAccessPage";
+import { MobileAppWaitlistPage } from "../pages/MobileAppWaitlistPage";
 
 export const routeRegistry = {
   "/admin": { key: "dashboard", element: DashboardPage },
@@ -18,6 +19,7 @@ export const routeRegistry = {
   "/admin/listing-center": { key: "listing-center", element: ModulePage },
   "/admin/institutional": { key: "institutional", element: ModulePage },
   "/admin/developer-production": { key: "developer-production", element: DeveloperProductionAccessPage },
+  "/admin/mobile-app-waitlist": { key: "mobile-app-waitlist", element: MobileAppWaitlistPage },
   "/admin/otc": { key: "otc", element: ModulePage },
   "/admin/market-makers": { key: "market-makers", element: ModulePage },
   "/admin/margin": { key: "margin", element: ModulePage },

@@ -8,6 +8,8 @@ use App\Http\Controllers\AgriController;
 use App\Http\Controllers\AffiliateController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\MobileAppController;
+use App\Http\Controllers\Admin\MobileAppWaitlistAdminController;
 use App\Http\Controllers\ExaPointController;
 use App\Http\Controllers\ExaCardController;
 use App\Http\Controllers\ExaCardWebhookController;
@@ -754,6 +756,10 @@ Route::middleware([
     AddQueuedCookiesToResponse::class,
     StartSession::class,
 ])->group(function (): void {
+    Route::get('public/mobile-app', [MobileAppController::class, 'config'])->middleware('throttle:60,1');
+    Route::post('public/mobile-app/waitlist', [MobileAppController::class, 'register'])->middleware('throttle:5,1');
+    Route::post('public/mobile-app/waitlist/verify', [MobileAppController::class, 'verify'])->middleware('throttle:10,1');
+    Route::post('public/mobile-app/waitlist/unsubscribe', [MobileAppController::class, 'unsubscribe'])->middleware('throttle:10,1');
     Route::post('register', [AuthController::class, 'register']);
     Route::post('account/check', [AuthController::class, 'checkAccount']);
     Route::post('login', [AuthController::class, 'login']);
@@ -851,6 +857,13 @@ Route::prefix('admin')->group(function (): void {
     Route::middleware(['auth:sanctum', 'admin.security', 'admin.audit'])->group(function (): void {
         Route::post('logout', [AdminAuthController::class, 'logout']);
         Route::get('me', [AdminAuthController::class, 'me']);
+        Route::prefix('v1/mobile-app-waitlist')->middleware('throttle:120,1')->group(function (): void {
+            Route::get('', [MobileAppWaitlistAdminController::class, 'index'])->middleware('check.permission:app_waitlist.view');
+            Route::get('export', [MobileAppWaitlistAdminController::class, 'export'])->middleware('check.permission:app_waitlist.export');
+            Route::patch('{id}/status', [MobileAppWaitlistAdminController::class, 'updateStatus'])
+                ->whereNumber('id')
+                ->middleware(['check.permission:app_waitlist.manage', 'rate.limit']);
+        });
         Route::get('dashboard-personalization/insights', [DashboardController::class, 'insights']);
         Route::prefix('personalized-content')->middleware('check.permission:campaign.manage')->group(function (): void {
             Route::get('/', [PersonalizedContentAdminController::class, 'index']);

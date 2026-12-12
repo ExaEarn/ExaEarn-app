@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { getLanguageByCode, LANGUAGE_STORAGE_KEY, LEGACY_LANGUAGE_REGION_STORAGE_KEY } from "@exaearn/config";
 import logo from "./assets/exaearn-logo.png";
+import { DownloadPage } from "./DownloadPage";
 import "./styles/index.css";
 
 type Status = "LIVE" | "BETA" | "IN DEVELOPMENT" | "COMING SOON";
@@ -290,7 +291,7 @@ function Header() {
           <a href="/earn">Earn</a><a href="/exaai">ExaAI</a><a href="/exacard">ExaCard</a>
           <Dropdown label="More" open={moreOpen} setOpen={setMoreOpen} links={moreLinks} wide />
         </div>
-        <div className="nav-right"><a className="nav-specialist" href="/institutional">Institutional</a><a className="nav-specialist" href={DEVELOPERS}>Developers</a><a href={appUrl("/login")}>Log In</a><a className="button button-primary button-small" href={appUrl("/register")}>Sign Up</a></div>
+        <div className="nav-right"><a className="nav-specialist" href="/institutional">Institutional</a><a className="nav-specialist" href={DEVELOPERS}>Developers</a><a className="download-nav-link" href="/download">Get the App</a><a href={appUrl("/login")}>Log In</a><a className="button button-primary button-small" href={appUrl("/register")}>Sign Up</a></div>
         <div className="mobile-nav-actions"><a href={appUrl("/trade/spot")}>Trade</a><button ref={menuButtonRef} type="button" onClick={open} aria-label="Open menu" aria-expanded={menuOpen} aria-controls="mobile-navigation-drawer"><Menu size={22} /></button></div>
       </nav>
       <div className={`mobile-drawer-backdrop ${menuOpen ? "is-open" : ""}`} aria-hidden={!menuOpen} inert={!menuOpen} onMouseDown={event => { if (event.target === event.currentTarget) close(); }}>
@@ -314,7 +315,7 @@ function Header() {
           </nav>
           <section className="drawer-app-promo">
             <div><strong>Get the ExaEarn App</strong><p>Trade and manage assets anywhere</p></div>
-            <a href="/mobile" onClick={close}>Mobile app status<ArrowRight size={15} /></a>
+            <a href="/download" onClick={close}>Get the App<ArrowRight size={15} /></a>
           </section>
           <nav className="drawer-utility" aria-label="Preferences and support">
             <a href={appUrl("/")} onClick={close} aria-label="Open language and currency preferences"><Globe2 size={17} /><span>{getCurrentLanguageAndCurrency()}</span><ArrowRight size={15} /></a>
@@ -642,7 +643,7 @@ function HomePage() {
 
       <section className="section business"><SectionHead eyebrow="BUSINESS" title="Built for more than retail." copy="Professional infrastructure and developer access, separated from the everyday trading experience."/><div className="business-grid"><article><Building2 size={24}/><StatusBadge status={statusMap.institutional}/><h3>Institutional</h3><p>Advanced infrastructure for professional participants, liquidity partners and market makers.</p><a href="/institutional">Explore Institutional<ArrowRight size={15}/></a></article><article><Code2 size={24}/><StatusBadge status={statusMap.developers}/><h3>Developers</h3><p>Build with ExaEarn market data, trading APIs, WebSocket infrastructure and developer tools.</p><a href={DEVELOPERS}>Explore Developers<ArrowRight size={15}/></a></article></div></section>
 
-      <section className="section mobile"><div><StatusBadge status={statusMap.mobile}/><SectionHead eyebrow="EXAEARN MOBILE" title="Your exchange wherever you go." copy="Trade, manage assets, access P2P, monitor Earn products and use ExaAI from the ExaEarn mobile experience."/><div className="feature-tags"><span>Trading</span><span>Wallet</span><span>P2P</span><span>Earn</span><span>ExaAI</span><span>ExaCard</span></div><a className="button" href="/mobile">Mobile app status<ArrowRight size={16}/></a></div><PhonePreview rows={rows}/></section>
+      <section className="section mobile"><div><StatusBadge status={statusMap.mobile}/><SectionHead eyebrow="EXAEARN MOBILE" title="Your exchange wherever you go." copy="Trade, manage assets, access P2P, monitor Earn products and use ExaAI from the ExaEarn mobile experience."/><div className="feature-tags"><span>Trading</span><span>Wallet</span><span>P2P</span><span>Earn</span><span>ExaAI</span><span>ExaCard</span></div><a className="button" href="/download">Get the ExaEarn App<ArrowRight size={16}/></a></div><PhonePreview rows={rows}/></section>
 
       <FAQ />
       <section className="get-started"><span>GET STARTED</span><strong>Create your account. Fund it. Start trading.</strong><a className="button button-primary" href={appUrl("/register")}>Create Account<ArrowRight size={16}/></a></section>
@@ -694,7 +695,7 @@ const footerGroups: Record<string, string[][]> = {
   Products: [["ExaAI","/exaai"],["ExaToken","/exatoken"],["ExaSkills","/exaskills"],["NFT Marketplace","/nft"],["Agriculture","/agriculture"],["Crowdfunding","/crowdfunding"],["Gift Cards","/gift-cards"]],
   Business: [["Institutional","/institutional"],["Market Makers","/institutional"],["OTC","/institutional"],["Listings",LISTING]],
   Developers: [["API",DEVELOPERS],["Documentation",DEVELOPERS],["SDK",DEVELOPERS],["System Status","/status"]],
-  Support: [["Help Center","/support"],["Fees","/fees"],["Announcements","/roadmap"],["Contact","/support"],["FAQ","/#faq"]],
+  Support: [["Get the App","/download"],["Help Center","/support"],["Fees","/fees"],["Announcements","/roadmap"],["Contact","/support"],["FAQ","/#faq"]],
   Company: [["About","/about"],["Careers","/about"],["Partners","/about"],["Roadmap","/roadmap"]],
   Legal: [["Terms","/terms"],["Privacy","/privacy"],["Risk Disclosure","/risk"],["AML/KYC","/legal"],["Security","/security"]],
 };
@@ -732,9 +733,10 @@ function StandardShell({ children }: { children: ReactNode }) { return <><Header
 
 function setPageMetadata(path: string) {
   const item = productPages[path];
-  const title = item ? `${item.eyebrow} | ExaEarn` : path === "/" ? "ExaEarn | Crypto Exchange and Digital-Asset Platform" : `${path.slice(1).replaceAll("-", " ")} | ExaEarn`;
+  const isDownload = path === "/download" || path === "/mobile";
+  const title = isDownload ? "Get the ExaEarn App | Join the Launch Waitlist" : item ? `${item.eyebrow} | ExaEarn` : path === "/" ? "ExaEarn | Crypto Exchange and Digital-Asset Platform" : `${path.slice(1).replaceAll("-", " ")} | ExaEarn`;
   document.title = title;
-  const description = item?.copy || "Trade crypto and explore supported digital-asset products through ExaEarn.";
+  const description = isDownload ? "Join the Android or iPhone waitlist for ExaEarn's mobile app. Get a launch notification when your platform is available." : item?.copy || "Trade crypto and explore supported digital-asset products through ExaEarn.";
   document.querySelector('meta[name="description"]')?.setAttribute("content", description);
   document.querySelector('meta[property="og:title"]')?.setAttribute("content", title);
   document.querySelector('meta[property="og:description"]')?.setAttribute("content", description);
@@ -750,13 +752,20 @@ function App() {
   if (path === "/more" || path === "/services") return <MoreServicesPage/>;
   if (path === "/markets" || path.startsWith("/markets/")) return <MarketsPage/>;
   if (path === "/products") return <ProductsPage/>;
+  if (path === "/download") return <StandardShell><DownloadPage/></StandardShell>;
+  if (path === "/mobile") return <MobileRedirect/>;
   if (path === "/roadmap") return <RoadmapPage/>;
   if (path === "/institutional") return <InstitutionalPage/>;
   if (path === "/developers") return <DeveloperPage/>;
   if (path === "/listing") return <ListingPage/>;
   if (productPages[path]) return <ProductPage data={productPages[path]}/>;
-  if (["/security","/status","/fees","/risk","/legal","/terms","/privacy","/support","/about","/mobile"].includes(path)) return <InfoPage kind={path.slice(1)}/>;
+  if (["/security","/status","/fees","/risk","/legal","/terms","/privacy","/support","/about"].includes(path)) return <InfoPage kind={path.slice(1)}/>;
   return <StandardShell><section className="page-hero"><span>404</span><h1>Page not found.</h1><p>The page may have moved as ExaEarn's public website was reorganized.</p><a className="button button-primary" href="/">Return home</a></section></StandardShell>;
+}
+
+function MobileRedirect() {
+  useEffect(() => { window.location.replace("/download"); }, []);
+  return <StandardShell><section className="page-hero"><span>EXAEARN MOBILE</span><h1>Taking you to the app page.</h1><p>If you are not redirected, <a href="/download">continue to the ExaEarn app page</a>.</p></section></StandardShell>;
 }
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App/></StrictMode>);
