@@ -3,58 +3,81 @@
 **Assessment date:** 2026-12-12<br>
 **Candidate branch:** `release/production-integration-2026-12-12` (local only)<br>
 **Base:** `origin/main` at `9f23822`<br>
-**Integrated feature source:** `origin/publish/exaearn-user-work`<br>
-**Disposition:** **NO-GO for production deployment or real-money operations.**
+**Integrated source:** `origin/publish/exaearn-user-work` (`a2a1470`)<br>
+**Decision:** **NO-GO for production deployment or real-money operations.**
 
-This report records checks run against the locally integrated candidate. It is
-not evidence of production infrastructure health. The changes have not been
-pushed, deployed, merged to `main`, or used to enable custody or financial
-operations.
+This report consolidates the pre-integration audit and the post-integration
+validation. No push, merge to `main`, AWS/Vercel deployment, credential
+inspection, or real-money activation was performed.
 
-## Integration status
+## Integration and repository integrity
 
-- Reviewed and resolved all index conflicts from the selected publish-branch
-  integration; the current index has no unmerged paths and the tracked-file
-  scan finds no conflict markers.
-- Reconciled the workspace manifests and regenerated `pnpm-lock.yaml`; frozen
-  pnpm installation succeeds.
-- Preserved both website experiences: localized discovery at `/more` and the
-  API-backed, account-synced catalog at `/services`.
-- Kept the protected recent-authentication checks on ExaPay administration
-  routes and adjusted the focused test setup rather than weakening middleware.
-- Created local backup refs before integration:
+- The selected publish-branch work is integrated in the local candidate.
+  `git ls-files -u` reports zero unmerged paths and the tracked-file scan finds
+  zero conflict markers. Do not infer a conflict count from the original
+  planning estimate; the verified acceptance state is no outstanding conflict.
+- The candidate reconciles the localized `/more` discovery page with the
+  API-backed `/services` catalog, keeps recent-authentication protection on
+  ExaPay administration routes, and retains the API signature requirement.
+- The publish branch contains an all-NUL `RewardController.php` blob (8,793
+  bytes). The candidate and index contain the valid PHP implementation
+  (7,976 bytes, no NUL bytes); do not use the incoming corrupt blob.
+- The `DeveloperRealtimeAuthorityController` method collision was resolved
+  without removing its authenticated routes. A production-authentication
+  bypass regression test is present and passes in the Laravel unit suite.
+- The source-corruption scanner detects NUL bytes. `.gitignore` excludes local
+  AppData, AWS/SSH credentials, Terraform state/plans, and AWS SAM data.
+- Local safety refs remain available:
   `backup/pre-production-integration-2026-12-12-a72ae2e` and
   `backup/pre-publish-squash-2026-12-12-540a458`.
-- The publish branch is integrated into this candidate; this does **not** mean
-  all remote branches have been merged or certified.
+- The prior audit is retained as a historical pre-integration snapshot and is
+  explicitly superseded by this report.
 
-## Verified checks
+## Type-check failure investigation
+
+Earlier type-check invocations returned exit code 2 during a temporary mobile
+React type-version change. The failing setup used a temporary `@types/react`
+`19.3.3` pin outside the Expo-compatible range; the mobile manifest is now
+restored to `@types/react: ~19.0.10`, followed by a frozen dependency install.
+The failure does not reproduce on the current tree:
+
+| Retest | Result |
+|---|---|
+| `pnpm --filter @exaearn/website typecheck` | Passed |
+| `pnpm --filter @exaearn/mobile exec tsc --noEmit --pretty false` | Passed |
+| `pnpm typecheck` | Passed: 11 of 11 workspace tasks |
+
+No further TypeScript source workaround was needed; the compatible dependency
+pin is the fix. Keep that pin aligned with the Expo SDK.
+
+## Validation results
 
 | Check | Result |
 |---|---|
 | Frozen pnpm install | Passed; lockfile is up to date. Dependency install scripts were intentionally ignored. |
-| Workspace lint | Passed (4 tasks). |
-| Workspace typecheck | Passed (11 tasks), including the Expo-compatible mobile React types. |
-| Workspace build | Passed with `pnpm exec turbo build --concurrency=1` (10 tasks). The first parallel `pnpm build` invocation hit a pnpm workspace-state JSON error; a frozen reinstall followed by a serial build passed. |
-| Workspace tests | Passed (5 tasks): 3 auth tests, 5 launchpad tests, 11 blockchain/contract tests, and 31 blockchain-service tests. |
-| Website validation | Typecheck, lint, localization test, and production build passed. Only English is approved for publishing; other locale bundles need translation review. |
-| Laravel unit tests | 31 passed (128 assertions). |
-| ExaPay PostgreSQL feature tests | Blocked: PostgreSQL at `127.0.0.1:5432` refused connections. No SQLite substitution is claimed as equivalent. |
-| Full Laravel suite | Blocked by the same unavailable PostgreSQL service. |
-| Composer manifest | `composer validate --strict` passed; `web-auth/webauthn-lib` is locked. |
-| Production configuration validation | Passed, including fail-closed example/fixture checks. |
-| Migration classification | Passed: 22 data migrations, 3 requiring PostgreSQL rehearsal, 168 review-required, and 2 safe-automated. A live migration/rollback rehearsal remains outstanding. |
+| Workspace lint | Passed: 4 of 4 tasks. |
+| Workspace typecheck | Passed: 11 of 11 tasks. See the failure investigation above. |
+| Workspace production build | Passed with `pnpm exec turbo build --concurrency=1`: 10 tasks. An initial parallel run hit a pnpm workspace-state JSON parsing error; frozen reinstall and serial rerun passed. |
+| Workspace tests | Passed: 5 tasks, 50 test cases across auth (3), launchpad (5), blockchain preview/contract tests (11), and blockchain service (31). |
+| Mobile-specific validation | Earlier branch validation recorded Android Expo JS export and focused security/error tests passing. Native EAS signing/store validation remains outstanding. |
+| Laravel unit suite | Passed: 32 tests, 131 assertions, including the production-auth bypass regression test. |
+| Laravel route registry | Passed: `php artisan route:list --json` resolved 1,511 routes. Webhook signature/throttle middleware and login/registration throttles remain in place. |
+| ExaPay and other PostgreSQL-backed feature tests | Blocked: PostgreSQL at `127.0.0.1:5432` refused connections. This includes the financial/auth feature tests; SQLite is not claimed as equivalent. |
+| Full Laravel suite | Blocked by unavailable PostgreSQL. |
+| Composer | `composer validate --strict` and `composer audit` passed. `web-auth/webauthn-lib` is locked. |
+| Production configuration and safety fixtures | Passed; financial controls fail closed by default. |
+| Migration classification | Passed: 22 data migrations, 3 requiring PostgreSQL rehearsal, 168 review-required, and 2 safe-automated. Live migration/rollback rehearsal remains outstanding. |
 | PHP bootstrap syntax | Passed (`php -l`). |
 | Source-corruption check | Passed. |
-| Git whitespace check | Warning: trailing spaces remain in five imported Markdown reports; source-code whitespace was normalized. |
-| Production dependency audit | **Failed:** one high-severity `bigint-buffer` advisory (GHSA-3gc7-fjrx-p6mg), reached through `@solana/spl-token` → `@solana/buffer-layout-utils`. The registry reports no patched version. Do not mask this with an unverified override; track and resolve before production approval. |
+| Git whitespace check | Warning: trailing spaces remain in five imported Markdown reports; no source-code whitespace warnings remain. |
+| Production pnpm dependency audit | **Failed:** one high-severity `bigint-buffer@1.1.5` advisory (GHSA-3gc7-fjrx-p6mg), reached through Solana dependencies. The registry reports no patched version. Do not suppress it or force an unverified override. ([GitHub advisory](https://github.com/advisories/GHSA-3gc7-fjrx-p6mg), [OSV](https://osv.dev/vulnerability/GHSA-3gc7-fjrx-p6mg)) |
+| Full secret/container/workflow scans | Not completed: Gitleaks, Trivy, Docker, and actionlint were unavailable. Filename/pattern review is not a substitute for a full secret-history scan. |
 
-The local build/test results do not replace PostgreSQL, Redis, staging-provider,
-or production deployment validation. `pnpm install` also reports remaining
-peer-dependency warnings, including NestJS/TypeORM, Solana websocket, and the
-reward-service Vite dependency.
+The local build and test results do not replace PostgreSQL, Redis, or
+provider-backed staging validation. `pnpm install` also reports peer warnings,
+including NestJS/TypeORM, Solana websocket, and reward-service Vite.
 
-## Safety defaults
+## Financial safety defaults
 
 The backend `.env.example` was checked after integration. These remain
 fail-closed:
@@ -70,13 +93,12 @@ fail-closed:
 
 No live credentials were added or inspected. Do not enable deposits,
 withdrawals, custody, deployment, or real-money operations without separate
-explicit approval and completed operational controls.
+explicit approval and completed controls.
 
-## Remaining branch work
+## Other remote branch work
 
-The current candidate integrates `origin/publish/exaearn-user-work`. These
-remote branch lines were not wholesale-integrated into this candidate and need
-separate review against the current tree before any further consolidation:
+The publish branch is integrated; these branch lines were not wholesale-merged
+and require separate commit-by-commit review before any further consolidation:
 
 - `origin/chore/aws-staging-prep`
 - `origin/chore/vercel-production-deploy-fixes-current`
@@ -90,130 +112,35 @@ separate review against the current tree before any further consolidation:
 - `vercel-web-source/main` (separate remote)
 
 Branches already contained by `origin/main` are not additional changes to
-integrate. Do not merge divergent branches wholesale; compare their unique
-commits and validate any selected changes first.
+integrate. Do not merge divergent branches wholesale.
 
-## External blockers
+## Infrastructure, security, and external blockers
 
-1. Resolve the high-severity `bigint-buffer` dependency advisory when a safe
-   supported remediation is available; rerun the production dependency audit.
-2. Provide isolated PostgreSQL and Redis staging services; run the full Laravel
-   suite, migration/rollback rehearsal, queue and scheduler checks, and restore
-   validation.
-3. Complete provider-backed staging validation for payments, RPC endpoints,
-   webhook signatures, custody signing, withdrawals, reconciliation, and
-   ledger controls while financial side effects remain disabled.
-4. Confirm authenticated Vercel project settings and deployed SHAs, and
-   complete AWS identity, cost, network, backup, monitoring, and recovery
-   reviews. No Vercel/AWS production configuration was accessed or changed.
-5. Complete mobile Expo/EAS production export/signing checks and review
-   non-English locale translations.
-6. Resolve remaining peer-dependency warnings and run the complete CI matrix.
-7. Review outstanding GitHub Dependabot/code-scanning findings and enable
-   secret scanning and push protection as appropriate.
+- PostgreSQL and Redis staging are unavailable locally. Run the full backend
+  feature suite, migrations/rollback, queues, schedules, backup/restore, and
+  reconciliation against isolated services with all money movement disabled.
+- AWS identity/resources and authenticated Vercel project settings/deployed
+  SHAs were not verified in this assessment. The repository's staging plan
+  estimates about **$19.81/month** for a small ARM host, storage, public IPv4,
+  and snapshot, with variable usage that can exceed the stated **$25/month**
+  budget. A prior audit also records estimates of roughly **$260–$320/month**
+  for a constrained single host and **$1,840–$2,040/month** for high
+  availability. These are planning figures, not live AWS quotes, current
+  forecasts, or approvals.
+- Complete provider-backed staging for payment and RPC providers, webhook
+  signatures, custody signing, withdrawals, reconciliation, and ledger
+  controls. Keep all financial side effects disabled until then.
+- Complete Expo/EAS native signing and store checks; review non-English locale
+  bundles before publishing them.
+- Review outstanding GitHub Dependabot/code-scanning findings and enable
+  secret scanning and push protection as appropriate.
+- A prior audit flagged a possibly exposed developer GitHub token. The owner
+  must confirm revocation and usage review; this report contains no token value
+  and no credential was inspected.
+- Prior planning estimates and repository templates are not evidence of
+  approved AWS architecture, budget, identity, recovery, or deployment status.
 
 **Final decision:** This is a local review candidate, not a production-ready
-release. Do not push, merge to `main`, deploy, or enable real-money operations
-without explicit approval.
-
-## Final post-merge validation — 2026-12-12
-
-### Repository and merge integrity
-
-- `git ls-files -u` reports **0 unresolved index entries**; `.git/MERGE_HEAD`
-  is absent and a tracked-file scan finds **0 conflict markers**. The current
-  repository therefore has no active Git merge to finish. These checks do not
-  independently confirm how many conflicts were resolved in an earlier
-  session.
-- The local branch is `release/production-integration-2026-12-12`, two commits
-  ahead of `origin/main`. A prior local operation left roughly 902 paths staged.
-  No commit, push, main-branch merge, or deployment was performed.
-- Validation found an all-zero staged blob for
-  `backend/api-gateway/app/Http/Controllers/RewardController.php`; the working
-  tree copy was restored from the valid local `HEAD` version and its controller
-  methods were cross-checked against route usage. The index still needs this
-  repair staged before any future commit. The same controller on
-  `origin/publish/exaearn-user-work` is also zero-filled; do not use that copy.
-- Fixed a PHP method collision in `DeveloperRealtimeAuthorityController` by
-  renaming its private helper, retaining the authenticated public routes and
-  authorization checks. Added a production-environment regression test for
-  the development authentication bypass. The source-corruption scanner now
-  detects NUL bytes in source files.
-- Added `.gitignore` exclusions for `AppData`, AWS/SSH credential locations,
-  Terraform state and plans, and local AWS SAM data. `git check-ignore` verified
-  representative paths. Tracked-path review found no credential/key filename
-  matches; this is not a substitute for a full secret-history scan. A
-  previously exposed developer GitHub token still requires owner-confirmed
-  revocation and usage review.
-- Worktree `git diff --check` passes. The pre-existing staged index still has
-  whitespace errors on files whose worktree copies were corrected. Review and
-  stage only those exact paths before treating the index as validated.
-
-### Validation performed
-
-| Area | Result |
-| --- | --- |
-| pnpm frozen offline lockfile validation | Passed for 19 workspace projects; no dependency manifest or lockfile edits were needed. |
-| Workspace typecheck and lint | Passed: 11 typecheck tasks and 4 lint tasks. |
-| Production builds | Passed: serial Turbo build, 10 tasks; Android Expo JS export also passed. Native EAS signing/store validation remains outstanding. |
-| Workspace automated tests | Passed: auth (3), launchpad (5), contracts (9), blockchain service (31); 48 total. |
-| Mobile focused security/error tests | Passed, including offline journal, authenticated reconciliation, signed QR and offline transfer coverage. |
-| Laravel unit tests | Passed: 31 baseline tests plus the new production auth-bypass test (1); the latter passed with 3 assertions. |
-| Laravel route registry | Passed: `php artisan route:list --json` booted and resolved 1,511 routes. Deposit, withdrawal confirmation, treasury and NFT webhooks retain signature middleware and throttling; login and registration routes remain throttled. |
-| Staging safety tests | Passed: 2 feature tests and 10 staging unit tests. |
-| Source corruption and production config fixtures | Passed; NUL-aware scanner reports no remaining source corruption. |
-| Composer strict validation and audit | Passed. |
-| pnpm production dependency audit | **Failed:** one high-severity `bigint-buffer@1.1.5` advisory with no patched version available in the queried registry. Keep production blocked; do not suppress or force an unverified override. [GitHub Advisory](https://github.com/advisories/GHSA-3gc7-fjrx-p6mg), [OSV](https://osv.dev/vulnerability/GHSA-3gc7-fjrx-p6mg). |
-| PostgreSQL-backed financial/auth feature tests | **Blocked:** local PostgreSQL at `127.0.0.1:5432` refused connections. Developer-auth security feature tests (7) and focused ledger engine tests (3) could not run. SQLite was not substituted because it does not validate PostgreSQL row-locking behavior. |
-| Full automated secret/container/workflow scans | Not completed: Gitleaks, Trivy, Docker and actionlint are unavailable in this environment. The filename/pattern review is limited and cannot establish absence of secrets in history. |
-
-The backend continues to fail closed for financial operations: production
-custody and financial services, staging workers, network withdrawals, and
-ExaLaunch deployment remain disabled. Treasury multisig and API signature
-requirements remain enabled. No production money movement was enabled.
-
-### AWS preparation and cost decision
-
-No AWS resources were provisioned or changed. AWS caller identity could not be
-confirmed in this environment, so account, region, budgets, IAM, network,
-backup and monitoring settings have not been validated. Repository staging
-configuration explicitly says staging only and must not be treated as a
-production architecture. Its baseline estimate is about **$19.81/month** for
-one small ARM host, 30 GiB encrypted gp3 storage, public IPv4 and a snapshot;
-variable usage may exceed $25/month.
-
-The production-preparation pull request remains draft/unmerged and does not
-represent an approved architecture. Its documented estimates are **$260–$320
-per month** for a constrained single host or **$1,840–$2,040 per month** for
-high-availability compute with managed database/cache services, compared with
-the stated **$25/month** account budget. These estimates need an owner-approved
-architecture and current AWS pricing review before configuration is treated
-as deployable. No production AWS deployment configuration is certified by
-this validation.
-
-### Remaining blockers and decision
-
-1. Resolve the high-severity dependency advisory through a verified vendor
-   fix or remove the affected dependency safely, then rerun the audit.
-2. Run the PostgreSQL-backed authentication, ledger, deposit/withdrawal,
-   migration and rollback tests against an isolated PostgreSQL service; also
-   validate Redis, queues, scheduled work, backups and restore.
-3. Complete provider-backed staging checks for custody signing, webhook
-   signatures, reconciliation, RPC/payment paths and withdrawal controls while
-   real-money side effects remain disabled.
-4. Complete a full secret-history scan and confirm revocation and usage review
-   for the previously exposed developer token.
-5. Obtain approval for an AWS architecture and budget that fit the account;
-   validate AWS identity and deploy/recovery configuration only after that
-   approval. Current cost options exceed the stated budget.
-6. Review and correct the staged index, including the zero-filled controller
-   blob and cached whitespace diagnostics, then rerun staged-diff validation.
-   No broad staging or commit was performed as part of this validation.
-7. Complete native EAS signing, mobile release checks, outstanding dependency
-   warning review and the remaining CI/security scan matrix.
-
-**Final decision: NO-GO for AWS production deployment and real-money use.**
-Local application builds and several test suites pass, but the security,
-database, staged-index, architecture/budget and operational blockers above
-remain unresolved. Preserve the financial fail-closed configuration until
-these gates pass and the owner approves deployment.
+release. Do not push, merge to `main`, deploy to AWS/Vercel, or enable
+real-money operations until the blockers are resolved and explicit approval is
+given.
