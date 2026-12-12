@@ -140,7 +140,9 @@
 }
 
 .personalized-primary-action button,
-.personalized-shortcuts button {
+.personalized-primary-action a,
+.personalized-shortcuts button,
+.personalized-shortcuts a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -151,16 +153,20 @@
   color: var(--exa-gold-light);
   font-size: 0.75rem;
   font-weight: 760;
+  text-decoration: none;
   transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
 }
 
-.personalized-primary-action button {
+.personalized-primary-action button,
+.personalized-primary-action a {
   min-height: 38px;
   padding: 0 0.8rem;
 }
 
 .personalized-primary-action button:hover,
-.personalized-shortcuts button:hover {
+.personalized-primary-action a:hover,
+.personalized-shortcuts button:hover,
+.personalized-shortcuts a:hover {
   border-color: color-mix(in srgb, var(--exa-gold) 62%, transparent);
   background: color-mix(in srgb, var(--exa-gold) 17%, transparent);
   transform: translateY(-1px);
@@ -171,7 +177,8 @@
   gap: 0.55rem;
 }
 
-.personalized-shortcuts button {
+.personalized-shortcuts button,
+.personalized-shortcuts a {
   min-height: 56px;
   justify-content: space-between;
   border-color: var(--exa-border, rgba(148, 163, 184, 0.18));
@@ -180,7 +187,8 @@
   text-align: left;
 }
 
-.personalized-shortcuts button > span {
+.personalized-shortcuts button > span,
+.personalized-shortcuts a > span {
   display: grid;
   gap: 0.1rem;
   min-width: 0;

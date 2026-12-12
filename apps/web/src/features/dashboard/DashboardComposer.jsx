@@ -39,24 +39,29 @@ export default function DashboardComposer({ preferences, state, onOpen, onPerson
           </div>
           <div className="personalized-primary-action">
             {renderMetric(primaryExperience)}
-            <button type="button" onClick={() => onOpen(primaryExperience.route)}>
+            {primaryExperience.href ? <a href={primaryExperience.href}>
               Open <span>{primaryExperience.label}</span><ArrowRight size={15} />
-            </button>
+            </a> : <button type="button" onClick={() => onOpen(primaryExperience.route)}>
+              Open <span>{primaryExperience.label}</span><ArrowRight size={15} />
+            </button>}
           </div>
         </article>
 
         {secondaryExperiences.length ? (
           <div className="personalized-shortcuts" aria-label="Other selected experiences">
-            {secondaryExperiences.map((item) => (
-              <button key={item.key} type="button" onClick={() => onOpen(item.route)}>
+            {secondaryExperiences.map((item) => {
+              const content = <>
                 <span>
                   <small>{item.availability === "partial" ? "Limited" : "Selected"}</small>
                   <strong>{item.label}</strong>
                 </span>
                 {renderMetric(item)}
                 <ArrowRight size={15} />
-              </button>
-            ))}
+              </>;
+              return item.href
+                ? <a key={item.key} href={item.href}>{content}</a>
+                : <button key={item.key} type="button" onClick={() => onOpen(item.route)}>{content}</button>;
+            })}
           </div>
         ) : null}
       </div> : <p className="personalized-empty">Choose the products and tools you want to see first.</p>}

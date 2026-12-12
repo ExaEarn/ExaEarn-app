@@ -111,6 +111,11 @@
       <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/exatoken" />
   </url>
   <url>
+    <loc>https://exaearn.com/exalaunch</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/exalaunch" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/exalaunch" />
+  </url>
+  <url>
     <loc>https://exaearn.com/exaskills</loc>
       <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/exaskills" />
       <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/exaskills" />

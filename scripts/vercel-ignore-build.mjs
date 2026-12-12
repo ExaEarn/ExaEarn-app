@@ -22,6 +22,7 @@ const projectPaths = {
   admin: ["apps/admin"],
   developers: ["apps/developers"],
   listing: ["apps/listing"],
+  launchpad: ["apps/launchpad", "apps/web", "packages/auth"],
 };
 
 const project = process.argv[2];

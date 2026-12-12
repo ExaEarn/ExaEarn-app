@@ -23,6 +23,7 @@
     { "path": "/exapay", "title": "EXAPAY", "description": "Access supported payment and merchant experiences through your authenticated account." },
     { "path": "/exacard", "title": "EXACARD", "description": "ExaCard is designed to connect eligible ExaEarn balances with supported card payment activity." },
     { "path": "/exatoken", "title": "EXATOKEN", "description": "Explore ExaToken's planned and supported role across eligible ExaEarn experiences." },
+    { "path": "/exalaunch", "title": "ExaLaunch | ExaEarn", "description": "Explore verified token details and prepare sandbox project drafts using your existing ExaEarn account. Token deployment, fundraising and subscriptions are not enabled." },
     { "path": "/exaskills", "title": "ExaSkills — Learn, Build & Grow", "description": "Explore published ExaSkills courses, learning categories and certificate verification." },
     { "path": "/exaskills", "title": "EXASKILLS", "description": "Discover courses, challenges and eligible digital education opportunities." },
     { "path": "/nft", "title": "ExaEarn NFT Marketplace — Discover, Collect & Create", "description": "Explore confirmed ExaEarn NFT collections and moderated active listings." },

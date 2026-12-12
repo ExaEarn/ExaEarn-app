@@ -16,3 +16,14 @@ test("category-level saved preferences render dashboard experience cards", () =>
 test("default dashboard preferences do not render personalized experience cards", () => {
   assert.deepEqual(composeDashboard({ mode: "all", selected_interests: [] }), []);
 });
+
+test("the ExaLaunch dashboard experience opens the dedicated Launchpad app", () => {
+  const [experience] = composeDashboard({
+    mode: "personalized",
+    primary_interest: "exalaunch",
+    selected_interests: ["exalaunch"],
+  });
+
+  assert.equal(experience.href, "https://launchpad.exaearn.com");
+  assert.equal(experience.route, "launchpad");
+});

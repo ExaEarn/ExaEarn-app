@@ -58,6 +58,8 @@ function pageHtml(language, page) {
                   ? "Buy & Sell Digital Gift Cards | ExaEarn"
                   : page.path === "/copy-trading"
                     ? "Copy Trading — Discover Lead Traders | ExaEarn"
+                    : page.path === "/exalaunch"
+                      ? "ExaLaunch | ExaEarn"
                     : page.path === "/" ? translate(page.title) : `${translate(page.title)} | ExaEarn`;
   const description = page.path === "/p2p"
     ? "Compare live peer-to-peer cryptocurrency advertisements from eligible ExaEarn merchants using available local payment methods."
@@ -93,6 +95,8 @@ function pageHtml(language, page) {
                   ? "Discover supported digital gift cards, available denominations, indicative rates and secure ExaEarn buy, sell and redemption flows."
                   : page.path === "/copy-trading"
                     ? "Discover published lead traders, compare approved historical performance and explore risk-controlled Copy Trading through ExaEarn."
+                    : page.path === "/exalaunch"
+                      ? "Explore verified token details and prepare sandbox project drafts using your existing ExaEarn account. Token deployment, fundraising and subscriptions are not enabled."
                     : translate(page.description);
   const canonical = `${siteOrigin}${localizedPath(language, page.path)}`;
   let html = baseHtml

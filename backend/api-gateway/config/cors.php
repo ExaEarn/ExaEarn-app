@@ -12,6 +12,7 @@ $frontendOrigins = array_merge([
     'https://admin.exaearn.com',
     'https://developers.exaearn.com',
     'https://listing.exaearn.com',
+    'https://launchpad.exaearn.com',
 ], $configuredFrontendOrigins);
 
 $defaultDevOrigins = [

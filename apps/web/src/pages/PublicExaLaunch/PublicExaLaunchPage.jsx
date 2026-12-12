@@ -77,12 +77,19 @@ function Header() {
   const links = [
     ["overview", "Overview"], ["discover", "Discover Tokens"], ["pulse", "ExaPulse"], ["create", "Create Token"],
     ["projects", "Verified Projects"], ["scanner", "Token Scanner"], ["resources", "Resources"],
+    ["launches", "Launches", "https://launchpad.exaearn.com/launchpad/launches"],
+    ["launchpool", "Launchpool", "https://launchpad.exaearn.com/launchpad/launchpool"],
+    ["calendar", "Calendar", "https://launchpad.exaearn.com/launchpad/calendar"],
+    ["my-projects", "My Projects", "https://launchpad.exaearn.com/launchpad/projects"],
+    ["participations", "My Participations", "https://launchpad.exaearn.com/launchpad/participations"],
+    ["claims", "Claims", "https://launchpad.exaearn.com/launchpad/claims"],
+    ["apply", "Apply", "https://launchpad.exaearn.com/launchpad/apply"],
   ];
   return (
     <header className="public-launchpad-header">
       <a href="/launchpad" className="public-launchpad-brand" aria-label="ExaLaunch home"><span><Rocket size={18} /></span><div><strong>ExaLaunch</strong><small>Create · Launch · Grow</small></div></a>
       <nav aria-label="ExaLaunch" className="public-launchpad-nav">
-        {links.map(([key, label]) => <a key={key} className={path === key ? "active" : ""} href={`/launchpad/${key === "overview" ? "" : key}`}>{label}</a>)}
+        {links.map(([key, label, href]) => <a key={key} className={path === key ? "active" : ""} href={href || `/launchpad/${key === "overview" ? "" : key}`}>{label}</a>)}
       </nav>
       <a className="public-launchpad-sign-in" href={appUrl("/login")}>Sign in</a>
     </header>

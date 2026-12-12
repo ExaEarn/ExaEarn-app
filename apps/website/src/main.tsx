@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { I18nextProvider, useTranslation } from "react-i18next";
 import {
   ArrowDown, ArrowRight, ArrowUp, BarChart3, Bot, Building2, Check, ChevronDown, CircleDollarSign,
-  Coins, Code2, CreditCard, Globe2, GraduationCap, Landmark, Leaf, LockKeyhole,
+  Coins, Code2, CreditCard, Globe2, GraduationCap, Landmark, Leaf, LockKeyhole, Rocket,
   Gem, Handshake, House, Menu, Play, Search, ShieldCheck, Sparkles, Store,
   TrendingUp, Users, Wallet, X, Zap, ArrowDownLeft, ArrowUpRight, RefreshCw, Send, Star,
 } from "lucide-react";
@@ -100,6 +100,7 @@ const API_BASE = (configuredApiUrl && (import.meta.env.DEV || !isLoopbackUrl(con
 ).replace(/\/+$/, "");
 const DEVELOPERS = String(import.meta.env.VITE_DEVELOPER_PORTAL_URL || "https://developers.exaearn.com").trim();
 const LISTING = String(import.meta.env.VITE_LISTING_PORTAL_URL || "https://listing.exaearn.com").trim();
+const LAUNCHPAD_URL = "https://launchpad.exaearn.com";
 const ANDROID_STORE = resolveStoreUrl(import.meta.env.VITE_ANDROID_STORE_URL, "play.google.com");
 const IOS_STORE = resolveStoreUrl(import.meta.env.VITE_IOS_STORE_URL, "apps.apple.com");
 const MARKET_STREAM_ENABLED = String(import.meta.env.VITE_ENABLE_LARAVEL_SSE || "").toLowerCase() === "true";
@@ -143,6 +144,7 @@ const statusMap: Record<string, Status> = {
   institutional: "BETA", developers: "LIVE", exatoken: "IN DEVELOPMENT",
   exaskills: "BETA", nft: "BETA", agriculture: "BETA", crowdfunding: "BETA",
   giftcards: "BETA", reserves: "IN DEVELOPMENT",
+  exalaunch: "IN DEVELOPMENT",
 };
 
 const tradeProducts: Product[] = [
@@ -153,6 +155,7 @@ const tradeProducts: Product[] = [
 ];
 
 const exploreProducts: Product[] = [
+  { title: "ExaLaunch", copy: "Explore verified token information and sandbox-only project workflows; fundraising and subscriptions are disabled.", href: LAUNCHPAD_URL, status: statusMap.exalaunch, icon: Rocket },
   { title: "ExaSkills", copy: "Learn, teach and participate in digital education.", href: "/exaskills", status: statusMap.exaskills, icon: GraduationCap },
   { title: "NFT Marketplace", copy: "Explore digital ownership and marketplace experiences.", href: "/nft", status: statusMap.nft, icon: Sparkles },
   { title: "Agriculture", copy: "Discover verified, eligible real-economy opportunities.", href: "/agriculture", status: statusMap.agriculture, icon: Leaf },
@@ -178,6 +181,7 @@ const productPages: Record<string, { eyebrow: string; title: string; copy: strin
   "/nft": { eyebrow: "NFT MARKETPLACE", title: "Digital ownership with clear status.", copy: "Explore supported collections, listings and marketplace activity.", status: "BETA", action: "Explore NFTs", href: appUrl("/nft"), points: ["Collections", "Listings", "Ownership records"] },
   "/agriculture": { eyebrow: "AGRITECH", title: "Verified projects with controlled access.", copy: "Discover agricultural projects with explicit evidence, eligibility and product-status controls.", status: "BETA", action: "Explore Agriculture", href: appUrl("/agriculture"), points: ["Evidence review", "Fail-closed eligibility", "Canonical settlement"] },
   "/crowdfunding": { eyebrow: "CROWDFUNDING", title: "Support eligible ideas transparently.", copy: "Discover community campaigns with clear funding and campaign status.", status: "BETA", action: "Explore Campaigns", href: appUrl("/crowdfunding"), points: ["Campaign discovery", "Contribution records", "Status visibility"] },
+  "/exalaunch": { eyebrow: "EXALAUNCH", title: "Verified token information, sandbox-first.", copy: "Explore verified token details and prepare sandbox project drafts using your existing ExaEarn account. Token deployment, fundraising and subscriptions are not enabled.", status: statusMap.exalaunch, action: "Open ExaLaunch", href: LAUNCHPAD_URL, points: ["Verified public token information", "Authenticated sandbox project drafts", "No real-money fundraising or subscriptions"] },
   "/gift-cards": { eyebrow: "GIFT CARDS", title: "Digital commerce through supported providers.", copy: "Buy, submit and track eligible gift-card activity with provider-aware status.", status: "BETA", action: "Explore Gift Cards", href: appUrl("/giftcards"), points: ["Live product catalogues", "Order tracking", "Refund state"] },
 };
 
@@ -359,6 +363,7 @@ const serviceRegistry: Service[] = [
   { id: "nft-market", name: "NFT Market", icon: Sparkles, href: "/nft", category: "Explore", keywords: ["nft", "collectibles", "marketplace"], status: "BETA" },
   { id: "agritech", name: "AgriTech", icon: Leaf, href: "/agriculture", category: "Explore", keywords: ["agriculture", "farms"], status: "BETA" },
   { id: "crowdfunding", name: "Crowdfunding", icon: Users, href: "/crowdfunding", category: "Explore", keywords: ["funding", "campaigns"], status: "BETA" },
+  { id: "exalaunch", name: "ExaLaunch", icon: Rocket, href: LAUNCHPAD_URL, category: "Explore", keywords: ["launchpad", "token launch", "sandbox", "project"], status: statusMap.exalaunch },
   { id: "rewards", name: "Rewards", icon: Zap, href: appUrl("/rewards"), category: "Rewards & Growth", keywords: ["loyalty", "points"], status: "BETA" },
   { id: "affiliate", name: "Affiliate", icon: TrendingUp, href: appUrl("/referral"), category: "Rewards & Growth", keywords: ["partner", "commission"], status: "BETA" },
   { id: "referrals", name: "Referrals", icon: Users, href: appUrl("/referral"), category: "Rewards & Growth", keywords: ["invite", "refer"], status: "BETA" },
@@ -466,7 +471,7 @@ function Header() {
   }, []);
   useEffect(() => { const update = () => setScrolled(window.scrollY > 36); update(); window.addEventListener("scroll", update, { passive: true }); return () => window.removeEventListener("scroll", update); }, []);
   const tradeLinks = [["Spot", appUrl("/trade/spot")], ["Futures", appUrl("/trade/futures")], ["Convert", appUrl("/convert")], ["Copy Trading", appUrl("/copy-trading")]];
-  const moreLinks = [["Wallet", "/wallet"], ["ExaPay", "/exapay"], ["ExaToken", "/exatoken"], ["ExaSkills", "/exaskills"], ["NFT Marketplace", "/nft"], ["Agriculture", "/agriculture"], ["Crowdfunding", "/crowdfunding"], ["Gift Cards", "/gift-cards"], ["Support", "/support"]];
+  const moreLinks = [["Wallet", "/wallet"], ["ExaPay", "/exapay"], ["ExaToken", "/exatoken"], ["ExaSkills", "/exaskills"], ["ExaLaunch", LAUNCHPAD_URL], ["NFT Marketplace", "/nft"], ["Agriculture", "/agriculture"], ["Crowdfunding", "/crowdfunding"], ["Gift Cards", "/gift-cards"], ["Support", "/support"]];
   const close = () => { setMenuOpen(false); setTradeOpen(false); };
   useEffect(() => {
     if (!menuOpen) return;

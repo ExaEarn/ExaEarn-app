@@ -14,7 +14,7 @@ export const dashboardExperienceRegistry = {
   crowdfund: { label: 'Crowdfund', description: 'Discover and support community campaigns.', route: 'crowdfunding', availability: 'partial' },
   nft_marketplace: { label: 'NFT Marketplace', description: 'Discover collections and manage owned, minted, and listed assets.', route: 'nftMarketplace', metric: 'owned_assets', metricLabel: 'owned assets' },
   agritech: { label: 'Agritech', description: 'Explore agricultural projects and follow your project participation.', route: 'agriculture', metric: 'active_projects', metricLabel: 'active projects' },
-  exalaunch: { label: 'ExaLaunch', description: 'Explore launch discovery and sandbox token configuration.', route: 'launchpad', availability: 'preview' },
+  exalaunch: { label: 'ExaLaunch', description: 'Explore verified token information and sandbox project workflows.', route: 'launchpad', href: 'https://launchpad.exaearn.com', availability: 'preview' },
 };
 export function composeDashboard(preferences, state = {}) {
   if (preferences?.mode !== 'personalized' || !preferences.selected_interests?.length) return [];
