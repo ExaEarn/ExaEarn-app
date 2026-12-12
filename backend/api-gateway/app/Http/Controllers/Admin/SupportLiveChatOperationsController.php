@@ -124,11 +124,27 @@ class SupportLiveChatOperationsController extends Controller
     public function canned(Request $request): JsonResponse
     {
         if ($request->isMethod('post')) {
-            $payload = $request->validate(['category' => ['nullable', 'string'], 'title' => ['required', 'string'], 'body' => ['required', 'string'], 'status' => ['nullable', 'string']]);
-            return response()->json(['data' => SupportCannedResponse::create($payload + ['created_by_admin_id' => $request->user()?->id])], 201);
+            $payload = $request->validate([
+                'category' => ['nullable', 'string', 'max:80'],
+                'title' => ['required', 'string', 'min:2', 'max:120'],
+                'body' => ['required', 'string', 'min:2', 'max:4000'],
+                'status' => ['nullable', 'in:ACTIVE,INACTIVE'],
+            ]);
+            $admin = $request->user();
+            abort_unless($admin instanceof Admin, 403);
+            $response = SupportCannedResponse::create($payload + ['created_by_admin_id' => $admin->id]);
+            $this->audit->log($admin, 'support.canned_response.created', ['response_id' => $response->id], $request);
+
+            return response()->json(['data' => $response], 201);
         }
 
-        return response()->json(['data' => SupportCannedResponse::query()->where('status', 'ACTIVE')->paginate((int) $request->query('per_page', 50))]);
+        $responses = SupportCannedResponse::query()
+            ->where('status', 'ACTIVE')
+            ->orderBy('category')
+            ->orderBy('title')
+            ->paginate(min(100, max(1, (int) $request->query('per_page', 50))));
+
+        return response()->json(['data' => $responses]);
     }
 
     public function health(SupportLiveChatService $chat): JsonResponse

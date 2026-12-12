@@ -42,6 +42,8 @@ type ChartType = typeof CHART_TYPES[number];
 
 type TradeTerminalProps = {
   onBack?: () => void;
+  initialPair?: string | null;
+  initialSide?: 'buy' | 'sell';
   onOpenConvert?: () => void;
   onOpenFutures?: () => void;
   onOpenMargin?: () => void;
@@ -69,10 +71,10 @@ const readFavorites = () => { try { const raw = localStorage.getItem(FAVORITES_K
 const getInitialPairFromPath = () => { const segments = window.location.pathname.split('/').filter(Boolean); return segments[0] === 'trade' && segments[1] ? marketDataService.normalizePair(segments[1]) : 'BTC/USDT'; };
 const pricePrecisionFromValue = (value: number) => (value >= 1000 ? 2 : value >= 1 ? 4 : 6);
 
-export default function TradeTerminal({ onBack, onOpenConvert, onOpenFutures, onOpenMargin, onOpenOptions, onOpenTradFi }: TradeTerminalProps) {
+export default function TradeTerminal({ onBack, initialPair, initialSide = 'buy', onOpenConvert, onOpenFutures, onOpenMargin, onOpenOptions, onOpenTradFi }: TradeTerminalProps) {
   const { request, user } = useAuth();
   const [markets, setMarkets] = useState<TradingPair[]>([]);
-  const [selectedPair, setSelectedPair] = useState<string>(getInitialPairFromPath);
+  const [selectedPair, setSelectedPair] = useState<string>(() => initialPair ? marketDataService.normalizePair(initialPair) : getInitialPairFromPath());
   const [timeframe, setTimeframe] = useState<string>(() => localStorage.getItem('exaearn_trade_timeframe') || '15m');
   const [chartType, setChartType] = useState<ChartType>(() => (localStorage.getItem('exaearn_trade_chart_type') as ChartType) || 'candles');
   const [search, setSearch] = useState('');
@@ -99,7 +101,7 @@ export default function TradeTerminal({ onBack, onOpenConvert, onOpenFutures, on
   const [orderMessage, setOrderMessage] = useState('');
   const [formError, setFormError] = useState('');
   const [bookPrecision, setBookPrecision] = useState<number>(0.01);
-  const [form, setForm] = useState<OrderFormState>({ side: 'buy', type: 'limit', price: '', amount: '', stopPrice: '' });
+  const [form, setForm] = useState<OrderFormState>({ side: initialSide, type: 'limit', price: '', amount: '', stopPrice: '' });
 
   const selectedMarket = useMemo(() => markets.find((market) => market.pair === selectedPair) ?? null, [markets, selectedPair]);
   const activePrice = selectedMarket?.last ?? candles.at(-1)?.close ?? 0;
@@ -121,7 +123,7 @@ export default function TradeTerminal({ onBack, onOpenConvert, onOpenFutures, on
       const matchesQuote = quoteFilter === 'ALL' || market.quote === quoteFilter || market.base === quoteFilter;
       const matchesFavorite = !favoritesOnly || favoritePairs.includes(market.pair);
       const matchesSearch = !term || [market.base, market.quote, market.pair, market.symbol].some((value) => value?.includes(term));
-      return matchesQuote && matchesFavorite && matchesSearch;
+      return matchesQuote && matchesFavorite && matchesSearch && market.can_trade !== false && market.status?.toLowerCase() !== 'inactive';
     });
   }, [favoritePairs, favoritesOnly, markets, quoteFilter, search]);
 
@@ -133,13 +135,22 @@ export default function TradeTerminal({ onBack, onOpenConvert, onOpenFutures, on
   useEffect(() => { localStorage.setItem(FAVORITES_KEY, JSON.stringify(favoritePairs)); }, [favoritePairs]);
 
   useEffect(() => {
+    if (initialPair) setSelectedPair(marketDataService.normalizePair(initialPair));
+  }, [initialPair]);
+
+  useEffect(() => {
+    setForm((current) => ({ ...current, side: initialSide }));
+  }, [initialSide]);
+
+  useEffect(() => {
     const loadMarkets = async () => {
       setLoadingMarkets(true);
       try {
         const nextMarkets = await marketDataService.getMarkets(request);
         setMarkets(nextMarkets);
-        if (!nextMarkets.some((market) => market.pair === selectedPair) && nextMarkets[0]) {
-          setSelectedPair(nextMarkets[0].pair);
+        const activeMarkets = nextMarkets.filter((market) => market.can_trade !== false && market.status?.toLowerCase() !== 'inactive');
+        if (!activeMarkets.some((market) => market.pair === selectedPair) && activeMarkets[0]) {
+          setSelectedPair(activeMarkets[0].pair);
         }
         setError('');
       } catch (nextError: any) {
@@ -329,6 +340,10 @@ export default function TradeTerminal({ onBack, onOpenConvert, onOpenFutures, on
 
   const submitOrder = async () => {
     if (!selectedMarket) return;
+    if (selectedMarket.can_trade === false) {
+      setFormError('This is reference-only market data. Select an ExaEarn-enabled market before placing an order.');
+      return;
+    }
     setSubmitting(true);
     setOrderMessage('');
     setFormError('');

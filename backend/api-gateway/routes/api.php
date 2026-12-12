@@ -1,12 +1,14 @@
 <?php
 
 declare(strict_types=1);
-
 use App\Http\Controllers\Admin\AdminSettingController;
 use App\Http\Controllers\Admin\P2POperationsController;
 use App\Http\Controllers\AgriController;
 use App\Http\Controllers\AffiliateController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BillPaymentWebhookController;
+use App\Http\Controllers\BillPaymentsController;
+use App\Http\Controllers\RegistrationMetadataController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\ExaPointController;
 use App\Http\Controllers\ExaCardController;
@@ -39,9 +41,13 @@ use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LedgerController;
 use App\Http\Controllers\MarginController;
+use App\Http\Controllers\MarketMutationDeniedController;
 use App\Http\Controllers\FiatWithdrawalController;
 use App\Http\Controllers\FiatController;
 use App\Http\Controllers\ExaPayMerchantController;
+use App\Http\Controllers\ExaLaunchController;
+use App\Http\Controllers\ExaLaunchDistributionController;
+use App\Http\Controllers\Public\ExaLaunchPublicController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\SupportController;
 use App\Http\Controllers\SupportLiveChatController;
@@ -50,6 +56,7 @@ use App\Http\Controllers\UnifiedActivityCenterController;
 use App\Http\Controllers\ProfileIdentityController;
 use App\Http\Controllers\PricingController;
 use App\Http\Controllers\KycController;
+use App\Http\Controllers\PhoneVerificationController;
 use App\Http\Controllers\Admin\KycAdminController;
 use App\Http\Controllers\Admin\AIIntelligenceController;
 use App\Http\Controllers\Admin\MarketMakerAdminController;
@@ -58,6 +65,8 @@ use App\Http\Controllers\Admin\TreasuryController;
 use App\Http\Controllers\Admin\TreasuryMonitoringController;
 use App\Http\Controllers\Admin\AdminGiftCardBuyController;
 use App\Http\Controllers\Admin\AdminAuthController;
+use App\Http\Controllers\Admin\BillPaymentAdminController;
+use App\Http\Controllers\Admin\ExaLaunchAdminController;
 use App\Http\Controllers\Admin\AdminPlatformController;
 use App\Http\Controllers\Admin\SecurityController;
 use App\Http\Controllers\GiftCardBuyController;
@@ -102,6 +111,7 @@ use App\Http\Controllers\Developer\DeveloperProductionAccessController;
 use App\Http\Controllers\Admin\DeveloperProductionAccessController as AdminDeveloperProductionAccessController;
 use App\Http\Controllers\InstitutionalController;
 use App\Http\Controllers\ListingPortalController;
+use App\Http\Controllers\ListingKybController;
 use App\Http\Controllers\MarketMakerController;
 use App\Http\Controllers\MarketMakerBotController;
 use App\Http\Controllers\OtcController;
@@ -114,6 +124,52 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Internal\DeveloperRealtimeAuthorityController;
+
+// Public, read-only Copy Trading discovery. Trading activation and personal
+// relationships remain under authenticated Copy Trading routes below.
+Route::prefix('v1/public/nft')->middleware('throttle:60,1')->group(function (): void {
+    Route::get('collections', [NftController::class, 'publicCollections']);
+    Route::get('marketplace', [NftController::class, 'publicMarketplace']);
+    Route::get('assets/{listingUuid}', [NftController::class, 'publicAsset']);
+});
+
+Route::prefix('v1/public/crowdfunding')->middleware('throttle:60,1')->group(function (): void {
+    Route::get('campaigns', [CrowdfundingController::class, 'publicIndex']);
+    Route::get('campaigns/{campaign}', [CrowdfundingController::class, 'publicShow']);
+});
+
+Route::prefix('v1/public/copy-trading')->middleware('throttle:60,1')->group(function (): void {
+    Route::get('leaders', [CopyTradingController::class, 'publicLeaders']);
+    Route::get('leaders/{id}', [CopyTradingController::class, 'publicLeader']);
+});
+
+// Public P2P discovery returns only active offers and approved public merchant data.
+// Trade creation, payment details, escrow, and dispute operations remain authenticated.
+Route::prefix('v1/public/p2p')->middleware('throttle:60,1')->group(function (): void {
+    Route::get('meta', [P2PController::class, 'publicMeta']);
+    Route::get('ads', [P2PController::class, 'publicAds']);
+});
+
+Route::prefix('v1/public/launchpad')->middleware('throttle:60,1')->group(function (): void {
+    Route::get('capabilities', [ExaLaunchPublicController::class, 'capabilities']);
+    Route::get('statistics', [ExaLaunchPublicController::class, 'statistics']);
+    Route::get('tokens', [ExaLaunchPublicController::class, 'tokens']);
+    Route::get('pulse', [ExaLaunchPublicController::class, 'pulse']);
+    Route::get('distribution/providers', [ExaLaunchPublicController::class, 'providers']);
+    Route::get('tokens/{network}/{address}', [ExaLaunchPublicController::class, 'token']);
+    Route::get('tokens/{network}/{address}/passport', [ExaLaunchPublicController::class, 'passport']);
+    Route::get('tokens/{network}/{address}/security', [ExaLaunchPublicController::class, 'security']);
+    Route::get('tokens/{network}/{address}/distribution', [ExaLaunchPublicController::class, 'distribution']);
+});
+
+// Published help content and staffing availability are intentionally public;
+// account conversations, ticket records and messages remain authenticated below.
+Route::prefix('v1/support')->middleware('throttle:30,1')->group(function (): void {
+    Route::get('meta', [SupportController::class, 'meta']);
+    Route::get('knowledge-base', [SupportController::class, 'kb']);
+    Route::get('articles/{slug}', [SupportController::class, 'article']);
+    Route::post('articles/{article}/feedback', [SupportController::class, 'articleFeedback'])->middleware('rate.limit');
+});
 
 Route::prefix('v1/market')->middleware('throttle:120,1')->group(function (): void {
     Route::get('symbols', [TradeController::class, 'symbols']);
@@ -132,6 +188,7 @@ Route::prefix('v1/market')->middleware('throttle:120,1')->group(function (): voi
 });
 
 Route::prefix('v1')->middleware('throttle:120,1')->group(function (): void {
+    Route::get('public/bill-payments/catalog', [BillPaymentsController::class, 'publicCatalog']);
     Route::get('markets', [TradeController::class, 'summary']);
     Route::get('ticker', [TradeController::class, 'tickers']);
     Route::get('ticker/24hr', [TradeController::class, 'summary']);
@@ -377,14 +434,35 @@ Route::prefix('v1/staking')->middleware('throttle:120,1')->group(function (): vo
 
 Route::get('listing/meta', [ListingPortalController::class, 'meta'])->middleware('throttle:120,1');
 
-Route::prefix('listing')->middleware(['auth:sanctum', 'throttle:120,1'])->group(function (): void {
+Route::prefix('listing')->middleware([
+    EncryptCookies::class,
+    AddQueuedCookiesToResponse::class,
+    StartSession::class,
+    'auth:sanctum',
+    'throttle:120,1',
+])->group(function (): void {
     Route::get('organizations', [ListingPortalController::class, 'organizations']);
     Route::post('organizations', [ListingPortalController::class, 'createOrganization'])->middleware('rate.limit');
+    Route::get('organizations/{organizationId}/team', [ListingPortalController::class, 'team']);
+    Route::post('organizations/{organizationId}/team', [ListingPortalController::class, 'addTeamMember'])->middleware('rate.limit');
+    Route::get('organizations/{organizationId}/kyb', [ListingKybController::class, 'dashboard']);
+    Route::patch('organizations/{organizationId}/kyb', [ListingKybController::class, 'update'])->middleware('rate.limit');
+    Route::post('organizations/{organizationId}/kyb/people', [ListingKybController::class, 'person'])->middleware('rate.limit');
+    Route::post('organizations/{organizationId}/kyb/declarations', [ListingKybController::class, 'declarations'])->middleware('rate.limit');
+    Route::post('organizations/{organizationId}/kyb/documents', [ListingKybController::class, 'upload'])->middleware('rate.limit');
+    Route::get('organizations/{organizationId}/kyb/documents/{documentUuid}', [ListingKybController::class, 'download']);
+    Route::post('organizations/{organizationId}/invitations', [ListingKybController::class, 'invite'])->middleware('rate.limit');
+    Route::post('invitations/accept', [ListingKybController::class, 'acceptInvitation'])->middleware('rate.limit');
+    Route::patch('organizations/{organizationId}/members/{memberId}', [ListingKybController::class, 'updateMember'])->middleware('rate.limit');
+    Route::post('organizations/{organizationId}/ownership-transfer', [ListingKybController::class, 'transferOwnership'])->middleware(['recent.auth','rate.limit']);
+    Route::post('organizations/{organizationId}/kyb/submit', [ListingKybController::class, 'submit'])->middleware('rate.limit');
     Route::get('applications', [ListingPortalController::class, 'applications']);
     Route::post('organizations/{organizationId}/applications', [ListingPortalController::class, 'saveDraft'])->middleware('rate.limit');
     Route::get('applications/{reference}', [ListingPortalController::class, 'show']);
     Route::post('applications/{reference}/submit', [ListingPortalController::class, 'submit'])->middleware('rate.limit');
     Route::post('applications/{reference}/messages', [ListingPortalController::class, 'message'])->middleware('rate.limit');
+    Route::post('applications/{reference}/documents', [ListingPortalController::class, 'uploadDocument'])->middleware('rate.limit');
+    Route::get('applications/{reference}/documents/{documentUuid}', [ListingPortalController::class, 'downloadDocument']);
 });
 
 Route::post('webhooks/cards/{provider}', [ExaCardWebhookController::class, 'handle'])->middleware('throttle:120,1');
@@ -395,6 +473,7 @@ Route::prefix('cards')->middleware(['auth:sanctum', 'throttle:120,1'])->group(fu
     Route::get('/', [ExaCardController::class, 'index']);
     Route::post('/', [ExaCardController::class, 'store']);
     Route::post('funding-requests', [ExaCardController::class, 'fund']);
+    Route::get('transactions/mine', [ExaCardController::class, 'userTransactionHistory']);
     Route::get('{cardUuid}', [ExaCardController::class, 'show']);
     Route::get('{cardUuid}/transactions', [ExaCardController::class, 'transactions']);
     Route::get('{cardUuid}/authorizations', [ExaCardController::class, 'authorizations']);
@@ -477,8 +556,13 @@ Route::prefix('admin/v1/staking')->middleware(['auth:sanctum', 'admin.security',
 Route::prefix('admin/v1/listing-center')->middleware(['auth:sanctum', 'admin.security', 'admin.audit', 'throttle:120,1'])->group(function (): void {
     Route::get('overview', [ListingCenterController::class, 'overview']);
     Route::get('applications', [ListingCenterController::class, 'applications']);
+    Route::get('kyb-organizations', [ListingCenterController::class, 'kybOrganizations']);
+    Route::post('kyb-organizations/{organizationId}/decision', [ListingCenterController::class, 'kybDecision'])->middleware('rate.limit');
+    Route::post('applications/{reference}/review-assignments', [ListingCenterController::class, 'assignReview'])->middleware('rate.limit');
     Route::post('applications/{reference}/reviews', [ListingCenterController::class, 'review'])->middleware('rate.limit');
     Route::post('applications/{reference}/recommend', [ListingCenterController::class, 'recommend'])->middleware('rate.limit');
+    Route::post('applications/{reference}/information-requests', [ListingCenterController::class, 'requestInformation'])->middleware('rate.limit');
+    Route::post('applications/{reference}/reject', [ListingCenterController::class, 'reject'])->middleware('rate.limit');
     Route::post('applications/{reference}/approve', [ListingCenterController::class, 'approve'])->middleware('rate.limit');
     Route::post('applications/{reference}/asset-configuration', [ListingCenterController::class, 'createAssetConfiguration'])->middleware('rate.limit');
     Route::post('applications/{reference}/networks', [ListingCenterController::class, 'createNetworkConfiguration'])->middleware('rate.limit');
@@ -490,6 +574,15 @@ Route::prefix('admin/v1/listing-center')->middleware(['auth:sanctum', 'admin.sec
     Route::post('applications/{reference}/token-migrations', [ListingCenterController::class, 'tokenMigration'])->middleware('rate.limit');
     Route::post('applications/{reference}/emergency-control', [ListingCenterController::class, 'emergencyControl'])->middleware('rate.limit');
     Route::post('launch-events/process-due', [ListingCenterController::class, 'processDueLaunchEvents'])->middleware('rate.limit');
+    Route::get('launch-operations', [ListingCenterController::class, 'launchOperations'])->middleware('rate.limit');
+    Route::post('applications/{reference}/launch-operations/{eventUuid}/cancel', [ListingCenterController::class, 'cancelLaunchOperation'])->middleware('rate.limit');
+    Route::get('document-security', [ListingCenterController::class, 'documentSecurity'])->middleware('rate.limit');
+    Route::get('applications/{reference}/deposit-readiness', [ListingCenterController::class, 'depositReadiness'])->middleware('rate.limit');
+    Route::post('applications/{reference}/deposit-activation/request', [ListingCenterController::class, 'requestDepositActivation'])->middleware('rate.limit');
+    Route::post('applications/{reference}/deposit-activation/approve', [ListingCenterController::class, 'approveDepositActivation'])->middleware('rate.limit');
+    Route::get('applications/{reference}/withdrawal-readiness', [ListingCenterController::class, 'withdrawalReadiness'])->middleware('rate.limit');
+    Route::post('applications/{reference}/withdrawal-activation/request', [ListingCenterController::class, 'requestWithdrawalActivation'])->middleware('rate.limit');
+    Route::post('applications/{reference}/withdrawal-activation/approve', [ListingCenterController::class, 'approveWithdrawalActivation'])->middleware('rate.limit');
     Route::get('live-assets', [ListingCenterController::class, 'liveAssets']);
     Route::get('test-runs', [ListingCenterController::class, 'testRuns']);
     Route::get('schedules', [ListingCenterController::class, 'schedules']);
@@ -517,7 +610,7 @@ Route::prefix('admin/v1/operations')->middleware(['auth:sanctum', 'admin.securit
     Route::get('treasury-exposure', [TradingOperationsController::class, 'treasuryExposure']);
     Route::post('circuit-breakers', [TradingOperationsController::class, 'transitionBreaker'])->middleware('rate.limit');
     Route::post('markets/{symbol}/pause', [TradingOperationsController::class, 'pauseMarket'])->middleware('rate.limit');
-    Route::post('markets/{symbol}/resume', [TradingOperationsController::class, 'resumeMarket'])->middleware('rate.limit');
+    Route::post('markets/{symbol}/resume', [TradingOperationsController::class, 'resumeMarket'])->middleware(['check.permission:trade.manage', 'rate.limit']);
     Route::post('kill-switch', [TradingOperationsController::class, 'killSwitch'])->middleware('rate.limit');
     Route::put('collateral/{asset}', [TradingOperationsController::class, 'updateCollateral'])->middleware('rate.limit');
     Route::post('insurance-fund/credit', [TradingOperationsController::class, 'insuranceCredit'])->middleware('rate.limit');
@@ -754,9 +847,17 @@ Route::middleware([
     AddQueuedCookiesToResponse::class,
     StartSession::class,
 ])->group(function (): void {
+    Route::get('registration/metadata', RegistrationMetadataController::class)->middleware('throttle:60,1');
     Route::post('register', [AuthController::class, 'register'])->middleware('throttle:3,1');
     Route::post('account/check', [AuthController::class, 'checkAccount']);
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+    Route::post('auth/smart-access/challenge', [AuthController::class, 'smartAccessChallenge'])->middleware('throttle:10,1');
+    Route::post('auth/smart-access/passcode/login', [AuthController::class, 'smartAccessPasscodeLogin'])->middleware('throttle:5,1');
+    Route::post('auth/smart-access/passkey/registration-options', [AuthController::class, 'smartAccessPasskeyRegistrationOptions'])->middleware(['auth:sanctum', 'recent.auth']);
+    Route::post('auth/smart-access/passkey/register', [AuthController::class, 'smartAccessPasskeyRegister'])->middleware(['auth:sanctum', 'recent.auth']);
+    Route::post('auth/smart-access/passkey/authentication-options', [AuthController::class, 'smartAccessPasskeyAuthenticationOptions'])->middleware('throttle:10,1');
+    Route::post('auth/smart-access/passkey/authenticate', [AuthController::class, 'smartAccessPasskeyAuthenticate'])->middleware('throttle:5,1');
+    Route::post('auth/smart-access/passkey/revoke', [AuthController::class, 'smartAccessPasskeyRevoke'])->middleware(['auth:sanctum', 'recent.auth']);
     Route::post('forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:3,1');
     Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
     Route::get('public/services', [ServiceCatalogController::class, 'index'])->middleware('throttle:60,1');
@@ -765,10 +866,24 @@ Route::middleware([
         Route::get('me/services', [ServiceCatalogController::class, 'me'])->middleware('throttle:60,1');
         Route::get('user', [AuthController::class, 'me']);
         Route::get('me/eligibility', [EligibilityController::class, 'me']);
+        Route::get('auth/smart-access/status', [AuthController::class, 'smartAccessStatus']);
+        Route::post('auth/smart-access/device/enroll', [AuthController::class, 'smartAccessDeviceEnroll'])->middleware('recent.auth');
+        Route::post('auth/smart-access/device/revoke', [AuthController::class, 'smartAccessDeviceRevoke'])->middleware('recent.auth');
+        Route::post('auth/smart-access/offline/authorize', [AuthController::class, 'smartAccessOfflineAuthorize'])->middleware('recent.auth');
+        Route::post('auth/smart-access/offline/renew', [AuthController::class, 'smartAccessOfflineRenew'])->middleware('recent.auth');
+        Route::post('auth/smart-access/offline/revoke', [AuthController::class, 'smartAccessOfflineRevoke'])->middleware('recent.auth');
+        Route::get('auth/smart-access/offline/public-key', [AuthController::class, 'smartAccessOfflinePublicKey']);
+        Route::post('auth/smart-access/preferred-method', [AuthController::class, 'smartAccessPreferredMethod'])->middleware('recent.auth');
+        Route::post('auth/smart-access/sign-out', [AuthController::class, 'smartAccessSignOut'])->middleware('auth:sanctum');
+        Route::post('auth/smart-access/remove-account', [AuthController::class, 'smartAccessRemoveAccount'])->middleware('auth:sanctum');
+        Route::post('auth/smart-access/passcode/enroll', [AuthController::class, 'smartAccessPasscodeEnroll'])->middleware('recent.auth');
+        Route::post('auth/smart-access/passcode/change', [AuthController::class, 'smartAccessPasscodeChange'])->middleware('recent.auth');
+        Route::post('auth/smart-access/passcode/revoke', [AuthController::class, 'smartAccessPasscodeRevoke'])->middleware('recent.auth');
         Route::post('logout', [AuthController::class, 'logout']);
         Route::post('auth/reauthenticate', [AuthController::class, 'reauthenticate'])->middleware('throttle:5,1');
         Route::get('auth/sessions', [AuthController::class, 'sessions']);
         Route::delete('auth/sessions/{tokenId}', [AuthController::class, 'revokeSession'])->middleware('recent.auth');
+        Route::post('auth/logout-others', [AuthController::class, 'logoutOtherSessions'])->middleware('recent.auth');
         Route::post('auth/logout-all', [AuthController::class, 'logoutAll'])->middleware('recent.auth');
         Route::post('2fa/verify', [AuthController::class, 'verifyTwoFactor']);
         Route::get('email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])
@@ -783,6 +898,9 @@ Route::middleware([
         Route::get('logs/summary', [ActivityLogController::class, 'summary']);
 
         // Security & Account Management
+        Route::get('security/phone', [PhoneVerificationController::class, 'index']);
+        Route::post('security/phone/request', [PhoneVerificationController::class, 'requestOtp'])->middleware('throttle:5,1');
+        Route::post('security/phone/verify', [PhoneVerificationController::class, 'verifyOtp'])->middleware('throttle:10,1');
         Route::post('profile/email/change', [AuthController::class, 'changeEmail']);
         Route::post('profile/2fa/enable', [AuthController::class, 'enable2FA']);
         Route::post('profile/2fa/disable', [AuthController::class, 'disable2FA']);
@@ -818,6 +936,20 @@ Route::middleware(['auth:sanctum', 'throttle:60,1'])->group(function (): void {
     Route::post('personalized-content/{content}/{interaction}', [PersonalizedContentController::class, 'interact'])->middleware('throttle:120,1');
 });
 
+Route::prefix('bill-payments')->middleware(['auth:sanctum', 'throttle:60,1'])->group(function (): void {
+    Route::get('catalog', [BillPaymentsController::class, 'catalog']);
+    Route::get('readiness', [BillPaymentsController::class, 'readiness']);
+    Route::post('quotes', [BillPaymentsController::class, 'quote'])->middleware('rate.limit');
+    Route::post('recipients/verify', [BillPaymentsController::class, 'verifyRecipient'])->middleware('rate.limit');
+    Route::post('transactions', [BillPaymentsController::class, 'store'])->middleware('rate.limit');
+    Route::get('transactions/history', [BillPaymentsController::class, 'history']);
+    Route::get('transactions/{transactionUuid}', [BillPaymentsController::class, 'show']);
+    Route::get('beneficiaries', [BillPaymentsController::class, 'beneficiaries']);
+    Route::post('beneficiaries', [BillPaymentsController::class, 'storeBeneficiary'])->middleware('rate.limit');
+    Route::patch('beneficiaries/{beneficiaryUuid}', [BillPaymentsController::class, 'renameBeneficiary'])->middleware('rate.limit');
+    Route::delete('beneficiaries/{beneficiaryUuid}', [BillPaymentsController::class, 'destroyBeneficiary'])->middleware('rate.limit');
+});
+
 Route::get('exaskills/verify/{credential}', [ExaSkillsController::class, 'verifyCredential']);
 
 Route::get('events/subscribe', [EventStreamController::class, 'subscribe']);
@@ -843,6 +975,7 @@ Route::prefix('webhooks')->group(function (): void {
     Route::post('fiat/nomba', [WebhookController::class, 'nombaWithdrawal']);
     Route::post('fiat-withdrawals/{provider}', [FiatWithdrawalController::class, 'webhook']);
     Route::post('fiat-payments/{provider}', [FiatController::class, 'webhook'])->middleware('throttle:120,1');
+    Route::post('bill-payments/{providerCode}', BillPaymentWebhookController::class)->middleware('throttle:120,1');
 });
 
 Route::prefix('admin')->group(function (): void {
@@ -851,6 +984,30 @@ Route::prefix('admin')->group(function (): void {
     Route::middleware(['auth:sanctum', 'admin.security', 'admin.audit'])->group(function (): void {
         Route::post('logout', [AdminAuthController::class, 'logout']);
         Route::get('me', [AdminAuthController::class, 'me']);
+        Route::prefix('v1/bill-payments')->group(function (): void {
+            Route::get('readiness', [BillPaymentAdminController::class, 'readiness'])->middleware('check.permission:bill_payments.view');
+            Route::get('providers', [BillPaymentAdminController::class, 'providers'])->middleware('check.permission:bill_payments.view');
+            Route::post('providers', [BillPaymentAdminController::class, 'storeProvider'])->middleware(['check.permission:bill_payments.manage', 'rate.limit']);
+            Route::patch('providers/{providerId}', [BillPaymentAdminController::class, 'updateProvider'])->middleware(['check.permission:bill_payments.manage', 'rate.limit']);
+            Route::post('providers/{providerId}/suspend', [BillPaymentAdminController::class, 'suspendProvider'])->middleware(['check.permission:bill_payments.manage', 'rate.limit']);
+            Route::get('transactions', [BillPaymentAdminController::class, 'transactions'])->middleware('check.permission:bill_payments.view');
+            Route::get('reconciliation-runs', [BillPaymentAdminController::class, 'reconciliationRuns'])->middleware('check.permission:bill_payments.view');
+            Route::post('reconciliation-runs', [BillPaymentAdminController::class, 'startReconciliation'])->middleware(['check.permission:bill_payments.manage', 'rate.limit']);
+            Route::get('audit-logs', [BillPaymentAdminController::class, 'auditLogs'])->middleware('check.permission:bill_payments.view');
+        });
+        Route::prefix('v1/launchpad')->middleware('check.permission:exalaunch.view')->group(function (): void {
+            Route::get('overview', [ExaLaunchAdminController::class, 'overview']);
+            Route::get('capabilities', [ExaLaunchAdminController::class, 'capabilities']);
+            Route::get('tokens', [ExaLaunchAdminController::class, 'tokens']);
+            Route::get('deployments', [ExaLaunchAdminController::class, 'deployments']);
+            Route::get('launches', [ExaLaunchAdminController::class, 'launches']);
+            Route::get('projects', [ExaLaunchAdminController::class, 'projects']);
+            Route::get('distribution/providers', [ExaLaunchAdminController::class, 'providers']);
+            Route::get('distribution/verifications', [ExaLaunchAdminController::class, 'verifications']);
+            Route::get('distribution/scheduler', [ExaLaunchAdminController::class, 'scheduler']);
+            Route::post('distribution/verifications/{verification}/review', [ExaLaunchAdminController::class, 'reviewVerification'])
+                ->middleware(['check.permission:exalaunch.distribution.review', 'rate.limit']);
+        });
         Route::get('dashboard-personalization/insights', [DashboardController::class, 'insights']);
         Route::prefix('personalized-content')->middleware('check.permission:campaign.manage')->group(function (): void {
             Route::get('/', [PersonalizedContentAdminController::class, 'index']);
@@ -885,8 +1042,8 @@ Route::prefix('admin')->group(function (): void {
         Route::get('transactions', [AdminPlatformController::class, 'transactions']);
 
         // Trading Pairs Management
-        Route::get('trading', [AdminPlatformController::class, 'pairs']);
-        Route::post('trading', [AdminPlatformController::class, 'createPair']);
+        Route::get('trading', [AdminPlatformController::class, 'pairs'])->middleware('check.permission:trade.manage');
+        Route::post('trading', [AdminPlatformController::class, 'createPair'])->middleware(['check.permission:trade.manage', 'rate.limit']);
         Route::get('margin', [MarginController::class, 'adminOverview']);
         Route::get('margin/readiness', [MarginController::class, 'readiness']);
         Route::post('margin/load-probe', [MarginController::class, 'runLoadProbe'])->middleware('rate.limit');
@@ -1017,6 +1174,19 @@ Route::middleware(['dev.auth', 'security.layer'])->group(function (): void {
         Route::post('business/organizations/{organization}/programs', [ExaSkillsController::class, 'createTrainingProgram'])->middleware('rate.limit');
         Route::post('business/organizations/{organization}/opportunities', [ExaSkillsController::class, 'createEmployerOpportunity'])->middleware('rate.limit');
     });
+    Route::prefix('exalaunch')->group(function (): void {
+        Route::get('capabilities', [ExaLaunchController::class, 'capabilities']);
+        Route::get('projects', [ExaLaunchController::class, 'index']);
+        Route::post('projects', [ExaLaunchController::class, 'store'])->middleware('rate.limit');
+        Route::post('sandbox/preview', [ExaLaunchController::class, 'sandbox'])->middleware('rate.limit');
+        Route::post('token-factory/preview', [ExaLaunchController::class, 'tokenFactoryPreview'])->middleware('rate.limit');
+        Route::post('projects/{project}/launch', [ExaLaunchController::class, 'launch'])->middleware('rate.limit');
+        Route::get('projects/{project}/listing-readiness', [ExaLaunchController::class, 'listingReadiness']);
+        Route::get('distribution/providers', [ExaLaunchDistributionController::class, 'providers']);
+        Route::get('projects/{project}/distribution', [ExaLaunchDistributionController::class, 'index']);
+        Route::post('projects/{project}/distribution/{provider}/verify', [ExaLaunchDistributionController::class, 'requestVerification'])->middleware('rate.limit');
+        Route::post('projects/{project}/distribution/{provider}/sync', [ExaLaunchDistributionController::class, 'sync'])->middleware('rate.limit');
+    });
     Route::prefix('crowdfunding')->group(function (): void {
         Route::get('campaigns', [CrowdfundingController::class, 'index']);
         Route::get('creator/dashboard', [CrowdfundingController::class, 'creatorDashboard']);
@@ -1055,6 +1225,10 @@ Route::middleware(['dev.auth', 'security.layer'])->group(function (): void {
         Route::get('pledges', [CrowdfundingController::class, 'history']);
     });
     Route::prefix('wallet')->group(function (): void {
+        Route::get('send/meta', [\App\Http\Controllers\SendController::class, 'meta'])->middleware('auth:sanctum');
+        Route::post('send/recipient-lookup', [\App\Http\Controllers\SendController::class, 'lookup'])->middleware(['auth:sanctum', 'rate.limit']);
+        Route::post('send/preview', [\App\Http\Controllers\SendController::class, 'preview'])->middleware(['auth:sanctum', 'rate.limit']);
+        Route::post('send/internal-transfer', [\App\Http\Controllers\SendController::class, 'internalTransfer'])->middleware(['auth:sanctum', 'rate.limit']);
         Route::get('balances', [WalletController::class, 'balances']);
         Route::get('deposit-address', [CustodyController::class, 'depositAddress']);
         Route::post('withdrawal-quote', [CustodyController::class, 'withdrawalQuote'])->middleware('rate.limit');
@@ -1099,7 +1273,7 @@ Route::middleware(['dev.auth', 'security.layer'])->group(function (): void {
         Route::get('klines', [TradeController::class, 'klines']);
         Route::get('orders', [TradeController::class, 'openOrders']);
         Route::get('history', [TradeController::class, 'userTrades']);
-        Route::post('markets', [TradeController::class, 'createMarket'])->middleware('rate.limit');
+        Route::post('markets', MarketMutationDeniedController::class)->middleware('rate.limit');
         Route::post('orders', [TradeController::class, 'placeOrder'])->middleware('rate.limit');
         Route::delete('orders/{orderUuid}', [TradeController::class, 'cancelOrder'])->middleware('rate.limit');
         Route::post('swap', [TradeController::class, 'swap'])->middleware('rate.limit');
@@ -1461,9 +1635,8 @@ Route::middleware(['dev.auth', 'security.layer'])->group(function (): void {
     });
 
     Route::prefix('v1/support')->middleware('throttle:30,1')->group(function (): void {
-        Route::get('meta', [SupportController::class, 'meta']);
-        Route::get('knowledge-base', [SupportController::class, 'kb']);
         Route::get('chat/availability', [SupportLiveChatController::class, 'availability']);
+        Route::get('chat/conversations', [SupportLiveChatController::class, 'index']);
         Route::post('chat/conversations', [SupportLiveChatController::class, 'start'])->middleware('rate.limit');
         Route::post('chat/conversations/{conversation}/messages', [SupportLiveChatController::class, 'messages'])->middleware('rate.limit');
         Route::get('chat/conversations/{conversation}/replay', [SupportLiveChatController::class, 'replay']);
@@ -1751,6 +1924,7 @@ Route::middleware(['dev.auth', 'security.layer'])->group(function (): void {
             Route::post('tickets/{ticket}/transition', [SupportOperationsController::class, 'transition'])->middleware('check.permission:support.resolve');
             Route::post('tickets/{ticket}/escalate', [SupportOperationsController::class, 'escalate'])->middleware('check.permission:support.escalate');
             Route::get('disputes', [SupportOperationsController::class, 'disputes'])->middleware('check.permission:support.view');
+            Route::get('article-feedback', [SupportOperationsController::class, 'articleFeedback'])->middleware('check.permission:support.view');
             Route::match(['get', 'post'], 'knowledge-base', [SupportOperationsController::class, 'knowledgeBase'])->middleware('check.permission:support.manage_kb');
             Route::match(['get', 'put'], 'live-chat/settings', [SupportLiveChatOperationsController::class, 'settings'])->middleware('check.permission:support.live_chat.manage');
             Route::match(['get', 'post'], 'live-chat/agents', [SupportLiveChatOperationsController::class, 'agents'])->middleware('check.permission:support.live_chat.manage');
@@ -1762,7 +1936,8 @@ Route::middleware(['dev.auth', 'security.layer'])->group(function (): void {
             Route::post('live-chat/conversations/{conversation}/transfer', [SupportLiveChatOperationsController::class, 'transfer'])->middleware('check.permission:support.live_chat.manage');
             Route::post('live-chat/conversations/{conversation}/end', [SupportLiveChatOperationsController::class, 'end'])->middleware('check.permission:support.live_chat.agent');
             Route::post('live-chat/conversations/{conversation}/convert-to-ticket', [SupportLiveChatOperationsController::class, 'convert'])->middleware('check.permission:support.live_chat.agent');
-            Route::match(['get', 'post'], 'live-chat/canned-responses', [SupportLiveChatOperationsController::class, 'canned'])->middleware('check.permission:support.live_chat.manage');
+            Route::get('live-chat/canned-responses', [SupportLiveChatOperationsController::class, 'canned'])->middleware('check.permission:support.view');
+            Route::post('live-chat/canned-responses', [SupportLiveChatOperationsController::class, 'canned'])->middleware(['check.permission:support.live_chat.manage', 'rate.limit']);
             Route::get('live-chat/health', [SupportLiveChatOperationsController::class, 'health'])->middleware('check.permission:support.live_chat.view');
         });
 
@@ -1850,6 +2025,8 @@ Route::middleware(['dev.auth', 'security.layer'])->group(function (): void {
     });
 });
 Route::prefix('internal/developer/realtime')->middleware('node.webhook')->group(function (): void {
-    Route::post('authorize',[DeveloperRealtimeAuthorityController::class,'transportAuthorize']);
+    Route::post('authorize',[DeveloperRealtimeAuthorityController::class,'authorizeRealtimeSession']);
     Route::post('replay',[DeveloperRealtimeAuthorityController::class,'replay']);
 });
+
+require __DIR__ . '/exapay_offline.php';

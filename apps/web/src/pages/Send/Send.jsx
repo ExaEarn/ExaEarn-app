@@ -1,364 +1,284 @@
-import { useMemo, useState } from "react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  ArrowUpRight,
-  Bolt,
-  Link2,
-  LoaderCircle,
-  ShieldCheck,
-  UserRound,
-  Wallet,
-  X,
-} from "lucide-react";
+﻿import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, CircleAlert, LoaderCircle, Link2, Search, ShieldCheck, UserRound, Wallet } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
+import { isCurrentSendPreview } from "./sendModel.js";
 
-const transferMethods = [
-  {
-    id: "exa-user",
-    title: "Send to ExaEarn User",
-    description: "Internal transfer using username, email, or wallet ID.",
-    badge: "Instant & Zero Fees",
-    icon: UserRound,
-    iconAlt: Bolt,
-  },
-  {
-    id: "external-wallet",
-    title: "Send to External Wallet",
-    description: "Transfer crypto to another blockchain wallet.",
-    badge: "Network Fee Applies",
-    icon: ArrowUpRight,
-  },
-  {
-    id: "cross-chain",
-    title: "Cross-Chain Transfer",
-    description: "Bridge assets across supported blockchains.",
-    badge: "Multi-Chain",
-    icon: Link2,
-  },
+const METHODS = [
+  { id: "internal", title: "Send to ExaEarn user", description: "Send directly to a verified ExaEarn account. No network fee.", icon: UserRound, enabled: true },
+  { id: "external", title: "Send to external wallet", description: "External wallet dispatch is not currently configured.", icon: ArrowUpRight, enabled: false },
+  { id: "cross_chain", title: "Cross-chain transfer", description: "No supported bridge route is currently configured.", icon: Link2, enabled: false },
 ];
+const unwrap = (payload) => payload?.data ?? payload ?? {};
+const makeKey = () => globalThis.crypto?.randomUUID?.() || `send-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-function Send({ onBack, onAddFunds }) {
-  const [selectedMethod, setSelectedMethod] = useState("exa-user");
-  const [asset, setAsset] = useState("XRP");
-  const [recipient, setRecipient] = useState("");
-  const [network, setNetwork] = useState("XRP Ledger");
-  const [amount, setAmount] = useState("");
-  const [memo, setMemo] = useState("");
-  const [showConfirm, setShowConfirm] = useState(false);
-  const [hasBalance] = useState(true);
+export default function Send({ onBack, initialAsset, qrPrefill = null }) {
+  const { request } = useAuth();
+  const [view, setView] = useState(qrPrefill ? "details" : "methods");
+  const [meta, setMeta] = useState(null);
+  const [asset, setAsset] = useState("");
+  const [recipientType, setRecipientType] = useState(qrPrefill?.identifierType || "email");
+  const [recipient, setRecipient] = useState(qrPrefill?.identifier || "");
+  const [verifiedRecipient, setVerifiedRecipient] = useState(null);
+  const [amount, setAmount] = useState(qrPrefill?.amount || "");
+  const [preview, setPreview] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState(null);
+  const [idempotencyKey, setIdempotencyKey] = useState("");
+  const [qrExpired, setQrExpired] = useState(Boolean(qrPrefill?.expiresAt && Date.now() >= qrPrefill.expiresAt));
+  const qrHasExpiry = Number.isSafeInteger(qrPrefill?.expiresAt);
+  const recipientTypeSupported = meta?.recipient_types?.some((item) => item.id === recipientType) === true;
+  const selectedAsset = useMemo(() => meta?.assets?.find((item) => item.symbol === asset) || null, [meta, asset]);
+  const previewMatches = isCurrentSendPreview(preview, selectedAsset?.symbol, amount);
 
-  const balances = {
-    XRP: { total: 1245, usd: 3410.55, available: 1245, fee: 0.25 },
-    USDT: { total: 760, usd: 760.0, available: 760, fee: 1.0 },
-    EXA: { total: 18220, usd: 4020.45, available: 18220, fee: 4.5 },
+  useEffect(() => {
+    if (!qrHasExpiry) return undefined;
+    const timer = window.setTimeout(
+      () => setQrExpired(true),
+      Math.max(0, qrPrefill.expiresAt - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [qrHasExpiry, qrPrefill?.expiresAt]);
+
+  const loadMeta = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const data = unwrap(await request("/api/wallet/send/meta", { method: "GET", timeoutMs: 20000 }));
+      setMeta(data);
+      const preferredAsset = (qrPrefill?.asset || initialAsset)?.toUpperCase() || "";
+      const supportedAssets = Array.isArray(data.assets) ? data.assets : [];
+      const supportedPreferredAsset = supportedAssets.find((item) => item.symbol === preferredAsset);
+      setAsset((current) => {
+        if (preferredAsset) return supportedPreferredAsset?.symbol || "";
+        if (qrPrefill) return "";
+        return supportedAssets.find((item) => item.symbol === current)?.symbol || supportedAssets[0]?.symbol || "";
+      });
+
+      const recipientTypes = Array.isArray(data.recipient_types) ? data.recipient_types : [];
+      const metaErrors = [];
+      if (preferredAsset && !supportedPreferredAsset) {
+        metaErrors.push(`The requested ${preferredAsset} asset is not enabled for wallet sends. Choose a supported asset.`);
+      }
+      if (qrPrefill?.identifierType) {
+        setRecipientType(qrPrefill.identifierType);
+        if (!recipientTypes.some((item) => item.id === qrPrefill.identifierType)) {
+          metaErrors.push("The wallet service does not support verification for this QR recipient type.");
+        }
+      } else {
+        setRecipientType((current) => (
+          recipientTypes.some((item) => item.id === current)
+            ? current
+            : recipientTypes[0]?.id || "email"
+        ));
+      }
+      if (metaErrors.length) setError(metaErrors.join(" "));
+    } catch (cause) {
+      setError(cause?.message || "We could not load your current wallet balances.");
+    } finally { setLoading(false); }
+  }, [initialAsset, qrPrefill, request]);
+
+  useEffect(() => { void loadMeta(); }, [loadMeta]);
+  useEffect(() => {
+    setVerifiedRecipient(null);
+    setPreview(null);
+    setIdempotencyKey("");
+  }, [asset, recipient, recipientType]);
+
+  useEffect(() => {
+    if (!selectedAsset || !amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0) { setPreview(null); return undefined; }
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const data = unwrap(await request("/api/wallet/send/preview", { method: "POST", body: JSON.stringify({ currency: selectedAsset.symbol, amount }) }));
+        if (active) setPreview(data);
+      } catch (cause) { if (active) { setPreview(null); setError(cause?.message || "Unable to quote this transfer."); } }
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [amount, request, selectedAsset]);
+
+  const verifyRecipient = async () => {
+    if (qrExpired || (qrPrefill?.expiresAt && Date.now() >= qrPrefill.expiresAt)) {
+      setQrExpired(true);
+      setError("This QR payment request has expired. Scan a new request before continuing.");
+      return;
+    }
+    if (!recipientTypeSupported) {
+      setError("Recipient verification is not available for this identifier type.");
+      return;
+    }
+    setBusy(true); setError(""); setVerifiedRecipient(null);
+    try {
+      const data = unwrap(await request("/api/wallet/send/recipient-lookup", { method: "POST", body: JSON.stringify({ identifier_type: recipientType, identifier: recipient.trim() }) }));
+      if (!data.recipient_token) throw new Error("The server did not return a verified recipient reference.");
+      setVerifiedRecipient(data);
+    } catch (cause) { setError(cause?.message || "Recipient verification failed."); }
+    finally { setBusy(false); }
   };
 
-  const currentAsset = balances[asset];
-  const parsedAmount = Number.parseFloat(amount || "0");
-  const safeAmount = Number.isFinite(parsedAmount) ? parsedAmount : 0;
-  const fee = selectedMethod === "exa-user" ? 0 : currentAsset.fee;
-  const totalDeduction = safeAmount + fee;
-  const remainingBalance = Math.max(currentAsset.available - totalDeduction, 0);
-  const estimatedArrival =
-    selectedMethod === "exa-user" ? "Instant" : selectedMethod === "cross-chain" ? "3-10 minutes" : "1-5 minutes";
-  const needsNetwork = selectedMethod !== "exa-user";
-
-  const isFormComplete = recipient.trim() && safeAmount > 0 && (!needsNetwork || network);
-
-  const summaryRows = useMemo(
-    () => [
-      { label: "Amount", value: `${safeAmount || 0} ${asset}` },
-      { label: "Network Fee", value: `${fee} ${asset}` },
-      { label: "Total Deduction", value: `${totalDeduction.toFixed(4)} ${asset}` },
-      { label: "Remaining Balance", value: `${remainingBalance.toFixed(4)} ${asset}` },
-    ],
-    [safeAmount, fee, totalDeduction, remainingBalance, asset]
+  const canReview = Boolean(
+    selectedAsset
+      && verifiedRecipient?.recipient_token
+      && recipientTypeSupported
+      && previewMatches
+      && Number(amount) > 0
+      && Number(amount) <= Number(selectedAsset.available_balance)
+      && !qrExpired,
   );
+  const changeAmount = (value) => {
+    setAmount(value);
+    setPreview(null);
+    setIdempotencyKey("");
+    setError("");
+  };
+  const send = async () => {
+    if (qrPrefill?.expiresAt && Date.now() >= qrPrefill.expiresAt) {
+      setQrExpired(true);
+      setError("This QR payment request has expired. Scan a new request before continuing.");
+      return;
+    }
+    if (!canReview || busy) return;
+    const stableKey = idempotencyKey || makeKey();
+    setIdempotencyKey(stableKey);
+    setBusy(true); setError(""); setNotice(null);
+    try {
+      const payload = await request("/api/wallet/send/internal-transfer", {
+        method: "POST",
+        headers: { "Idempotency-Key": stableKey },
+        body: JSON.stringify({ currency: selectedAsset.symbol, amount, recipient_token: verifiedRecipient.recipient_token }),
+        timeoutMs: 30000,
+      });
+      const data = unwrap(payload);
+      setNotice({ reference: data.reference, status: data.status, amount: data.amount, currency: data.currency });
+      setIdempotencyKey("");
+      setAmount("");
+      setPreview(null);
+      await loadMeta();
+      setView("result");
+    } catch (cause) {
+      // Keep the key: a retry after a timeout must resolve to the same server operation.
+      setError(cause?.message || "We could not confirm the transfer result. Retry safely with the same request.");
+    } finally { setBusy(false); }
+  };
 
-  if (!hasBalance) {
-    return (
-      <main className="min-h-screen bg-gradient-to-br from-[#05070d] via-[#0c111b] to-[#16161d] px-4 py-8 text-[#f5f1e6]">
-        <section className="mx-auto w-full max-w-xl rounded-2xl border border-[#3a3425] bg-[#13161f]/90 p-6 text-center shadow-[0_24px_60px_rgba(0,0,0,0.45)]">
-          <Wallet className="mx-auto h-10 w-10 text-[#c8a45a]" />
-          <h1 className="mt-4 font-['Sora'] text-xl font-semibold">No funds available.</h1>
-          <p className="mt-1 text-sm text-[#b0aa98]">Add funds to start sending crypto.</p>
-          <button
-            type="button"
-            onClick={onAddFunds}
-            className="mt-5 rounded-xl bg-gradient-to-r from-[#b68a36] via-[#d2ab55] to-[#f0cf84] px-5 py-2.5 font-semibold text-[#111] transition hover:shadow-[0_0_28px_rgba(210,171,85,0.45)]"
-          >
-            Add Funds
-          </button>
-        </section>
-      </main>
-    );
-  }
+  const back = () => {
+    setError("");
+    if (view === "methods" || (view === "details" && qrPrefill)) onBack?.();
+    else setView(view === "review" ? "details" : "methods");
+  };
 
-  return (
-    <main className="relative min-h-screen overflow-hidden bg-gradient-to-br from-[#05070d] via-[#0c111b] to-[#16161d] px-4 py-8 text-[#f5f1e6] sm:px-6 sm:py-10">
-      <div className="pointer-events-none absolute -left-24 top-10 h-64 w-64 rounded-full bg-[#b68a36]/10 blur-3xl" />
-      <div className="pointer-events-none absolute right-0 top-1/3 h-72 w-72 rounded-full bg-[#8a6a2c]/10 blur-3xl" />
-
-      <section className="mx-auto w-full max-w-7xl rounded-2xl border border-[#2a303d] bg-[#121722]/92 p-4 shadow-[0_20px_60px_rgba(0,0,0,0.45)] backdrop-blur-xl sm:p-6">
-        <header className="rounded-2xl border border-[#2f3545] bg-gradient-to-r from-[#151b29] via-[#151d2a] to-[#1b1f2a] px-4 py-4 sm:px-5">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <button
-                type="button"
-                onClick={onBack}
-                className="mb-3 inline-flex items-center gap-2 rounded-xl border border-[#3a4152] bg-[#1a2233] px-3 py-2 text-xs font-semibold text-[#ded8c8] transition hover:border-[#c9a458] hover:text-[#f5e2b9]"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Back
-              </button>
-              <h1 className="font-['Sora'] text-2xl font-semibold sm:text-3xl">Send Crypto</h1>
-              <p className="mt-1 text-sm text-[#b3ad9e]">
-                Transfer digital assets securely across the ExaEarn network or external wallets.
-              </p>
-            </div>
-            <div className="hidden items-center gap-2 rounded-xl border border-[#3b3629] bg-[#1d1a14] px-3 py-2 text-xs text-[#e2c88a] md:inline-flex">
-              <ShieldCheck className="h-4 w-4" />
-              Secure Transfer
-            </div>
-          </div>
-          <div className="mt-4 h-px w-full bg-gradient-to-r from-transparent via-[#796439] to-transparent" />
-        </header>
-
-        <div className="mt-5 grid gap-5 lg:grid-cols-[1.45fr,1fr]">
-          <div className="space-y-5">
-            <section className="rounded-2xl border border-[#2f3645] bg-[#171d2a] p-4 shadow-[0_12px_30px_rgba(0,0,0,0.35)] sm:p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
+  return <main className="min-h-[100dvh] bg-[var(--exa-bg-primary)] px-3 pb-24 pt-3 text-slate-100 sm:px-4 lg:px-6">
+    <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4">
+      <header className="rounded-[24px] border border-[var(--exa-border)] bg-[var(--exa-surface)] px-4 py-4 shadow-[0_22px_55px_rgba(0,0,0,.28)] sm:px-5">
+        <div className="flex items-start gap-3"><button type="button" onClick={back} aria-label={view === "methods" ? "Back" : "Back to previous step"} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--exa-border)] bg-[var(--exa-surface-hover)] hover:border-[var(--exa-border-active)]"><ArrowLeft size={17}/></button>
+          <div><p className="text-xs uppercase tracking-[0.18em] text-slate-500">Wallet</p><h1 className="text-2xl font-semibold tracking-tight text-white">{view === "methods" ? "Send" : view === "result" ? "Transfer status" : METHODS.find((item) => item.id === "internal")?.title}</h1><p className="mt-2 text-sm text-slate-400">{qrPrefill ? "QR details are untrusted until the server verifies the recipient." : view === "methods" ? "Choose how you want to send assets." : "Review verified wallet information before confirming."}</p></div>
+        </div>
+      </header>
+      {error ? <div role="alert" className="flex items-start gap-2 rounded-2xl border border-rose-400/20 bg-rose-400/10 p-4 text-sm text-rose-100"><CircleAlert size={18}/><span>{error}</span></div> : null}
+      {qrExpired ? <div role="alert" className="rounded-2xl border border-amber-400/20 bg-amber-400/10 p-4 text-sm text-amber-100">This QR payment request has expired. Scan a new request to continue.</div> : null}
+      {view === "methods" ? <section className="rounded-[28px] border border-[var(--exa-border)] bg-[var(--exa-surface)] p-4 sm:p-6"><div className="mb-4"><h2 className="text-lg font-semibold text-white">Choose a send method</h2><p className="mt-1 text-sm text-slate-400">Available methods open their own transfer flow.</p></div><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{METHODS.map((method) => { const Icon = method.icon; return <button key={method.id} type="button" disabled={!method.enabled} onClick={() => { setError(""); setNotice(null); setView("details"); }} className="flex min-h-28 items-start justify-between gap-3 rounded-[22px] border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] p-4 text-left transition hover:border-[var(--exa-border-active)] hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-60"><span className="flex gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/[0.05] text-slate-200"><Icon size={20}/></span><span><span className="block text-sm font-semibold text-white">{method.title}</span><span className="mt-1 block text-xs leading-5 text-slate-400">{method.description}</span><span className="mt-2 block text-[11px] font-semibold text-slate-500">{method.enabled ? "Available" : "Unavailable"}</span></span></span>{method.enabled ? <ArrowRight className="mt-1 h-4 w-4 text-slate-500"/> : null}</button>; })}</div></section> : null}
+      {view === "details" && !loading && meta?.assets?.length ? (
+        <section className="grid gap-4 min-[820px]:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
+          <div className="space-y-4">
+            <article className="rounded-[24px] border border-[var(--exa-border)] bg-[var(--exa-surface)] p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs uppercase tracking-[0.12em] text-[#9f9887]">Total Balance</p>
-                  <p className="mt-1 font-['Sora'] text-3xl font-semibold text-[#f0cc84] sm:text-4xl">
-                    {currentAsset.total.toLocaleString()} {asset}
-                  </p>
-                  <p className="mt-1 text-sm text-[#a9a293]">${currentAsset.usd.toLocaleString()}</p>
+                  <p className="text-xs uppercase tracking-[0.16em] text-slate-500">{selectedAsset ? "Verified wallet balance" : "Choose an asset"}</p>
+                  <p className="mt-1 text-2xl font-semibold text-white">{selectedAsset ? `${selectedAsset.available_balance} ${asset}` : "Select a sendable asset"}</p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <select
-                    value={asset}
-                    onChange={(event) => setAsset(event.target.value)}
-                    className="rounded-lg border border-[#40475a] bg-[#111827] px-2 py-1.5 text-xs font-semibold text-[#ece5d2] outline-none transition focus:border-[#c9a458]"
-                  >
-                    <option value="XRP">XRP</option>
-                    <option value="USDT">USDT</option>
-                    <option value="EXA">EXA</option>
-                  </select>
+                <ShieldCheck className="text-emerald-300" size={19} aria-hidden="true" />
+              </div>
+              <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-slate-500">Asset</p>
+              <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+                {meta.assets.map((item) => (
                   <button
+                    key={item.symbol}
                     type="button"
-                    onClick={() => setAmount(String(currentAsset.available))}
-                    className="rounded-lg border border-[#5a4a2a] bg-[#241f14] px-3 py-1.5 text-xs font-semibold text-[#e7cb8f] transition hover:border-[#d1ad64]"
+                    aria-pressed={item.symbol === asset}
+                    onClick={() => {
+                      setAsset(item.symbol);
+                      setPreview(null);
+                      setError("");
+                    }}
+                    className={`shrink-0 rounded-xl border px-3 py-2 text-left ${item.symbol === asset ? "border-amber-300/50 bg-amber-300/10" : "border-[var(--exa-border)] bg-[var(--exa-bg-tertiary)]"}`}
                   >
-                    Max
+                    <span className="block text-xs font-semibold text-white">{item.symbol}</span>
+                    <span className="block text-[10px] text-slate-400">{item.available_balance}</span>
                   </button>
-                </div>
-              </div>
-              <div className="mt-4 h-12 rounded-xl border border-[#2b313f] bg-gradient-to-r from-[#111723] via-[#151e2e] to-[#111723] px-3 py-2">
-                <div className="flex h-full items-end gap-1.5">
-                  {[16, 24, 14, 20, 30, 18, 33, 27, 36, 30, 38, 34].map((h, idx) => (
-                    <span key={idx} className="w-full rounded-t bg-gradient-to-t from-[#7a5c2d] to-[#d5b16a]/90" style={{ height: `${h}%` }} />
-                  ))}
-                </div>
-              </div>
-            </section>
-
-            <section className="space-y-3">
-              <h2 className="font-['Sora'] text-lg font-semibold">Select Transfer Method</h2>
-              {transferMethods.map((method) => {
-                const Icon = method.icon;
-                const IconAlt = method.iconAlt;
-                const active = selectedMethod === method.id;
-                return (
-                  <button
-                    type="button"
-                    key={method.id}
-                    onClick={() => setSelectedMethod(method.id)}
-                    className={`group w-full rounded-2xl border p-4 text-left transition-all duration-300 hover:-translate-y-0.5 ${
-                      active
-                        ? "border-[#c9a458] bg-[#1d2330] shadow-[0_0_24px_rgba(201,164,88,0.25)]"
-                        : "border-[#313847] bg-[#171d2a] hover:border-[#7f6b44]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#49412f] bg-[#251f14] text-[#d8b56f]">
-                          <Icon className="h-5 w-5" />
-                          {IconAlt ? <IconAlt className="ml-1 h-3.5 w-3.5" /> : null}
-                        </span>
-                        <span>
-                          <span className="block text-sm font-semibold">{method.title}</span>
-                          <span className="mt-0.5 block text-xs text-[#aaa394]">{method.description}</span>
-                        </span>
-                      </div>
-                      <ArrowRight className={`h-4 w-4 transition-all ${active ? "text-[#d6b26a]" : "text-[#8d8677] group-hover:text-[#d6b26a]"}`} />
-                    </div>
-                    <span className="mt-3 inline-flex rounded-full border border-[#4a412f] bg-[#241f14] px-2.5 py-1 text-[11px] font-semibold text-[#e2c88a]">
-                      {method.badge}
-                    </span>
-                  </button>
-                );
-              })}
-            </section>
-
-            <section className="rounded-2xl border border-[#2f3645] bg-[#171d2a] p-4 sm:p-5">
-              <h3 className="font-['Sora'] text-base font-semibold">Send Details</h3>
-              <div className="mt-4 grid gap-3">
-                <Field label={selectedMethod === "exa-user" ? "Recipient Username / Email / Wallet ID" : "Recipient Address"}>
-                  <input
-                    value={recipient}
-                    onChange={(event) => setRecipient(event.target.value)}
-                    placeholder={selectedMethod === "exa-user" ? "e.g. exa_user_001" : "Paste wallet address"}
-                    className="w-full rounded-xl border border-[#3a4252] bg-[#111827] px-3 py-2.5 text-sm text-[#ece5d2] placeholder:text-[#7d7a72] outline-none transition focus:border-[#c9a458] focus:ring-2 focus:ring-[#c9a458]/25"
-                  />
-                </Field>
-
-                {needsNetwork ? (
-                  <Field label="Network">
-                    <select
-                      value={network}
-                      onChange={(event) => setNetwork(event.target.value)}
-                      className="w-full rounded-xl border border-[#3a4252] bg-[#111827] px-3 py-2.5 text-sm text-[#ece5d2] outline-none transition focus:border-[#c9a458] focus:ring-2 focus:ring-[#c9a458]/25"
-                    >
-                      <option>XRP Ledger</option>
-                      <option>BSC</option>
-                      <option>Ethereum</option>
-                      <option>Polygon</option>
-                    </select>
-                  </Field>
-                ) : null}
-
-                <Field label="Amount">
-                  <div className="flex items-center gap-2 rounded-xl border border-[#3a4252] bg-[#111827] px-3 py-1.5 focus-within:border-[#c9a458] focus-within:ring-2 focus-within:ring-[#c9a458]/25">
-                    <input
-                      value={amount}
-                      onChange={(event) => setAmount(event.target.value)}
-                      placeholder="0.00"
-                      type="number"
-                      className="w-full bg-transparent py-1 text-sm text-[#ece5d2] placeholder:text-[#7d7a72] outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setAmount(String(currentAsset.available))}
-                      className="rounded-lg border border-[#5a4a2a] bg-[#241f14] px-2.5 py-1 text-xs font-semibold text-[#e7cb8f] transition hover:border-[#d1ad64]"
-                    >
-                      Max
-                    </button>
-                  </div>
-                </Field>
-
-                <Field label="Fee Display">
-                  <div className="rounded-xl border border-[#2f3645] bg-[#141a26] px-3 py-2.5 text-sm text-[#b6b09f]">{fee} {asset}</div>
-                </Field>
-
-                <Field label="Estimated Arrival Time">
-                  <div className="rounded-xl border border-[#2f3645] bg-[#141a26] px-3 py-2.5 text-sm text-[#b6b09f]">{estimatedArrival}</div>
-                </Field>
-
-                <Field label="Memo (Optional)">
-                  <input
-                    value={memo}
-                    onChange={(event) => setMemo(event.target.value)}
-                    placeholder="Add a note"
-                    className="w-full rounded-xl border border-[#3a4252] bg-[#111827] px-3 py-2.5 text-sm text-[#ece5d2] placeholder:text-[#7d7a72] outline-none transition focus:border-[#c9a458] focus:ring-2 focus:ring-[#c9a458]/25"
-                  />
-                </Field>
-              </div>
-            </section>
-          </div>
-
-          <div className="space-y-5">
-            <section className="rounded-2xl border border-[#2f3645] bg-[#171d2a] p-4 sm:p-5">
-              <h3 className="font-['Sora'] text-base font-semibold">Transaction Summary</h3>
-              <div className="mt-3 divide-y divide-[#2a3140]">
-                {summaryRows.map((row) => (
-                  <div key={row.label} className="flex items-center justify-between py-2.5 text-sm">
-                    <span className="text-[#a8a192]">{row.label}</span>
-                    <span className="font-semibold text-[#efe7d3]">{row.value}</span>
-                  </div>
                 ))}
               </div>
-            </section>
-          </div>
-        </div>
-      </section>
-
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#2b3240] bg-[#121722]/95 p-3 backdrop-blur md:static md:mx-auto md:mt-5 md:max-w-7xl md:border-0 md:bg-transparent md:p-0">
-        <button
-          type="button"
-          disabled={!isFormComplete}
-          onClick={() => setShowConfirm(true)}
-          className={`w-full rounded-xl px-4 py-3.5 text-sm font-semibold transition-all duration-300 ${
-            isFormComplete
-              ? "bg-gradient-to-r from-[#b68a36] via-[#d2ab55] to-[#f0cf84] text-[#111] hover:shadow-[0_0_30px_rgba(210,171,85,0.45)]"
-              : "cursor-not-allowed border border-[#364052] bg-[#1a2233] text-[#7f8797]"
-          }`}
-        >
-          Send Securely
-        </button>
-      </div>
-
-      {showConfirm ? (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4">
-          <div className="w-full max-w-md animate-[fade-in_200ms_ease-out] rounded-2xl border border-[#4a3f2a] bg-[#161b26] p-5 shadow-[0_20px_50px_rgba(0,0,0,0.55)]">
-            <div className="mb-3 flex items-start justify-between">
-              <div>
-                <h4 className="font-['Sora'] text-lg font-semibold text-[#f3ead7]">Confirm Transfer</h4>
-                <p className="mt-1 text-xs text-[#a9a292]">Review transaction details before submitting.</p>
+            </article>
+            <article className="rounded-[24px] border border-[var(--exa-border)] bg-[var(--exa-surface)] p-4 sm:p-5">
+              {qrPrefill ? <div role="status" className="mb-4 rounded-2xl border border-amber-400/20 bg-amber-400/10 p-3 text-xs leading-5 text-amber-100">
+                QR details are not proof of identity. Verify the recipient with the server, check the live quote, and confirm the transfer explicitly.
+                {qrPrefill.reference ? <span className="mt-1 block text-amber-100/70">Request reference: {qrPrefill.reference} (not sent with the transfer).</span> : null}
+                {qrPrefill.message ? <span className="mt-1 block text-amber-100/70">QR note: {qrPrefill.message} (not sent with the transfer).</span> : null}
+              </div> : null}
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Recipient type</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {(meta.recipient_types || []).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={item.id === recipientType}
+                    onClick={() => {
+                      setRecipientType(item.id);
+                      setError("");
+                    }}
+                    className={`rounded-full border px-3 py-2 text-xs font-medium ${item.id === recipientType ? "border-amber-300/50 bg-amber-300/10 text-amber-100" : "border-[var(--exa-border)] text-slate-300"}`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
               </div>
-              <button
-                type="button"
-                onClick={() => setShowConfirm(false)}
-                className="rounded-lg border border-[#3b4252] bg-[#1b2232] p-1.5 text-[#bbb4a5] transition hover:border-[#c9a458] hover:text-[#e8d2a2]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="rounded-xl border border-[#2d3444] bg-[#121826] p-3 text-sm">
-              <p className="flex justify-between py-1"><span className="text-[#9f9888]">Method</span><span>{transferMethods.find((item) => item.id === selectedMethod)?.title}</span></p>
-              <p className="flex justify-between py-1"><span className="text-[#9f9888]">Recipient</span><span>{recipient || "-"}</span></p>
-              <p className="flex justify-between py-1"><span className="text-[#9f9888]">Amount</span><span>{safeAmount || 0} {asset}</span></p>
-              <p className="flex justify-between py-1"><span className="text-[#9f9888]">Fee</span><span>{fee} {asset}</span></p>
-              <p className="flex justify-between py-1 font-semibold"><span className="text-[#9f9888]">Total</span><span>{totalDeduction.toFixed(4)} {asset}</span></p>
-            </div>
-
-            <p className="mt-3 flex items-start gap-2 text-xs text-[#c9c1ad]">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#d1ac63]" />
-              All transfers are protected by encrypted smart contract verification.
-            </p>
-
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setShowConfirm(false)}
-                className="rounded-xl border border-[#3c4455] bg-[#1a2233] px-3 py-2.5 text-sm font-semibold text-[#d5cebc] transition hover:border-[#8a7750]"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowConfirm(false)}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#b68a36] via-[#d2ab55] to-[#f0cf84] px-3 py-2.5 text-sm font-semibold text-[#111] transition hover:shadow-[0_0_24px_rgba(210,171,85,0.45)]"
-              >
-                <LoaderCircle className="h-4 w-4" />
-                Confirm
-              </button>
-            </div>
+              <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]">
+                <label className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Recipient
+                  <input
+                    value={recipient}
+                    onChange={(event) => {
+                      setRecipient(event.target.value);
+                      setError("");
+                    }}
+                    className="mt-2 h-11 w-full rounded-xl border border-[var(--exa-border)] bg-[var(--exa-bg-tertiary)] px-3 text-sm normal-case tracking-normal text-white"
+                    placeholder={recipientType === "email" ? "Email address" : recipientType === "username" ? "ExaEarn username" : "ExaEarn ID"}
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    inputMode={recipientType === "email" ? "email" : "text"}
+                  />
+                </label>
+                <button type="button" onClick={() => void verifyRecipient()} disabled={!recipient.trim() || !recipientTypeSupported || qrExpired || busy} className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[var(--exa-border)] px-4 text-sm font-semibold text-white disabled:opacity-50">{busy ? <LoaderCircle className="animate-spin" size={16}/> : <Search size={16}/>}Verify recipient</button>
+              </div>
+              {verifiedRecipient ? <div className="mt-3 rounded-2xl border border-emerald-400/20 bg-emerald-400/10 p-3 text-sm text-emerald-100"><p className="font-semibold"><CheckCircle2 className="mr-2 inline" size={16}/>Recipient verified</p><p className="mt-1">{verifiedRecipient.display_name} · {verifiedRecipient.exaearn_id}</p><p className="text-xs text-emerald-100/70">{verifiedRecipient.masked_email}</p></div> : null}
+              <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Amount{selectedAsset ? ` · ${selectedAsset.symbol}` : ""}
+                <input type="number" min="0" step="any" value={amount} disabled={!selectedAsset} onChange={(event) => changeAmount(event.target.value)} className="mt-2 h-11 w-full rounded-xl border border-[var(--exa-border)] bg-[var(--exa-bg-tertiary)] px-3 text-sm normal-case tracking-normal text-white disabled:opacity-50" placeholder="0.00" inputMode="decimal"/>
+              </label>
+              {selectedAsset ? <button type="button" onClick={() => changeAmount(String(selectedAsset.available_balance))} className="mt-2 text-xs font-semibold text-[var(--exa-gold-light)]">Use available balance</button> : null}
+            </article>
           </div>
-        </div>
+          <aside className="h-fit rounded-[24px] border border-[var(--exa-border)] bg-[var(--exa-surface)] p-4 sm:p-5">
+            <h2 className="text-base font-semibold text-white">Transfer summary</h2>
+            <div className="mt-4 space-y-3 text-sm">
+              <Line label="Recipient" value={verifiedRecipient?.display_name || "Verify recipient"}/>
+              <Line label="Amount" value={amount && asset ? `${amount} ${asset}` : "Choose an asset and amount"}/>
+              <Line label="Transfer fee" value={previewMatches ? `${preview.fee} ${asset}` : "Enter an amount"}/>
+              <Line label="Total" value={previewMatches ? `${preview.total} ${asset}` : "—"}/>
+              <Line label="Available after send" value={previewMatches ? `${Math.max(0, Number(preview.available_balance) - Number(preview.total)).toFixed(8)} ${asset}` : "—"}/>
+            </div>
+            <p className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/10 p-3 text-xs leading-5 text-amber-100">Confirm the verified recipient and amount carefully. Internal transfers settle immediately and may not be reversible.</p>
+            <button type="button" disabled={!canReview || busy} onClick={() => setView("review")} className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl exa-button-primary text-sm font-semibold disabled:opacity-45"><ShieldCheck size={17}/>Review transfer</button>
+          </aside>
+        </section>
       ) : null}
-    </main>
-  );
+      {view === "details" && loading ? <div className="p-10 text-center text-slate-400"><LoaderCircle className="mx-auto animate-spin"/>Loading verified wallet data…</div> : null}
+      {view === "details" && !loading && !meta?.assets?.length ? <div className="rounded-2xl border border-[var(--exa-border)] bg-[var(--exa-surface)] p-6 text-slate-300">No sendable assets are currently returned by the wallet API.</div> : null}
+      {view === "review" ? <section className="mx-auto w-full max-w-2xl rounded-[28px] border border-[var(--exa-border)] bg-[var(--exa-surface)] p-5 sm:p-7"><h2 className="text-xl font-semibold text-white">Confirm internal transfer</h2><p className="mt-2 text-sm text-slate-400">Check the recipient and amount before submitting.</p><div className="mt-5 space-y-3 rounded-2xl bg-[var(--exa-bg-tertiary)] p-4"><Line label="To" value={`${verifiedRecipient?.display_name} (${verifiedRecipient?.exaearn_id})`}/><Line label="Asset" value={asset}/><Line label="Amount" value={`${previewMatches ? preview.amount : amount} ${asset}`}/><Line label="Fee" value={`${previewMatches ? preview.fee : "—"} ${asset}`}/><Line label="Total debit" value={`${previewMatches ? preview.total : "—"} ${asset}`}/></div><p className="mt-4 text-xs text-slate-500">Your transfer is posted through ExaEarn’s existing wallet ledger. Repeated submissions use the same idempotency key.</p><button type="button" disabled={busy || !canReview} onClick={() => void send()} className="mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl exa-button-primary text-sm font-semibold disabled:opacity-45">{busy ? <LoaderCircle className="animate-spin" size={17}/> : <ShieldCheck size={17}/>}Confirm and send</button></section> : null}
+      {view === "result" && notice ? <section className="mx-auto w-full max-w-xl rounded-[28px] border border-emerald-400/20 bg-[var(--exa-surface)] p-6 text-center"><CheckCircle2 className="mx-auto text-emerald-400" size={38}/><h2 className="mt-3 text-xl font-semibold text-white">Transfer recorded</h2><p className="mt-2 text-sm text-slate-300">{notice.amount} {notice.currency} · {notice.status}</p><p className="mt-2 break-all text-xs text-slate-500">Reference: {notice.reference}</p><button type="button" onClick={() => { setView("methods"); setNotice(null); }} className="mt-5 h-11 rounded-xl border border-[var(--exa-border)] px-5 text-sm font-semibold">Done</button></section> : null}
+    </div>
+  </main>;
 }
 
-function Field({ label, children }) {
-  return (
-    <label className="block">
-      <span className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.11em] text-[#9f9888]">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-export default Send;
+function Line({ label, value }) { return <div className="flex items-start justify-between gap-4 border-b border-[var(--exa-border)] pb-2 last:border-0 last:pb-0"><span className="text-slate-500">{label}</span><span className="max-w-[65%] break-words text-right font-medium text-white">{value}</span></div>; }

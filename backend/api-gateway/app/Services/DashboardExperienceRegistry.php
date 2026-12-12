@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace App\Services;
 final class DashboardExperienceRegistry
 {
-    public const KEYS = ['trade_invest', 'earn_grow', 'pay_spend', 'learn_build', 'explore_opportunities', 'play_earn', 'crypto_exchange', 'exaai', 'earn', 'giftcards', 'games', 'exaskills', 'crowdfund', 'nft_marketplace', 'agritech'];
+    public const KEYS = ['trade_invest', 'earn_grow', 'pay_spend', 'learn_build', 'explore_opportunities', 'play_earn', 'crypto_exchange', 'exaai', 'earn', 'giftcards', 'games', 'exaskills', 'crowdfund', 'nft_marketplace', 'agritech', 'exalaunch'];
     public function all(): array
     {
         return [
@@ -22,6 +22,7 @@ final class DashboardExperienceRegistry
             'crowdfund' => $this->item('Crowdfund', 'Discover and support community campaigns.', 'crowdfunding', 'partial'),
             'nft_marketplace' => $this->item('NFT Marketplace', 'Discover collections and manage owned, minted, and listed assets.', 'nftMarketplace', 'available'),
             'agritech' => $this->item('Agritech', 'Explore agricultural projects and follow your project participation.', 'agriculture', 'available'),
+            'exalaunch' => $this->item('ExaLaunch', 'Explore launch discovery and sandbox token configuration.', 'launchpad', 'preview'),
         ];
     }
     private function item(string $label, string $description, string $route, string $availability): array { return compact('label', 'description', 'route', 'availability'); }

@@ -131,7 +131,7 @@ export default function ResponsiveNav({
               <User size={18} />
               <span>Account</span>
             </button>
-            <button className="nav-account-link" aria-label="Settings">
+            <button className="nav-account-link" onClick={() => handleNavClick("settings")} aria-label="Settings">
               <Settings size={18} />
               <span>Settings</span>
             </button>

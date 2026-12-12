@@ -1,36 +1,84 @@
 {
-    "expo":  {
-                 "name":  "ExaEarn",
-                 "slug":  "exaearn",
-                 "scheme":  "exaearn",
-                 "version":  "0.1.0",
-                 "orientation":  "portrait",
-                 "userInterfaceStyle":  "dark",
-                 "assetBundlePatterns":  [
-                                             "**/*"
-                                         ],
-                 "ios":  {
-                             "supportsTablet":  true,
-                             "bundleIdentifier":  "exaearn.com"
-                         },
-                 "android":  {
-                                 "adaptiveIcon":  {
-                                                      "backgroundColor":  "#07050f"
-                                                  },
-                                 "edgeToEdgeEnabled":  true,
-                                 "package":  "exaearn.com"
-                             },
-                 "runtimeVersion":  {
-                                        "policy":  "fingerprint"
-                                    },
-                 "updates":  {
-                                 "url":  "https://u.expo.dev/b26b731a-9072-440a-9d26-a2e827a2d0bb"
-                             },
-                 "extra":  {
-                               "eas":  {
-                                           "projectId":  "b26b731a-9072-440a-9d26-a2e827a2d0bb"
-                                       }
-                           },
-                 "owner":  "exaearn9470"
-             }
+  "expo": {
+    "name": "ExaEarn",
+    "slug": "exaearn",
+    "scheme": "exaearn",
+    "version": "0.1.0",
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "plugins": [
+      "@react-native-firebase/app",
+      "./plugins/withFirebaseAndroid",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "ExaEarn uses the camera to scan SIMUSDT-only offline payment requests.",
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": true
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow ExaEarn to use Face ID to unlock the app."
+        }
+      ],
+      "expo-secure-store"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "exaearn.com",
+      "googleServicesFile": "./GoogleService-Info.plist",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Allow ExaEarn to use Face ID to unlock the app.",
+        "NSBluetoothAlwaysUsageDescription": "ExaEarn uses Bluetooth to exchange signed SIMUSDT simulation payment messages with a nearby device.",
+        "NSBluetoothPeripheralUsageDescription": "ExaEarn advertises a nearby endpoint for signed SIMUSDT simulation payments."
+      }
+    },
+    "android": {
+      "package": "exaearn.com",
+      "googleServicesFile": "./google-services.json",
+      "permissions": [
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.BLUETOOTH_SCAN",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.BLUETOOTH_ADVERTISE",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#07050f"
+      },
+      "edgeToEdgeEnabled": true
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/b26b731a-9072-440a-9d26-a2e827a2d0bb",
+      "checkAutomatically": "NEVER",
+      "fallbackToCacheTimeout": 0
+    },
+    "extra": {
+      "eas": {
+        "projectId": "b26b731a-9072-440a-9d26-a2e827a2d0bb"
+      }
+    },
+    "owner": "exaearn9470"
+  }
 }

@@ -56,6 +56,7 @@ function AddFundsPage({ onBack, onOpenP2P, initialMethod = null, initialView = n
   const [selectedFiatMethodId, setSelectedFiatMethodId] = useState("");
   const [fiatCurrency, setFiatCurrency] = useState("");
   const [fiatAmount, setFiatAmount] = useState("");
+  const [preferredCrypto, setPreferredCrypto] = useState("");
   const [fiatReviewOpen, setFiatReviewOpen] = useState(false);
   const [fiatReviewData, setFiatReviewData] = useState(null);
   const [fiatReviewLoading, setFiatReviewLoading] = useState(false);
@@ -67,6 +68,21 @@ function AddFundsPage({ onBack, onOpenP2P, initialMethod = null, initialView = n
     if (initialMethod) setSelectedMethod(initialMethod);
     if (initialView) setActiveView(initialView);
   }, [initialMethod, initialView]);
+
+  useEffect(() => {
+    try {
+      const rawPreset = localStorage.getItem("exaearn_buy_crypto_preset");
+      const preset = rawPreset ? JSON.parse(rawPreset) : null;
+      if (!preset || preset.direction !== "buy") return;
+      if (preset.fiatCode) setFiatCurrency(preset.fiatCode);
+      if (preset.amount) setFiatAmount(preset.amount);
+      if (preset.paymentMethodId) setSelectedFiatMethodId(preset.paymentMethodId);
+      if (preset.cryptoCode) setPreferredCrypto(preset.cryptoCode);
+      localStorage.removeItem("exaearn_buy_crypto_preset");
+    } catch {
+      // Ignore malformed presets.
+    }
+  }, []);
 
   const loadMeta = useCallback(async (mode = "full") => {
     mode === "full" ? setLoading(true) : setRefreshing(true);
@@ -188,8 +204,8 @@ function AddFundsPage({ onBack, onOpenP2P, initialMethod = null, initialView = n
       await navigator.clipboard.writeText(value);
       setCopied(key);
       window.setTimeout(() => setCopied(""), 1600);
-    } catch {
-      setCopied("");
+    } catch (copyError) {
+      setError(copyError?.message || "Could not copy this value to the clipboard.");
     }
   };
 
@@ -253,6 +269,9 @@ function AddFundsPage({ onBack, onOpenP2P, initialMethod = null, initialView = n
           body: JSON.stringify({ currency: selectedAsset.symbol, network: selectedNetwork }),
         })
       );
+      if (!nextDetails.address) {
+        throw new Error("The deposit service did not return an address. Please retry before sending funds.");
+      }
       setDepositDetails(nextDetails);
       void loadHistory(historyFilter);
     } catch (loadError) {
@@ -333,14 +352,15 @@ function AddFundsPage({ onBack, onOpenP2P, initialMethod = null, initialView = n
                 </div>
 
                 <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
-                  {methods.map((method) => {
+                  {methods.length ? methods.map((method) => {
                     const Icon = METHOD_ICONS[method.id] || Wallet;
                     return (
                       <button
                         key={method.id}
                         type="button"
                         onClick={() => openMethod(method.id)}
-                        className="flex items-start justify-between gap-4 rounded-[22px] border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] px-4 py-4 text-left transition hover:border-[var(--exa-border-active)] hover:bg-white/[0.05]"
+                        disabled={method.enabled === false}
+                        className="flex items-start justify-between gap-4 rounded-[22px] border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] px-4 py-4 text-left transition hover:border-[var(--exa-border-active)] hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <div className="flex min-w-0 items-start gap-3">
                           <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/[0.05] text-[var(--exa-gold-light)]">
@@ -354,7 +374,7 @@ function AddFundsPage({ onBack, onOpenP2P, initialMethod = null, initialView = n
                         <span className="text-xs font-semibold text-[var(--exa-gold-light)]">Open</span>
                       </button>
                     );
-                  })}
+                  }) : <EmptyState message="No deposit methods were returned by the funding service." />}
                 </div>
               </section>
 
@@ -918,6 +938,7 @@ function AddFundsPage({ onBack, onOpenP2P, initialMethod = null, initialView = n
                     <div className="mt-4 space-y-2 rounded-2xl border border-[var(--exa-border)] bg-[var(--exa-bg-tertiary)] p-4 text-xs text-slate-300">
                       <Line label="Currency" value={fiatCurrency || "Select currency"} />
                       <Line label="Amount" value={fiatAmount ? `${Number(fiatAmount).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${fiatCurrency}` : "Enter amount"} />
+                      <Line label="Purchase asset" value={preferredCrypto || "--"} />
                       <Line label="Method status" value={selectedFiatMethod?.status || "Configured"} />
                       <Line label="Processing" value={selectedFiatMethod?.processing_time || "--"} />
                     </div>

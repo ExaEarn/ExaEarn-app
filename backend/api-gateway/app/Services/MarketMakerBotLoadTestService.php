@@ -16,16 +16,20 @@ class MarketMakerBotLoadTestService
 
     public function run(int $botCount = 10, int $cyclesPerBot = 1): MarketMakerBotLoadRun
     {
-        $started = microtime(true);
+        $startedAt = hrtime(true);
         $bots = MarketMakerBot::query()->limit($botCount)->get();
         $decisions = 0;
         $errors = 0;
         $errorSamples = [];
+        $decisionLatencies = [];
+
         foreach ($bots as $bot) {
-            for ($i = 0; $i < $cyclesPerBot; $i++) {
+            for ($cycle = 0; $cycle < $cyclesPerBot; $cycle++) {
+                $cycleStartedAt = hrtime(true);
                 try {
                     $this->quotes->plan($bot);
                     $decisions++;
+                    $decisionLatencies[] = max(0, (int) round((hrtime(true) - $cycleStartedAt) / 1_000_000));
                 } catch (\Throwable $error) {
                     $errors++;
                     if (count($errorSamples) < 5) {
@@ -38,7 +42,12 @@ class MarketMakerBotLoadTestService
                 }
             }
         }
-        $elapsedMs = max(1, (int) round((microtime(true) - $started) * 1000));
+
+        $elapsedMs = max(1, (int) round((hrtime(true) - $startedAt) / 1_000_000));
+        sort($decisionLatencies, SORT_NUMERIC);
+        $decisionCount = count($decisionLatencies);
+        $p50Index = max(0, (int) ceil($decisionCount * 0.50) - 1);
+        $p95Index = max(0, (int) ceil($decisionCount * 0.95) - 1);
 
         return MarketMakerBotLoadRun::query()->create([
             'run_uuid' => (string) Str::uuid(),
@@ -50,8 +59,8 @@ class MarketMakerBotLoadTestService
                 'decisions' => $decisions,
                 'errors' => $errors,
                 'elapsed_ms' => $elapsedMs,
-                'p50_decision_latency_ms' => $elapsedMs,
-                'p95_decision_latency_ms' => $elapsedMs,
+                'p50_decision_latency_ms' => $decisionLatencies === [] ? 0 : $decisionLatencies[$p50Index],
+                'p95_decision_latency_ms' => $decisionLatencies === [] ? 0 : $decisionLatencies[$p95Index],
                 'retail_fairness_probe' => 'non_blocking_calculation_only',
             ],
             'metadata' => [

@@ -11,16 +11,18 @@ use RuntimeException;
 
 class VirtualAccountService
 {
-    public function __construct(private readonly PaymentProviderRouter $router, private readonly FiatCurrencyRegistry $currencies)
-    {
-    }
+    public function __construct(
+        private readonly PaymentProviderRouter $router,
+        private readonly FiatCurrencyRegistry $currencies,
+        private readonly PaymentProviderHealthService $providerHealth,
+    ) {}
 
     public function getOrCreate(User $user, string $currency, string $country = 'NG', ?string $provider = null): array
     {
         $currency = strtoupper($currency);
         $country = strtoupper($country);
         $currencyConfig = $this->currencies->currency($currency);
-        if (!(bool) $currencyConfig['deposit_enabled']) {
+        if (! (bool) $currencyConfig['deposit_enabled']) {
             throw new RuntimeException('Fiat deposits are not enabled for this currency.');
         }
 
@@ -36,7 +38,8 @@ class VirtualAccountService
             }
 
             $paymentProvider = $this->router->provider($provider, $country, $currency, 'virtual_accounts');
-            if (!($paymentProvider->capabilities()['virtual_accounts'] ?? false)) {
+            $this->providerHealth->assertHealthy($paymentProvider->key());
+            if (! ($paymentProvider->capabilities()['virtual_accounts'] ?? false)) {
                 throw new RuntimeException('Selected provider does not support virtual accounts.');
             }
             $reference = 'VA-'.strtoupper(Str::random(16));

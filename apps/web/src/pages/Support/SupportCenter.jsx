@@ -56,7 +56,7 @@ const faqItems = [
   },
 ];
 
-function SupportCenter({ request, onBack, onOpenLiveChat }) {
+function SupportCenter({ request, onBack }) {
   const [search, setSearch] = useState("");
   const [meta, setMeta] = useState(null);
   const [kb, setKb] = useState([]);
@@ -206,11 +206,11 @@ function SupportCenter({ request, onBack, onOpenLiveChat }) {
               </span>
               <button
                 type="button"
-                onClick={onOpenLiveChat}
+                onClick={() => window.dispatchEvent(new CustomEvent("exaearn:support:open", { detail: { tab: "Messages" } }))}
                 className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#D4AF37] via-[#E7C96C] to-[#D4AF37] px-4 py-2 text-sm font-semibold text-[#111827] shadow-[0_8px_20px_rgba(212,175,55,0.3)]"
               >
                 <MessageCircle className="h-4 w-4" />
-                Chat with Support
+                Open Live Support
               </button>
             </div>
           </div>

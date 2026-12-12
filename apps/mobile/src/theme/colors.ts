@@ -1,4 +1,9 @@
 export const colors = {
+  bg: "#0b1220",
+  card: "#151f30",
+  surface: "#192536",
+  text: "#f5f0ff",
+  border: "#253247",
   cosmic950: "#07050f",
   cosmic900: "#0f0a1d",
   cosmic800: "#1a1230",
@@ -11,6 +16,13 @@ export const colors = {
   violetText: "#f5f0ff",
   muted: "rgba(245, 240, 255, 0.68)",
   danger: "#fda4af",
+  surfaceCharcoal: "#191922",
+  statusError: "#ef5a67",
+  statusWarning: "#e7ad4f",
+  statusConnectivity: "#65a9ee",
+  statusSuccess: "#52b788",
+  statusSecurity: "#a98af4",
+  modalOverlay: "rgba(2, 3, 8, 0.76)",
 };
 
 export const fonts = {
@@ -18,4 +30,7 @@ export const fonts = {
   medium: "SpaceGrotesk_500Medium",
   semibold: "SpaceGrotesk_600SemiBold",
   display: "Sora_600SemiBold",
+  sora600: "Sora_600SemiBold",
+  spaceGrotesk400: "SpaceGrotesk_400Regular",
+  spaceGrotesk600: "SpaceGrotesk_600SemiBold",
 };

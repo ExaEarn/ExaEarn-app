@@ -107,6 +107,66 @@ class ExaAiService
             ->get();
     }
 
+    public function publicMarketplace(): array
+    {
+        $plans = ExaAiPlan::query()
+            ->where('is_active', true)
+            ->orderByRaw("case code when 'starter' then 1 when 'pro' then 2 when 'elite' then 3 else 99 end")
+            ->get()
+            ->map(fn (ExaAiPlan $plan): array => [
+                'id' => $plan->id,
+                'code' => $plan->code,
+                'name' => $plan->name,
+                'description' => $plan->description,
+                'price' => (string) $plan->price,
+                'annual_price' => $plan->annual_price !== null ? (string) $plan->annual_price : null,
+                'settlement_asset' => $plan->settlement_asset,
+                'capital_limit' => (string) $plan->capital_limit,
+                'execution_tier' => $plan->execution_tier,
+                'strategy_access' => $plan->strategy_access,
+            ])
+            ->values()
+            ->all();
+
+        $strategies = ExaAiStrategyDefinition::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get()
+            ->map(fn (ExaAiStrategyDefinition $strategy): array => [
+                'id' => $strategy->id,
+                'code' => $strategy->code,
+                'name' => $strategy->name,
+                'risk_level' => $strategy->risk_level,
+                'description' => $strategy->description,
+                'supports_spot' => (bool) $strategy->supports_spot,
+                'supports_futures' => (bool) $strategy->supports_futures,
+                'allowed_plan_codes' => $strategy->allowed_plan_codes ?? [],
+                'default_constraints' => $strategy->default_constraints ?? [],
+            ])
+            ->values()
+            ->all();
+
+        $activeSessions = ExaAiSession::query()->whereIn('status', ['active', 'paused'])->count();
+        $activeTraders = ExaAiSession::query()
+            ->whereIn('status', ['active', 'paused'])
+            ->distinct('user_id')
+            ->count('user_id');
+        $tradingVolume = ExaAiOrder::query()
+            ->whereIn('status', ['pending', 'open', 'closed'])
+            ->sum(DB::raw('COALESCE(quantity * entry_price, 0)'));
+
+        return [
+            'plans' => $plans,
+            'strategies' => $strategies,
+            'stats' => [
+                'active_strategies' => count($strategies),
+                'active_sessions' => $activeSessions,
+                'active_traders' => $activeTraders,
+                'trading_volume' => (string) $tradingVolume,
+            ],
+        ];
+    }
+
     public function getCurrentSubscription(User $user): ?ExaAiSubscription
     {
         return ExaAiSubscription::query()

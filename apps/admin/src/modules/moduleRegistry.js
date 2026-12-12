@@ -6,10 +6,13 @@ import { NotificationOperationsPage } from "../pages/NotificationOperationsPage"
 import { SupportOperationsPage } from "../pages/SupportOperationsPage";
 import { CrowdfundingOperationsPage } from "../pages/CrowdfundingOperationsPage";
 import { DeveloperProductionAccessPage } from "../pages/DeveloperProductionAccessPage";
+import { ExaPayOfflineOperationsPage } from "../pages/ExaPayOfflineOperationsPage";
+import { ExaLaunchAdminPage } from "../pages/ExaLaunchAdminPage";
 
 export const routeRegistry = {
   "/admin": { key: "dashboard", element: DashboardPage },
   "/admin/dashboard": { key: "dashboard", element: DashboardPage },
+  "/admin/launchpad": { key: "launchpad", element: ExaLaunchAdminPage },
   "/admin/users": { key: "users", element: ModulePage },
   "/admin/wallets": { key: "wallets", element: ModulePage },
   "/admin/transactions": { key: "transactions", element: ModulePage },
@@ -32,6 +35,7 @@ export const routeRegistry = {
   "/admin/giftcard": { key: "giftcard", element: ModulePage },
   "/admin/exacard": { key: "exacard", element: ModulePage },
   "/admin/exapay": { key: "exapay", element: ModulePage },
+  "/admin/exapay-offline": { key: "exapay-offline", element: ExaPayOfflineOperationsPage },
   "/admin/campaigns": { key: "campaigns", element: ContentManagerPage },
   "/admin/kyc": { key: "kyc", element: ModulePage },
   "/admin/treasury": { key: "treasury", element: ModulePage },

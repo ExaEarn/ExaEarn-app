@@ -59,7 +59,25 @@ class FiatController extends Controller
                 ->where('user_id', $request->user()->id)
                 ->where('status', 'ACTIVE')
                 ->orderByDesc('updated_at')
-                ->get(),
+                ->get([
+                    'id',
+                    'bank_account_id',
+                    'country',
+                    'currency',
+                    'provider',
+                    'bank_code',
+                    'bank_name',
+                    'masked_account_number',
+                    'verified_account_name',
+                    'verification_status',
+                    'verification_reference',
+                    'whitelisted',
+                    'last_used_at',
+                    'status',
+                    'metadata',
+                    'created_at',
+                    'updated_at',
+                ]),
         ]);
     }
 

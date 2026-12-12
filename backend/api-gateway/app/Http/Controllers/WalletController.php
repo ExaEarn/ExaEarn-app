@@ -18,12 +18,78 @@ use App\Services\PaymentGatewayService;
 use App\Services\TransferService;
 use App\Services\VirtualAccountService;
 use App\Services\WalletService;
+use App\Domain\P2P\Services\P2POperationalReadinessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use RuntimeException;
+use Throwable;
 
 class WalletController extends Controller
 {
+    public function publicBuyCryptoCapabilities(): JsonResponse
+    {
+        $supportedFiat = collect((array) config('swap.supported_fiat', []))
+            ->map(fn (string $code): string => strtoupper($code))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+        $supportedCrypto = collect((array) config('swap.supported_crypto', []))
+            ->map(fn (string $code): string => strtoupper($code))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $methods = $this->fiatMethodCatalog()
+            ->filter(fn (array $method): bool => (bool) ($method['enabled'] ?? false))
+            ->map(fn (array $method): array => [
+                'id' => $method['id'],
+                'name' => $method['name'],
+                'description' => $method['description'],
+                'status' => $method['status'],
+                'enabled' => true,
+                'currencies' => $method['currencies'],
+                'processing_time' => $method['processing_time'],
+                'payment_window_minutes' => $method['payment_window_minutes'],
+                'directions' => $method['id'] === 'card_payment' ? ['buy'] : ['buy', 'sell'],
+            ])
+            ->values();
+
+        try {
+            $p2pReady = app(P2POperationalReadinessService::class)->check()['status'] === 'READY';
+        } catch (Throwable) {
+            $p2pReady = false;
+        }
+
+        if ($p2pReady) {
+            $methods->push([
+                'id' => 'p2p',
+                'name' => 'P2P',
+                'description' => 'Buy or sell with eligible peer-to-peer payment methods.',
+                'status' => 'available',
+                'enabled' => true,
+                'currencies' => $supportedFiat,
+                'processing_time' => 'Varies by merchant',
+                'payment_window_minutes' => null,
+                'directions' => ['buy', 'sell'],
+            ]);
+        }
+
+        return response()->json([
+            'data' => [
+                'fiat_currencies' => $supportedFiat,
+                'crypto_assets' => $supportedCrypto,
+                'payment_methods' => $methods->values()->all(),
+                'defaults' => [
+                    'fiat_currency' => in_array('NGN', $supportedFiat, true) ? 'NGN' : ($supportedFiat[0] ?? null),
+                    'crypto_asset' => in_array('USDT', $supportedCrypto, true) ? 'USDT' : ($supportedCrypto[0] ?? null),
+                ],
+                'limits' => null,
+            ],
+        ]);
+    }
+
     public function balances(Request $request): JsonResponse
     {
         $userId = (int) $request->user()->id;

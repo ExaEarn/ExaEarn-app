@@ -1,0 +1,331 @@
+.launchpad-safety-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 10px 18px;
+  border-bottom: 1px solid rgba(232, 185, 79, .24);
+  background: #111b2a;
+  color: #e8c66f;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.launchpad-standalone-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 14px max(24px, calc((100vw - 1180px) / 2));
+  border-bottom: 1px solid #253247;
+  background: rgba(11, 18, 32, .96);
+  backdrop-filter: blur(12px);
+}
+
+.launchpad-project-list {
+  display: grid;
+  gap: 16px;
+}
+
+.launchpad-launch-status-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+.launchpad-launch-status-column {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #253247;
+  border-radius: 12px;
+  background: #151f30;
+}
+
+.launchpad-launch-status-column > h2 {
+  margin: 0 0 14px;
+  font-size: 18px;
+}
+
+.launchpad-launch-status-column > p {
+  color: #a6b3c6;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.launchpad-launch-status-column article {
+  display: grid;
+  gap: 6px;
+  padding: 13px 0;
+  border-top: 1px solid #253247;
+}
+
+.launchpad-launch-status-column article span,
+.launchpad-launch-status-column article small {
+  color: #a6b3c6;
+  font-size: 12px;
+}
+
+.launchpad-launch-status-column article a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #e8b94f;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.launchpad-project-card {
+  padding: 24px;
+  border: 1px solid #253247;
+  border-radius: 12px;
+  background: #151f30;
+}
+
+.launchpad-project-card > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.launchpad-project-card h2 {
+  margin: 10px 0 0;
+}
+
+.launchpad-project-card > header > span,
+.launchpad-project-card > p,
+.launchpad-project-tokenomics span,
+.launchpad-project-allocations span,
+.launchpad-project-allocations small,
+.launchpad-project-disclosure {
+  color: #a6b3c6;
+}
+
+.launchpad-project-tokenomics {
+  display: grid;
+  gap: 5px;
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid #253247;
+  border-radius: 9px;
+  background: #0b1220;
+}
+
+.launchpad-project-allocations {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.launchpad-project-allocations > div {
+  display: grid;
+  grid-template-columns: minmax(110px, .7fr) 1fr;
+  gap: 5px 16px;
+  padding: 13px 15px;
+  border: 1px solid #253247;
+  border-radius: 8px;
+}
+
+.launchpad-project-allocations small {
+  grid-column: 1 / -1;
+}
+
+.launchpad-project-disclosure {
+  display: block;
+  margin-top: 18px;
+}
+
+.launchpad-application-form {
+  display: grid;
+  gap: 22px;
+  padding: 24px;
+  border: 1px solid #253247;
+  border-radius: 12px;
+  background: #151f30;
+}
+
+.launchpad-application-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.launchpad-application-grid label,
+.launchpad-vesting-row label {
+  display: grid;
+  gap: 7px;
+  color: #dfe5ef;
+  font-size: 13px;
+}
+
+.launchpad-application-grid input,
+.launchpad-application-grid textarea,
+.launchpad-vesting-row input {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #34445a;
+  border-radius: 8px;
+  background: #0b1220;
+  color: #fff;
+  font: inherit;
+}
+
+.launchpad-application-grid textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+
+.launchpad-application-grid small {
+  color: #fca5a5;
+}
+
+.launchpad-application-wide {
+  grid-column: 1 / -1;
+}
+
+.launchpad-vesting-fieldset {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 18px;
+  border: 1px solid #34445a;
+  border-radius: 9px;
+}
+
+.launchpad-vesting-fieldset legend {
+  padding: 0 7px;
+  color: #e8b94f;
+  font-weight: 700;
+}
+
+.launchpad-vesting-fieldset > p,
+.launchpad-application-disclosure {
+  margin: 0;
+  color: #a6b3c6;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.launchpad-vesting-row {
+  display: grid;
+  grid-template-columns: 130px minmax(90px, .5fr) minmax(180px, 1.5fr);
+  align-items: end;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #253247;
+}
+
+.launchpad-vesting-row > strong {
+  padding-bottom: 12px;
+}
+
+.launchpad-allocation-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.launchpad-allocation-total .is-valid {
+  color: #4ade80;
+}
+
+.launchpad-allocation-total .is-invalid {
+  color: #fca5a5;
+}
+
+.launchpad-application-form button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.launchpad-project-list .public-launchpad-status {
+  text-transform: uppercase;
+}
+
+.launchpad-standalone-header .public-launchpad-nav {
+  min-width: 0;
+}
+
+.launchpad-standalone-header .public-launchpad-nav a {
+  white-space: nowrap;
+}
+
+.launchpad-standalone-header .public-launchpad-sign-in {
+  white-space: nowrap;
+}
+
+.public-launchpad-footer nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+@media (max-width: 900px) {
+  .launchpad-standalone-header {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .launchpad-standalone-header .public-launchpad-nav {
+    order: 3;
+    width: 100%;
+    flex-basis: 100%;
+  }
+
+  .launchpad-vesting-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .launchpad-vesting-row > strong {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .launchpad-safety-banner {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .launchpad-standalone-header {
+    padding: 12px 14px;
+  }
+
+  .launchpad-project-card {
+    padding: 18px;
+  }
+
+  .launchpad-project-card > header {
+    flex-direction: column;
+  }
+
+  .launchpad-project-allocations > div {
+    grid-template-columns: 1fr;
+  }
+
+  .launchpad-application-form {
+    padding: 16px;
+  }
+
+  .launchpad-application-grid,
+  .launchpad-vesting-row {
+    grid-template-columns: 1fr;
+  }
+
+  .launchpad-launch-status-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .launchpad-application-wide,
+  .launchpad-vesting-row > strong {
+    grid-column: auto;
+  }
+}

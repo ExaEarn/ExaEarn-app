@@ -15,6 +15,16 @@ class DeveloperRealtimeAuthorityController extends Controller
 
     public function transportAuthorize(Request $request): JsonResponse
     {
+        return $this->authorizeSessionRequest($request);
+    }
+
+    public function authorizeRealtimeSession(Request $request): JsonResponse
+    {
+        return $this->authorizeSessionRequest($request);
+    }
+
+    private function authorizeSessionRequest(Request $request): JsonResponse
+    {
         $data=$request->validate(['session_id'=>['required','string','max:160'],'environment'=>['required','in:sandbox,production']]);
         try{return response()->json(['data'=>$this->realtime->authorizeTransport($data['session_id'],$data['environment'])]);}
         catch(\Throwable){return response()->json(['error'=>['code'=>'REALTIME_AUTH_DENIED']],403);}

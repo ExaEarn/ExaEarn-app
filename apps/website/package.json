@@ -10,18 +10,22 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5174",
-    "build": "vite build",
+    "build": "node scripts/generate-sitemap.mjs && vite build && node scripts/generate-localized-pages.mjs",
     "start": "vite preview --host 127.0.0.1 --port 4174",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:i18n": "node scripts/test-locales.mjs"
   },
   "dependencies": {
     "@exaearn/config": "workspace:^",
     "@vitejs/plugin-react": "^5.1.1",
+    "flag-icons": "^7.6.0",
     "framer-motion": "^12.40.0",
+    "i18next": "^27.2.10",
     "lucide-react": "^0.574.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "react-i18next": "^18.0.3",
     "vite": "^6.4.3"
   },
   "devDependencies": {

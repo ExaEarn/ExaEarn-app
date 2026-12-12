@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Modal,
   RefreshControl,
@@ -13,15 +13,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AnimatedPressable } from "../components/AnimatedPressable";
 import { useAuth } from "../context/AuthContext";
+import {
+  dashboardMarketWatchlistKey,
+  readDashboardMarketWatchlist,
+  writeDashboardMarketWatchlist,
+} from "../services/dashboardMarketWatchlist";
 import { colors, fonts } from "../theme/colors";
 
 type MarketScreenProps = {
   fontsReady: boolean;
   onBack: () => void;
-  onOpenTrade?: () => void;
+  onOpenTrade?: (pair?: string, side?: "buy" | "sell") => void;
   onOpenFutures?: () => void;
   onOpenP2P?: () => void;
-  onOpenCrypto?: () => void;
+  onOpenAssets?: () => void;
 };
 
 type RawMarketPayload = Record<string, unknown>;
@@ -35,13 +40,12 @@ type MarketPair = {
   volume: string;
   favorite: boolean;
   source: string;
-  fiat?: number;
+  tradeable: boolean;
 };
 
-const topTabs = ["Favorites", "Market", "Discover", "..."] as const;
+const topTabs = ["Favorites", "Market", "Discover"] as const;
 const marketTabs = ["Crypto", "Spot", "Futures", "P2P"] as const;
 const quickChips = ["XRP", "USDT", "BTC"] as const;
-const rowHeights = [36, 48, 42, 62, 54, 74, 66];
 
 function compactVolume(value: unknown) {
   const numericValue = Number(value);
@@ -68,9 +72,9 @@ function normalizeMarket(item: RawMarketPayload, favorite = false): MarketPair {
     last: Number.isFinite(last) ? last : 0,
     change24h: Number.isFinite(change24h) ? change24h : 0,
     volume: typeof item.volume === "string" ? item.volume : compactVolume(item.quote_volume_24h ?? item.volume),
-    favorite: Boolean(item.favorite ?? favorite),
+    favorite: Boolean(item.favorite || favorite),
     source: String(item.source || "api"),
-    fiat: Number.isFinite(last) ? last : 0,
+    tradeable: item.can_trade === true,
   };
 }
 
@@ -90,33 +94,65 @@ function formatPrice(value: number) {
   return value.toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 6 });
 }
 
-function sparkHeights(pair: string) {
-  const seed = pair.split("").reduce((sum, char) => sum + char.charCodeAt(0), 0);
-  return rowHeights.map((value, index) => Math.max(18, Math.min(86, value + ((seed + index * 11) % 10) - 5)));
-}
-
 export default function MarketScreen({
   fontsReady,
   onBack,
   onOpenTrade,
   onOpenFutures,
   onOpenP2P,
-  onOpenCrypto,
+  onOpenAssets,
 }: MarketScreenProps) {
   const insets = useSafeAreaInsets();
-  const { request } = useAuth();
+  const { requestPublic, user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
+  const [marketError, setMarketError] = useState("");
   const [pairs, setPairs] = useState<MarketPair[]>([]);
-  const [fiat, setFiat] = useState<"USD" | "NGN">("USD");
+  const [favoritePairs, setFavoritePairs] = useState<string[]>([]);
+  const [favoritesReady, setFavoritesReady] = useState(false);
+  const [favoriteError, setFavoriteError] = useState("");
+  const [activeTopTab, setActiveTopTab] = useState<(typeof topTabs)[number]>("Market");
+  const [quoteFilter, setQuoteFilter] = useState("ALL");
   const [searchTerm, setSearchTerm] = useState("");
   const [activeChip, setActiveChip] = useState<(typeof quickChips)[number] | "">("");
   const [sortBy, setSortBy] = useState<"last" | "change24h" | "volume">("last");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [activeSubTab, setActiveSubTab] = useState<(typeof marketTabs)[number]>("Spot");
+  const [activeSubTab, setActiveSubTab] = useState<(typeof marketTabs)[number]>("Crypto");
   const [selectedPair, setSelectedPair] = useState<MarketPair | null>(null);
-  const [chartPair, setChartPair] = useState<MarketPair | null>(null);
+  const [quoteSelectorVisible, setQuoteSelectorVisible] = useState(false);
+  const accountId = user?.id ?? user?.user_id ?? user?.uid ?? user?.unique_user_id;
+  const watchlistKey = accountId == null ? null : dashboardMarketWatchlistKey(String(accountId));
+
+  useEffect(() => {
+    let active = true;
+    setFavoritesReady(false);
+    setFavoritePairs([]);
+    setFavoriteError("");
+    if (!watchlistKey) {
+      setFavoritesReady(true);
+      return () => { active = false; };
+    }
+
+    void readDashboardMarketWatchlist(watchlistKey)
+      .then((storedPairs) => {
+        if (active) setFavoritePairs(storedPairs);
+      })
+      .catch((error: unknown) => {
+        if (active) setFavoriteError(error instanceof Error ? error.message : "The market watchlist could not be loaded.");
+      })
+      .finally(() => {
+        if (active) setFavoritesReady(true);
+      });
+
+    return () => { active = false; };
+  }, [watchlistKey]);
+
+  useEffect(() => {
+    if (!favoritesReady || !watchlistKey || favoriteError) return;
+    void writeDashboardMarketWatchlist(watchlistKey, favoritePairs).catch((error: unknown) => {
+      setFavoriteError(error instanceof Error ? error.message : "The market watchlist could not be saved.");
+    });
+  }, [favoriteError, favoritePairs, favoritesReady, watchlistKey]);
 
   const handleSubTabChange = (tab: (typeof marketTabs)[number]) => {
     setActiveSubTab(tab);
@@ -130,46 +166,57 @@ export default function MarketScreen({
       onOpenP2P?.();
       return;
     }
-
-    if (tab === "Crypto") {
-      onOpenCrypto?.();
-    }
   };
 
-  const loadMarkets = async () => {
+  const loadMarkets = useCallback(async () => {
     setLoading(true);
     try {
-      const payload = await request<{ data?: RawMarketPayload[] }>("/api/v1/market/tickers", { method: "GET" });
-      const data = Array.isArray(payload.data) ? payload.data : [];
-      if (data.length) {
-        setPairs((previous) => {
-          const favorites = new Map(previous.map((item) => [item.pair, item.favorite]));
-          return data.map((item) => {
-            const normalized = normalizeMarket(item);
-            return normalizeMarket(item, favorites.get(normalized.pair));
-          });
-        });
-        setOffline(false);
-      } else {
-        setOffline(true);
+      const [activeMarkets, referenceMarkets] = await Promise.allSettled([
+        requestPublic<{ data?: RawMarketPayload[] }>("/api/v1/market/tickers", { method: "GET" }),
+        requestPublic<{ data?: RawMarketPayload[] }>("/api/v1/market/reference-tickers", { method: "GET" }),
+      ]);
+      const combined = new Map<string, RawMarketPayload>();
+      if (referenceMarkets.status === "fulfilled" && Array.isArray(referenceMarkets.value.data)) {
+        referenceMarkets.value.data.forEach((item) => combined.set(normalizeMarket(item).pair, item));
       }
-    } catch {
+      if (activeMarkets.status === "fulfilled" && Array.isArray(activeMarkets.value.data)) {
+        activeMarkets.value.data.forEach((item) => combined.set(normalizeMarket(item).pair, item));
+      }
+      const data = [...combined.values()];
+      setPairs(data.map((item) => normalizeMarket(item)));
+      const unavailable = data.length === 0
+        && (activeMarkets.status === "rejected" || referenceMarkets.status === "rejected");
+      setOffline(unavailable);
+      setMarketError(unavailable ? "Market data could not be loaded. Pull down to retry." : "");
+    } catch (error: unknown) {
       setOffline(true);
+      setPairs([]);
+      setMarketError(error instanceof Error ? error.message : "Unable to load market data.");
     } finally {
       setLoading(false);
     }
-  };
+  }, [requestPublic]);
 
   useEffect(() => {
     void loadMarkets();
-  }, []);
+  }, [loadMarkets]);
 
+  const marketPairs = useMemo(
+    () => pairs.map((item) => ({ ...item, favorite: favoritePairs.includes(item.pair) })),
+    [favoritePairs, pairs],
+  );
+  const quoteAssets = useMemo(
+    () => [...new Set(marketPairs.map((item) => item.quote))].sort(),
+    [marketPairs],
+  );
   const filteredPairs = useMemo(() => {
     const normalizedSearch = searchTerm.trim().toLowerCase();
 
-    return [...pairs]
+    return [...marketPairs]
       .filter((item) => {
-        if (favoritesOnly && !item.favorite) return false;
+        if (activeTopTab === "Favorites" && !item.favorite) return false;
+        if (activeSubTab === "Spot" && !item.tradeable) return false;
+        if (quoteFilter !== "ALL" && item.quote !== quoteFilter) return false;
         if (activeChip && !item.pair.includes(activeChip)) return false;
         if (!normalizedSearch) return true;
         return (
@@ -184,10 +231,21 @@ export default function MarketScreen({
         if (sortBy === "volume") return (parseVolumeToNumber(left.volume) - parseVolumeToNumber(right.volume)) * direction;
         return (left.last - right.last) * direction;
       });
-  }, [activeChip, favoritesOnly, pairs, searchTerm, sortBy, sortDirection]);
+  }, [activeChip, activeSubTab, activeTopTab, marketPairs, quoteFilter, searchTerm, sortBy, sortDirection]);
 
   const toggleFavorite = (pairKey: string) => {
-    setPairs((previous) => previous.map((item) => (item.pair === pairKey ? { ...item, favorite: !item.favorite } : item)));
+    setFavoriteError("");
+    setFavoritePairs((previous) => previous.includes(pairKey)
+      ? previous.filter((pair) => pair !== pairKey)
+      : [...previous, pairKey]);
+  };
+
+  const handleTopTabChange = (tab: (typeof topTabs)[number]) => {
+    setActiveTopTab(tab);
+    if (tab === "Discover") {
+      setSortBy("change24h");
+      setSortDirection("desc");
+    }
   };
 
   if (!fontsReady) {
@@ -198,28 +256,36 @@ export default function MarketScreen({
     <View style={styles.screen}>
       <View style={[styles.headerShell, { paddingTop: insets.top + 16 }]}> 
         <View style={styles.headerRow}>
-          <Text style={styles.headerTitle}>Market</Text>
+          <View style={styles.headerTitleGroup}>
+            <AnimatedPressable
+              style={styles.iconActionButton}
+              onPress={onBack}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+            >
+              <Ionicons name="chevron-back" size={18} color="#9aa4b2" />
+            </AnimatedPressable>
+            <Text style={styles.headerTitle}>Market</Text>
+          </View>
           <View style={styles.headerActions}>
             <AnimatedPressable
               style={styles.smallActionButton}
-              onPress={() => setFiat((previous) => (previous === "USD" ? "NGN" : "USD"))}
+              onPress={() => setQuoteSelectorVisible(true)}
+              accessibilityLabel="Select quote asset"
             >
-              <Text style={styles.smallActionText}>{fiat}</Text>
+              <Text style={styles.smallActionText}>Quote: {quoteFilter === "ALL" ? "ALL" : quoteFilter}</Text>
             </AnimatedPressable>
-            <AnimatedPressable style={styles.iconActionButton} onPress={() => setChartPair(filteredPairs[0] ?? null)}>
-              <Ionicons name="bar-chart-outline" size={16} color="#9aa4b2" />
-            </AnimatedPressable>
-            <AnimatedPressable style={styles.iconActionButton}>
-              <Ionicons name="options-outline" size={16} color="#9aa4b2" />
+            <AnimatedPressable style={styles.iconActionButton} onPress={() => void loadMarkets()} disabled={loading} accessibilityLabel="Refresh markets">
+              <Ionicons name="refresh-outline" size={16} color="#9aa4b2" />
             </AnimatedPressable>
           </View>
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.topHeaderTabsRow}>
           {topTabs.map((tab) => (
-            <AnimatedPressable key={tab} style={styles.topHeaderTabButton}>
-              <Text style={[styles.topHeaderTabText, tab === "Market" ? styles.topHeaderTabTextActive : null]}>{tab}</Text>
-              {tab === "Market" ? <View style={styles.topHeaderUnderline} /> : null}
+            <AnimatedPressable key={tab} onPress={() => handleTopTabChange(tab)} style={styles.topHeaderTabButton}>
+              <Text style={[styles.topHeaderTabText, tab === activeTopTab ? styles.topHeaderTabTextActive : null]}>{tab}</Text>
+              {tab === activeTopTab ? <View style={styles.topHeaderUnderline} /> : null}
             </AnimatedPressable>
           ))}
         </ScrollView>
@@ -240,8 +306,16 @@ export default function MarketScreen({
       {offline ? (
         <View style={styles.offlineBanner}>
           <Ionicons name="cloud-offline-outline" size={14} color="#ffde7a" />
-          <Text style={styles.offlineBannerText}>Offline - using cached data</Text>
+          <Text style={styles.offlineBannerText}>{marketError || "Live market data is unavailable. Pull to retry."}</Text>
         </View>
+      ) : null}
+      {marketPairs.some((item) => item.source === "EXTERNAL_REFERENCE") ? (
+        <Text style={styles.referenceNotice}>Reference prices are for tracking only; trading requires an activated ExaEarn market.</Text>
+      ) : null}
+      {favoriteError || (!watchlistKey && favoritesReady) ? (
+        <Text style={styles.favoriteNotice}>
+          {favoriteError || "Sign in to save favorites to your account."}
+        </Text>
       ) : null}
 
       <View style={styles.filterShell}>
@@ -268,11 +342,11 @@ export default function MarketScreen({
           ))}
 
           <AnimatedPressable
-            onPress={() => setFavoritesOnly((previous) => !previous)}
-            style={[styles.favoritesChip, favoritesOnly ? styles.favoritesChipActive : null]}
+            onPress={() => setActiveTopTab((previous) => previous === "Favorites" ? "Market" : "Favorites")}
+            style={[styles.favoritesChip, activeTopTab === "Favorites" ? styles.favoritesChipActive : null]}
           >
-            <Ionicons name={favoritesOnly ? "star" : "star-outline"} size={13} color={favoritesOnly ? "#ffffff" : "#9aa4b2"} />
-            <Text style={[styles.favoritesChipText, favoritesOnly ? styles.favoritesChipTextActive : null]}>Favorites</Text>
+            <Ionicons name={activeTopTab === "Favorites" ? "star" : "star-outline"} size={13} color={activeTopTab === "Favorites" ? "#ffffff" : "#9aa4b2"} />
+            <Text style={[styles.favoritesChipText, activeTopTab === "Favorites" ? styles.favoritesChipTextActive : null]}>Favorites</Text>
           </AnimatedPressable>
         </ScrollView>
 
@@ -317,15 +391,20 @@ export default function MarketScreen({
               <PairRow
                 key={item.pair}
                 item={item}
-                fiat={fiat}
                 onOpenDetails={setSelectedPair}
                 onToggleFavorite={toggleFavorite}
-                onOpenChart={setChartPair}
+                favoriteDisabled={!favoritesReady}
               />
             ))
           ) : (
             <View style={styles.emptyState}>
-              <Text style={styles.emptyStateText}>No markets found. Try clearing filters.</Text>
+              <Text style={styles.emptyStateText}>
+                {activeTopTab === "Favorites"
+                  ? "No favorites yet. Tap the star on any market to save it."
+                  : activeSubTab === "Spot"
+                    ? "No active Spot markets are currently available."
+                    : "No markets found. Try clearing filters."}
+              </Text>
             </View>
           )}
         </View>
@@ -334,10 +413,10 @@ export default function MarketScreen({
       <View style={[styles.bottomNavShell, { paddingBottom: insets.bottom }]}> 
         <View style={styles.bottomNav}>
           <BottomNavItem label="Home" icon="home-outline" active={false} onPress={onBack} />
-          <BottomNavItem label="Markets" icon="bar-chart-outline" active />
+          <BottomNavItem label="Markets" icon="bar-chart-outline" active onPress={() => { setActiveTopTab("Market"); setActiveSubTab("Crypto"); }} />
           <BottomNavItem label="Trade" icon="diamond-outline" active={false} onPress={onOpenTrade} />
           <BottomNavItem label="Futures" icon="stats-chart-outline" active={false} onPress={onOpenFutures} />
-          <BottomNavItem label="Assets" icon="wallet-outline" active={false} />
+          <BottomNavItem label="Assets" icon="wallet-outline" active={false} onPress={onOpenAssets} />
         </View>
       </View>
 
@@ -352,60 +431,93 @@ export default function MarketScreen({
             </View>
             <Text style={styles.modalDescription}>Choose an action for this market.</Text>
             <View style={styles.modalActionRow}>
-              <AnimatedPressable
-                style={styles.modalPrimaryAction}
-                onPress={() => {
-                  setSelectedPair(null);
-                  onOpenTrade?.();
-                }}
-              >
-                <Text style={styles.modalPrimaryActionText}>Trade</Text>
-              </AnimatedPressable>
-              <AnimatedPressable style={styles.modalBuyAction}><Text style={styles.modalBuyText}>Buy</Text></AnimatedPressable>
-              <AnimatedPressable style={styles.modalSellAction}><Text style={styles.modalSellText}>Sell</Text></AnimatedPressable>
+              {selectedPair?.tradeable ? (
+                <>
+                  <AnimatedPressable
+                    style={styles.modalPrimaryAction}
+                    onPress={() => {
+                      const pair = selectedPair.pair;
+                      setSelectedPair(null);
+                      onOpenTrade?.(pair);
+                    }}
+                  >
+                    <Text style={styles.modalPrimaryActionText}>Trade</Text>
+                  </AnimatedPressable>
+                  <AnimatedPressable
+                    style={styles.modalBuyAction}
+                    onPress={() => {
+                      const pair = selectedPair.pair;
+                      setSelectedPair(null);
+                      onOpenTrade?.(pair, "buy");
+                    }}
+                  >
+                    <Text style={styles.modalBuyText}>Buy</Text>
+                  </AnimatedPressable>
+                  <AnimatedPressable
+                    style={styles.modalSellAction}
+                    onPress={() => {
+                      const pair = selectedPair.pair;
+                      setSelectedPair(null);
+                      onOpenTrade?.(pair, "sell");
+                    }}
+                  >
+                    <Text style={styles.modalSellText}>Sell</Text>
+                  </AnimatedPressable>
+                </>
+              ) : (
+                <Text style={styles.modalDescription}>This reference market is read-only and cannot be traded on ExaEarn.</Text>
+              )}
             </View>
           </View>
         </View>
       </Modal>
 
-      <Modal visible={Boolean(chartPair)} transparent animationType="fade" onRequestClose={() => setChartPair(null)}>
+      <Modal visible={quoteSelectorVisible} transparent animationType="fade" onRequestClose={() => setQuoteSelectorVisible(false)}>
         <View style={styles.modalBackdrop}>
-          <View style={styles.chartModal}>
+          <View style={styles.tradeModal}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>{chartPair?.pair} Mini Chart</Text>
-              <AnimatedPressable onPress={() => setChartPair(null)} style={styles.modalCloseButton}>
+              <Text style={styles.modalTitle}>Quote asset</Text>
+              <AnimatedPressable onPress={() => setQuoteSelectorVisible(false)} style={styles.modalCloseButton}>
                 <Ionicons name="close-outline" size={16} color="#9aa4b2" />
               </AnimatedPressable>
             </View>
-            <View style={styles.chartCanvas}>
-              <View style={styles.chartBarsRow}>
-                {(chartPair ? sparkHeights(chartPair.pair) : rowHeights).map((height, index) => (
-                  <View key={index} style={[styles.chartBar, { height: `${height}%` }]} />
-                ))}
-              </View>
+            <Text style={styles.modalDescription}>Filter by the asset used to quote each market. Prices are shown as provided; no fiat conversion is applied.</Text>
+            <View style={styles.quoteOptions}>
+              {["ALL", ...quoteAssets].map((quote) => (
+                <AnimatedPressable
+                  key={quote}
+                  onPress={() => {
+                    setQuoteFilter(quote);
+                    setQuoteSelectorVisible(false);
+                  }}
+                  style={[styles.quoteOption, quoteFilter === quote ? styles.quoteOptionActive : null]}
+                >
+                  <Text style={[styles.quoteOptionText, quoteFilter === quote ? styles.quoteOptionTextActive : null]}>
+                    {quote === "ALL" ? "All quotes" : quote}
+                  </Text>
+                </AnimatedPressable>
+              ))}
             </View>
           </View>
         </View>
       </Modal>
+
     </View>
   );
 }
 
 function PairRow({
   item,
-  fiat,
   onOpenDetails,
   onToggleFavorite,
-  onOpenChart,
+  favoriteDisabled,
 }: {
   item: MarketPair;
-  fiat: "USD" | "NGN";
   onOpenDetails: (pair: MarketPair) => void;
   onToggleFavorite: (pairKey: string) => void;
-  onOpenChart: (pair: MarketPair) => void;
+  favoriteDisabled: boolean;
 }) {
   const changePositive = item.change24h >= 0;
-  const fiatSymbol = fiat === "NGN" ? "NGN " : "$";
 
   return (
     <View style={styles.rowOuter}>
@@ -423,7 +535,7 @@ function PairRow({
 
           <View style={styles.rowPrices}>
             <Text style={styles.rowPrice}>{formatPrice(item.last)}</Text>
-            <Text style={styles.rowFiat}>{fiatSymbol}{formatPrice(item.fiat ?? item.last)}</Text>
+            <Text style={styles.rowFiat}>{item.quote}</Text>
           </View>
         </View>
 
@@ -434,6 +546,7 @@ function PairRow({
                 event.stopPropagation();
                 onToggleFavorite(item.pair);
               }}
+              disabled={favoriteDisabled}
               style={styles.favoriteIconButton}
             >
               <Ionicons name={item.favorite ? "star" : "star-outline"} size={15} color={item.favorite ? "#ffb900" : "#9aa4b2"} />
@@ -444,15 +557,6 @@ function PairRow({
             <Text style={[styles.rowChangePill, changePositive ? styles.rowChangePositive : styles.rowChangeNegative]}>
               {changePositive ? "+" : ""}{item.change24h.toFixed(2)}%
             </Text>
-            <AnimatedPressable
-              onPress={(event) => {
-                event.stopPropagation();
-                onOpenChart(item);
-              }}
-              style={styles.chartIconButton}
-            >
-              <Ionicons name="bar-chart-outline" size={14} color="#9aa4b2" />
-            </AnimatedPressable>
           </View>
         </View>
       </AnimatedPressable>
@@ -510,6 +614,7 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  headerTitleGroup: { flexDirection: "row", alignItems: "center", gap: 8 },
   headerTitle: { color: "#ffffff", fontFamily: fonts.display, fontSize: 22 },
   headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   smallActionButton: {
@@ -562,6 +667,16 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   offlineBannerText: { color: "#ffde7a", fontFamily: fonts.body, fontSize: 11 },
+  referenceNotice: {
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    color: "#c5b47d",
+    backgroundColor: "#0b0f18",
+    fontFamily: fonts.body,
+    fontSize: 10,
+    lineHeight: 14,
+  },
+  favoriteNotice: { paddingHorizontal: 16, paddingVertical: 7, color: "#fca5a5", backgroundColor: "#0b0f18", fontFamily: fonts.body, fontSize: 10, lineHeight: 14 },
   filterShell: {
     borderBottomWidth: 1,
     borderBottomColor: "rgba(255,255,255,0.1)",
@@ -667,7 +782,6 @@ const styles = StyleSheet.create({
   },
   rowChangePositive: { color: "#6ef3a9", backgroundColor: "rgba(24,192,108,0.2)" },
   rowChangeNegative: { color: "#ff93a0", backgroundColor: "rgba(255,91,107,0.2)" },
-  chartIconButton: { width: 24, height: 24, alignItems: "center", justifyContent: "center" },
   emptyState: {
     marginHorizontal: 16,
     marginTop: 8,
@@ -694,11 +808,15 @@ const styles = StyleSheet.create({
   bottomNavLabelActive: { color: "#ffffff" },
   modalBackdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.60)", padding: 16 },
   tradeModal: { width: "100%", maxWidth: 380, alignSelf: "center", borderRadius: 18, borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", backgroundColor: "#0f1720", padding: 16 },
-  chartModal: { width: "100%", maxWidth: 380, alignSelf: "center", borderRadius: 18, borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", backgroundColor: "#0f1720", padding: 16 },
   modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   modalTitle: { color: "#ffffff", fontFamily: fonts.semibold, fontSize: 16 },
   modalCloseButton: { width: 28, height: 28, borderRadius: 8, borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
   modalDescription: { color: "#9aa4b2", fontFamily: fonts.body, fontSize: 13, marginTop: 8 },
+  quoteOptions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 16 },
+  quoteOption: { borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", backgroundColor: "#111d2b", paddingHorizontal: 14, paddingVertical: 9 },
+  quoteOptionActive: { borderColor: "transparent", backgroundColor: "#6b2cff" },
+  quoteOptionText: { color: "#9aa4b2", fontFamily: fonts.semibold, fontSize: 12 },
+  quoteOptionTextActive: { color: "#ffffff" },
   modalActionRow: { flexDirection: "row", gap: 8, marginTop: 14 },
   modalPrimaryAction: { flex: 1, borderRadius: 10, backgroundColor: "#6b2cff", alignItems: "center", paddingVertical: 11 },
   modalPrimaryActionText: { color: "#ffffff", fontFamily: fonts.semibold, fontSize: 12 },
@@ -706,9 +824,6 @@ const styles = StyleSheet.create({
   modalSellAction: { flex: 1, borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,91,107,0.35)", backgroundColor: "rgba(255,91,107,0.10)", alignItems: "center", paddingVertical: 11 },
   modalBuyText: { color: "#79f2b4", fontFamily: fonts.semibold, fontSize: 12 },
   modalSellText: { color: "#ff9aa8", fontFamily: fonts.semibold, fontSize: 12 },
-  chartCanvas: { marginTop: 14, height: 144, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,255,255,0.10)", backgroundColor: "#111d2b", padding: 12 },
-  chartBarsRow: { flex: 1, flexDirection: "row", alignItems: "flex-end", gap: 4 },
-  chartBar: { flex: 1, borderTopLeftRadius: 999, borderTopRightRadius: 999, backgroundColor: colors.auric500 },
   skeletonPulse: { opacity: 0.7 },
   skeletonIdentity: { flexDirection: "row", alignItems: "center", gap: 8 },
   skeletonBadge: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.08)" },

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowLeft, ChevronRight, CircleDollarSign, CreditCard, Eye,
-  LockKeyhole, LoaderCircle, MoreHorizontal, ShieldAlert,
+  ArrowLeft, Ban, Check, ChevronRight, CircleDollarSign, CreditCard, Eye,
+  LockKeyhole, LoaderCircle, MoreHorizontal, RefreshCw, ShieldAlert,
   ShieldCheck, SlidersHorizontal, Sparkles, WalletCards, X,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
@@ -19,7 +19,7 @@ function money(value, currency = "USD") {
 
 function idem(prefix) { return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`; }
 
-export default function ExaCardPage({ onBack }) {
+export default function ExaCardPage({ onBack, initialProductCode = "" }) {
   const { request } = useAuth();
   const [products, setProducts] = useState([]);
   const [cards, setCards] = useState([]);
@@ -35,8 +35,6 @@ export default function ExaCardPage({ onBack }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [sheet, setSheet] = useState("");
-  const [selectedActivity, setSelectedActivity] = useState(null);
-  const [unloadAmount, setUnloadAmount] = useState("");
   const [activityFilter, setActivityFilter] = useState("All");
   const [realtimeState, setRealtimeState] = useState("connecting");
   const selectedCard = useMemo(() => cards.find((card) => card.card_uuid === selectedCardUuid) || cards[0], [cards, selectedCardUuid]);
@@ -56,6 +54,13 @@ export default function ExaCardPage({ onBack }) {
     }).catch((loadError) => mounted && setError(loadError.message || "We couldn't load your ExaCard."));
     return () => { mounted = false; };
   }, [request]);
+
+  useEffect(() => {
+    if (!initialProductCode || !products.length) return;
+    if (products.some((item) => item.product_code === initialProductCode)) {
+      setSelectedProduct(initialProductCode);
+    }
+  }, [initialProductCode, products]);
 
   useEffect(() => {
     if (!selectedCard?.card_uuid) return undefined;
@@ -104,18 +109,11 @@ export default function ExaCardPage({ onBack }) {
   async function toggleFreeze() {
     if (!selectedCard) return;
     const frozen = ["FROZEN", "BLOCKED"].includes(String(selectedCard.status).toUpperCase());
-    if (!frozen && !window.confirm("Freeze this card? New card payments will be declined until you unfreeze it.")) return;
     await runAction("freeze", () => frozen ? unfreezeCard(request, selectedCard.card_uuid, "User requested unfreeze.") : freezeCard(request, selectedCard.card_uuid, "User requested temporary freeze."), frozen ? "Card unfrozen." : "Card frozen.");
   }
   async function showDetails() {
     if (!selectedCard) return;
     await runAction("details", () => getCardDetailsToken(request, selectedCard.card_uuid), "Secure card details requested. Follow the provider's secure display flow.");
-  }
-  async function handleUnload() {
-    if (!selectedCard || !unloadAmount) return;
-    await runAction("unload", () => unloadCard(request, selectedCard.card_uuid, { amount: unloadAmount, idempotencyKey: idem("unload-card") }), "Unload submitted.");
-    setUnloadAmount("");
-    setSheet("");
   }
 
   return <main className="min-h-screen bg-[var(--exa-bg-primary)] text-[var(--exa-text-primary)]">
@@ -139,16 +137,14 @@ export default function ExaCardPage({ onBack }) {
           </div>
         </section>
         <section className="mt-10 grid gap-6 lg:grid-cols-[1.25fr_.75fr]">
-          <Panel><div className="section-heading"><div><p className="eyebrow">Activity</p><h2>Recent activity</h2></div><button type="button" className="text-button">View all <ChevronRight className="h-4 w-4" /></button></div><div className="filter-row">{["All", "Completed", "Pending", "Declined"].map((filter) => <button type="button" key={filter} onClick={() => setActivityFilter(filter)} className={activityFilter === filter ? "filter-active" : "filter-button"}>{filter}</button>)}</div><div className="mt-3">{filteredActivity.length ? filteredActivity.slice(0, 8).map((item) => <ActivityRow key={item.transaction_uuid || item.authorization_uuid} item={item} currency={selectedCard.currency} onClick={() => setSelectedActivity(item)} />) : <EmptyInline text="Your card activity will appear here." />}</div></Panel>
+          <Panel><div className="section-heading"><div><p className="eyebrow">Activity</p><h2>Recent activity</h2></div><button type="button" className="text-button">View all <ChevronRight className="h-4 w-4" /></button></div><div className="filter-row">{["All", "Completed", "Pending", "Declined"].map((filter) => <button type="button" key={filter} onClick={() => setActivityFilter(filter)} className={activityFilter === filter ? "filter-active" : "filter-button"}>{filter}</button>)}</div><div className="mt-3">{filteredActivity.length ? filteredActivity.slice(0, 8).map((item) => <ActivityRow key={item.transaction_uuid || item.authorization_uuid} item={item} currency={selectedCard.currency} />) : <EmptyInline text="Your card activity will appear here." />}</div></Panel>
           <div className="space-y-6"><Panel><div className="section-heading"><div><p className="eyebrow">Protection</p><h2>Card controls</h2></div><ShieldCheck className="h-5 w-5 text-[var(--exa-gold-light)]" /></div><Control label="Online payments" enabled={selectedCard.controls?.online} onClick={() => runAction("controls", () => updateCardControls(request, selectedCard.card_uuid, { online: !selectedCard.controls?.online }), "Card control updated.")} busy={busy === "controls"} /><Control label="International payments" enabled={selectedCard.controls?.international} onClick={() => runAction("controls", () => updateCardControls(request, selectedCard.card_uuid, { international: !selectedCard.controls?.international }), "Card control updated.")} busy={busy === "controls"} /><Control label="ATM withdrawals" enabled={selectedCard.controls?.atm} onClick={() => runAction("controls", () => updateCardControls(request, selectedCard.card_uuid, { atm: !selectedCard.controls?.atm }), "Card control updated.")} busy={busy === "controls"} /></Panel><Panel><div className="section-heading"><div><p className="eyebrow">Guardrails</p><h2>Spending limits</h2></div><SlidersHorizontal className="h-5 w-5 text-[var(--exa-gold-light)]" /></div><Limit label="Daily spending" value={selectedCard.limits?.daily} max={selectedCard.limits?.daily} /><Limit label="Monthly spending" value={selectedCard.limits?.monthly} max={selectedCard.limits?.monthly} /><div className="mt-4 flex gap-2"><input aria-label="Daily spending limit" value={dailyLimit} onChange={(event) => setDailyLimit(event.target.value)} placeholder="Daily limit" className="field" /><button type="button" onClick={() => runAction("limits", () => updateCardLimits(request, selectedCard.card_uuid, { daily: dailyLimit }), "Spending limit updated.")} disabled={!dailyLimit || busy === "limits"} className="gold-button px-3">Save</button></div></Panel></div>
         </section>
         {realtimeState === "delayed" && <p className="mt-5 text-sm text-amber-200">Card activity may be temporarily delayed.</p>}
       </>}
     </div>
     {sheet === "fund" && <FundSheet amount={amount} setAmount={setAmount} sourceAsset={sourceAsset} setSourceAsset={setSourceAsset} quote={quote} onQuote={handleQuote} onFund={handleFund} busy={busy} onClose={() => { setSheet(""); setQuote(null); }} />}
-    {sheet === "more" && <MoreSheet onClose={() => setSheet("")} onLost={() => runAction("lost", () => reportCardLostOrStolen(request, selectedCard.card_uuid, "User reported card lost or stolen."), "Card blocked and report recorded.")} onUnload={() => setSheet("unload")} />}
-    {sheet === "unload" && <UnloadSheet amount={unloadAmount} setAmount={setUnloadAmount} onClose={() => setSheet("")} onUnload={handleUnload} busy={busy === "unload"} />}
-    {selectedActivity && <ActivityDetails item={selectedActivity} currency={selectedCard?.currency} onClose={() => setSelectedActivity(null)} />}
+    {sheet === "more" && <MoreSheet onClose={() => setSheet("")} onLost={() => runAction("lost", () => reportCardLostOrStolen(request, selectedCard.card_uuid, "User reported card lost or stolen."), "Card blocked and report recorded.")} onUnload={() => setSheet("fund")} />}
   </main>;
 }
 
@@ -162,8 +158,6 @@ function Stat({ label, value }) { return <div className="stat-box"><p>{label}</p
 function QuickAction({ label, icon: Icon, onClick }) { return <button type="button" onClick={onClick} className="quick-action"><span><Icon className="h-5 w-5" /></span><small>{label}</small></button>; }
 function Control({ label, enabled, onClick, busy }) { return <div className="control-row"><span>{label}<small>{enabled ? "Enabled" : "Disabled"}</small></span><button type="button" aria-label={`${label}: ${enabled ? "Enabled" : "Disabled"}`} onClick={onClick} disabled={busy} className={`toggle ${enabled ? "toggle-on" : ""}`}><span /></button></div>; }
 function Limit({ label, value, max }) { const numeric = Number(value || 0); return <div className="mb-4"><div className="flex justify-between text-sm"><span className="text-[var(--exa-text-secondary)]">{label}</span><strong>{value ? money(value) : "Not set"}</strong></div><div className="limit-track"><span style={{ width: `${max ? Math.min(100, numeric / Number(max) * 100) : 0}%` }} /></div></div>; }
-function ActivityRow({ item, currency, onClick }) { const positive = String(item.type).toUpperCase().includes("FUND") || Number(item.billing_amount || item.amount || 0) < 0; return <button type="button" onClick={onClick} className="activity-row w-full text-left"><span className="merchant-icon"><CreditCard className="h-4 w-4" /></span><span className="min-w-0 flex-1"><strong className="block truncate">{item.merchant || (item.type === "AUTHORIZATION" ? "Card verification" : "Card activity")}</strong><small>{item.created_at ? new Date(item.created_at).toLocaleDateString() : "Recently"}</small></span><span className="text-right"><strong className={positive ? "text-emerald-300" : ""}>{positive ? "+" : "-"}{money(Math.abs(Number(item.billing_amount || item.amount || 0)), item.billing_currency || item.currency || currency)}</strong><small className="block">{item.status}</small></span></button>; }
-function UnloadSheet({ amount, setAmount, onClose, onUnload, busy }) { return <Modal title="Unload card balance" onClose={onClose}><label className="label">Amount<input type="number" min="0" value={amount} onChange={(event) => setAmount(event.target.value)} className="field mt-2" placeholder="Amount to return" /></label><p className="mt-3 text-sm text-[var(--exa-text-secondary)]">Funds return to your ExaEarn funding wallet.</p><button type="button" onClick={onUnload} disabled={!amount || busy} className="gold-button mt-6 w-full">{busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <WalletCards className="h-4 w-4" />} Unload balance</button></Modal>; }
-function ActivityDetails({ item, currency, onClose }) { const amount = Number(item.billing_amount || item.amount || 0); return <Modal title={item.merchant || (item.type === "AUTHORIZATION" ? "Card verification" : "Card activity")} onClose={onClose}><div className="space-y-3"><Line label="Amount" value={money(Math.abs(amount), item.billing_currency || item.currency || currency)} /><Line label="Status" value={item.status || "Unknown"} /><Line label="Date" value={item.created_at ? new Date(item.created_at).toLocaleString() : "Unavailable"} />{item.transaction_uuid && <Line label="Reference" value={item.transaction_uuid} />}</div></Modal>; }
+function ActivityRow({ item, currency }) { const positive = String(item.type).toUpperCase().includes("FUND") || Number(item.billing_amount || item.amount || 0) < 0; return <div className="activity-row"><span className="merchant-icon"><CreditCard className="h-4 w-4" /></span><span className="min-w-0 flex-1"><strong className="block truncate">{item.merchant || (item.type === "AUTHORIZATION" ? "Card verification" : "Card activity")}</strong><small>{item.created_at ? new Date(item.created_at).toLocaleDateString() : "Recently"}</small></span><span className="text-right"><strong className={positive ? "text-emerald-300" : ""}>{positive ? "+" : "-"}{money(Math.abs(Number(item.billing_amount || item.amount || 0)), item.billing_currency || item.currency || currency)}</strong><small className="block">{item.status}</small></span></div>; }
 function EmptyInline({ text }) { return <div className="empty-inline"><CreditCard className="mx-auto mb-2 h-6 w-6" /><p>{text}</p></div>; }
 function Line({ label, value }) { return <div className="flex justify-between gap-3 text-sm"><span className="text-[var(--exa-text-secondary)]">{label}</span><strong>{value}</strong></div>; }

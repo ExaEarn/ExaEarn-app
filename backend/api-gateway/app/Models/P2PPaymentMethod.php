@@ -30,6 +30,7 @@ class P2PPaymentMethod extends Model
         'is_enabled' => 'boolean',
         'is_default' => 'boolean',
         'metadata' => 'array',
+        'account_number' => 'encrypted',
     ];
 
     public function user(): BelongsTo

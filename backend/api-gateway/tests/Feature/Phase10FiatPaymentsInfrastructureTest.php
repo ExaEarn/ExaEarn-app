@@ -18,13 +18,16 @@ use App\Services\Fiat\FiatTreasuryService;
 use App\Services\Fiat\FiatWithdrawalProcessingService;
 use App\Services\Fiat\FiatWithdrawalReserveService;
 use App\Services\Fiat\PaymentProviderHealthService;
+use App\Services\Fiat\PaymentProviderRouter;
 use App\Services\Fiat\PaymentRefundService;
 use App\Services\Fiat\PaymentWebhookService;
 use App\Services\Fiat\ProviderSettlementService;
+use App\Services\Fiat\SandboxPaymentProvider;
 use App\Services\Fiat\VirtualAccountService;
 use App\Services\FinancialDecimal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Tests\TestCase;
@@ -55,9 +58,52 @@ class Phase10FiatPaymentsInfrastructureTest extends TestCase
         $this->assertNotEmpty($banks);
     }
 
+    public function test_unimplemented_live_provider_never_routes_to_sandbox(): void
+    {
+        Config::set('fiat.providers.nomba.state', 'READY');
+
+        try {
+            app(PaymentProviderRouter::class)
+                ->provider('nomba', 'NG', 'NGN', 'account_verification');
+            $this->fail('An unimplemented provider must not resolve to the sandbox adapter.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame(
+                'Payment provider "nomba" has no operational adapter configured.',
+                $exception->getMessage()
+            );
+        }
+
+        app(PaymentProviderRouter::class)->syncConfiguredProviders();
+        $provider = DB::table('payment_provider_accounts')->where('provider', 'nomba')->first();
+        $this->assertSame('ADAPTER_UNAVAILABLE', $provider->state);
+        $this->assertSame([], json_decode($provider->capabilities, true, flags: JSON_THROW_ON_ERROR));
+    }
+
+    public function test_sandbox_provider_is_not_available_outside_local_or_testing(): void
+    {
+        $this->app['env'] = 'production';
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Sandbox payment provider is restricted to local and testing environments.');
+
+        app(PaymentProviderRouter::class)->provider('sandbox');
+    }
+
+    public function test_sandbox_provider_cannot_fabricate_verification_when_called_directly_in_production(): void
+    {
+        $this->app['env'] = 'production';
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Sandbox payment provider is restricted to local and testing environments.');
+
+        app(SandboxPaymentProvider::class)
+            ->verifyAccount('NG', 'NGN', 'SANDBOX001', '1234567890');
+    }
+
     public function test_virtual_account_webhook_detection_and_credit_are_idempotent(): void
     {
         $user = User::factory()->create(['name' => 'Ada Trader']);
+        app(PaymentProviderHealthService::class)->refreshAll();
         $virtual = app(VirtualAccountService::class)->getOrCreate($user, 'NGN', 'NG', 'sandbox');
         $payload = [
             'event_id' => 'evt-deposit-1',
@@ -97,6 +143,7 @@ class Phase10FiatPaymentsInfrastructureTest extends TestCase
 
     public function test_withdrawal_reserves_funds_duplicate_submission_is_safe_and_completion_settles_ledger(): void
     {
+        app(PaymentProviderHealthService::class)->refreshAll();
         $user = User::factory()->create();
         Account::query()->create([
             'owner_type' => 'user',
@@ -115,8 +162,13 @@ class Phase10FiatPaymentsInfrastructureTest extends TestCase
             'bank_name' => 'Sandbox Bank',
             'account_number' => '1234567890',
         ]);
+        $storedBankNumber = DB::table('user_bank_accounts')->where('id', $bank['id'])->first();
+        $this->assertNull($bank['account_number']);
+        $this->assertSame('1234567890', Crypt::decryptString($storedBankNumber->account_number));
+        $this->assertSame(64, strlen($storedBankNumber->account_number_hash));
 
         $first = app(FiatWithdrawalProcessingService::class)->create($user, (int) $bank['id'], 'NGN', '5000', 'withdraw-idem-1', 'sandbox');
+        DB::table('payment_provider_health')->where('provider', 'sandbox')->update(['state' => 'UNHEALTHY']);
         $duplicate = app(FiatWithdrawalProcessingService::class)->create($user, (int) $bank['id'], 'NGN', '5000', 'withdraw-idem-1', 'sandbox');
         $submitted = app(FiatWithdrawalProcessingService::class)->submit($first['withdrawal_id']);
         $submittedAgain = app(FiatWithdrawalProcessingService::class)->submit($first['withdrawal_id']);
@@ -133,6 +185,7 @@ class Phase10FiatPaymentsInfrastructureTest extends TestCase
 
     public function test_failed_withdrawal_releases_reservation_without_debiting_user(): void
     {
+        app(PaymentProviderHealthService::class)->refreshAll();
         $user = User::factory()->create();
         Account::query()->create([
             'owner_type' => 'user',
@@ -156,6 +209,23 @@ class Phase10FiatPaymentsInfrastructureTest extends TestCase
 
         $this->assertSame('FAILED', $failed['status']);
         $this->assertSame('10000.000000000000000000', (string) Account::query()->where('user_id', $user->id)->where('asset', 'NGN')->value('balance'));
+    }
+
+    public function test_new_virtual_account_requires_a_recent_healthy_provider_check(): void
+    {
+        $user = User::factory()->create();
+
+        try {
+            app(VirtualAccountService::class)->getOrCreate($user, 'NGN', 'NG', 'sandbox');
+            $this->fail('A new virtual account must be blocked when provider health is unknown.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame(
+                'Payment provider "sandbox" is not healthy or its health check is stale.',
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertDatabaseMissing('phase10_virtual_accounts', ['user_id' => $user->id]);
     }
 
     public function test_exaearn_pay_capture_and_refund_use_ledger_reversal(): void

@@ -257,10 +257,17 @@ class SupportService
     public function searchKnowledgeBase(string $query = '', string $locale = 'en'): LengthAwarePaginator
     {
         return KbArticle::query()
-            ->with(['category', 'versions' => fn ($q) => $q->latest('version')->limit(1)])
+            ->with('category')
             ->where('status', 'PUBLISHED')
-            ->where('locale', $locale)
-            ->when($query !== '', fn ($q) => $q->where(fn ($inner) => $inner->where('title', 'like', "%{$query}%")->orWhere('summary', 'like', "%{$query}%")->orWhereHas('versions', fn ($v) => $v->where('body', 'like', "%{$query}%"))))
+            // Prefer the requested locale while keeping verified English guidance
+            // discoverable until that article has a published translation.
+            ->whereIn('locale', array_values(array_unique([$locale, 'en'])))
+            ->when($query !== '', fn ($q) => $q->where(fn ($inner) => $inner
+                ->where('title', 'like', "%{$query}%")
+                ->orWhere('slug', 'like', "%{$query}%")
+                ->orWhere('summary', 'like', "%{$query}%")
+                ->orWhereHas('versions', fn ($v) => $v->where('body', 'like', "%{$query}%"))))
+            ->orderByRaw('CASE WHEN locale = ? THEN 0 ELSE 1 END', [$locale])
             ->latest('published_at')
             ->paginate(20);
     }
@@ -356,6 +363,6 @@ class SupportService
             'subject' => $ticket->subject,
             'status' => $ticket->status,
             'deep_link' => '/support',
-        ], $ticket->ticket_number, ['in_app']);
+        ], $ticket->ticket_number);
     }
 }

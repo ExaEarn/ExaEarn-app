@@ -19,6 +19,9 @@ const blockchainService = require('./services/blockchainService');
 const blockchainEventListener = require('./services/blockchainEventListener');
 const DeveloperRealtimeHub = require('./services/developerRealtimeHub');
 const DeveloperRealtimeSubscriber = require('./services/developerRealtimeSubscriber');
+const launchProviderAdapter = require('./launchpad/launchProviderAdapter');
+const { protocolCapabilities } = require('./launchpad/protocolRegistry');
+const { buildTokenFactoryPreview } = require('./launchpad/tokenFactoryService');
 
 const app = express();
 app.use(express.json());
@@ -40,6 +43,28 @@ function verifyServiceSecret(req, res, next) {
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok' });
+});
+
+app.post('/launchpad/preview', verifyServiceSecret, (req, res) => {
+  try {
+    return res.json(launchProviderAdapter.previewLaunch(req.body || {}));
+  } catch (error) {
+    logger.warn('ExaLaunch preview rejected', { error: error.message });
+    return res.status(422).json({ error: error.message });
+  }
+});
+
+app.get('/launchpad/protocols', verifyServiceSecret, (_req, res) => {
+  res.json({ data: protocolCapabilities() });
+});
+
+app.post('/launchpad/token-factory/preview', verifyServiceSecret, (req, res) => {
+  try {
+    return res.json(buildTokenFactoryPreview(req.body || {}));
+  } catch (error) {
+    logger.warn('ExaLaunch token factory preview rejected', { error: error.message });
+    return res.status(422).json({ error: error.message });
+  }
 });
 
 app.post('/contracts/execute', verifyServiceSecret, async (req, res) => {

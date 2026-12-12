@@ -30,6 +30,7 @@ Password-reset account enumeration, reset password-policy drift, active sessions
 | POST | `/api/forgot-password` | Generic canonical reset request, throttled. |
 | POST | `/api/reset-password` | One-time canonical reset, throttled. |
 | POST | `/api/auth/reauthenticate` | Password plus TOTP security confirmation. |
+| POST | `/api/auth/change-password` | Current-password and conditional TOTP verified; other sessions are revoked while the current session remains active. |
 | GET | `/api/auth/sessions` | Canonical tokens and known devices. |
 | DELETE | `/api/auth/sessions/{tokenId}` | Owner-scoped session revocation with recent auth. |
 | POST | `/api/auth/logout-all` | Revoke all sessions/tokens with recent auth. |

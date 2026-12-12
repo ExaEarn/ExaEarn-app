@@ -18,13 +18,16 @@ export type ExaCard = {
   currency?: string;
   network?: string;
   last_four?: string;
+  nickname?: string | null;
+  expiry_month?: number | string | null;
+  expiry_year?: number | string | null;
   status?: string;
   controls?: Record<string, boolean>;
   limits?: Record<string, string | number>;
   balance?: {
-    total?: string;
-    available?: string;
-    reserved?: string;
+    total?: string | number | null;
+    available?: string | number | null;
+    reserved?: string | number | null;
   };
 };
 
@@ -36,6 +39,7 @@ export type ExaCardQuote = {
   card_fee: string;
   provider_fee: string;
   total_debit: string;
+  expires_at?: string | null;
 };
 
 export type ExaCardActivity = {
@@ -48,6 +52,7 @@ export type ExaCardActivity = {
   billing_currency?: string;
   amount?: string;
   currency?: string;
+  created_at?: string;
 };
 
 export type ExaCardRealtimeReplay = {
@@ -122,11 +127,59 @@ export async function unloadExaCard(request: MobileRequest, cardUuid: string, am
   );
 }
 
+export async function fetchExaCardAuthorizations(request: MobileRequest, cardUuid: string) {
+  return unwrap<ExaCardActivity[]>(
+    await request<Record<string, unknown>>(`/api/cards/${cardUuid}/authorizations`, { method: "GET" }),
+  );
+}
+
+export async function freezeExaCard(request: MobileRequest, cardUuid: string, reason: string) {
+  return unwrap<ExaCard>(
+    await request<Record<string, unknown>>(`/api/cards/${cardUuid}/freeze`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+  );
+}
+
+export async function unfreezeExaCard(request: MobileRequest, cardUuid: string, reason: string) {
+  return unwrap<ExaCard>(
+    await request<Record<string, unknown>>(`/api/cards/${cardUuid}/unfreeze`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+  );
+}
+
+export async function reportExaCardLostOrStolen(request: MobileRequest, cardUuid: string, reason: string) {
+  return unwrap<ExaCard>(
+    await request<Record<string, unknown>>(`/api/cards/${cardUuid}/report-lost-stolen`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+  );
+}
+
+export async function getExaCardDetailsToken(request: MobileRequest, cardUuid: string) {
+  return unwrap<Record<string, unknown>>(
+    await request<Record<string, unknown>>(`/api/cards/${cardUuid}/details-token`, { method: "POST" }),
+  );
+}
+
 export async function updateExaCardControls(request: MobileRequest, cardUuid: string, controls: Record<string, boolean>) {
   return unwrap<ExaCard>(
     await request<Record<string, unknown>>(`/api/cards/${cardUuid}/controls`, {
       method: "PUT",
       body: JSON.stringify(controls),
+    }),
+  );
+}
+
+export async function updateExaCardLimits(request: MobileRequest, cardUuid: string, limits: Record<string, string | number>) {
+  return unwrap<ExaCard>(
+    await request<Record<string, unknown>>(`/api/cards/${cardUuid}/limits`, {
+      method: "PUT",
+      body: JSON.stringify(limits),
     }),
   );
 }

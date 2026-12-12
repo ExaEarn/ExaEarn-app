@@ -15,7 +15,7 @@ function FilterBar({
   onFavoritesToggle,
 }) {
   return (
-    <section className="border-b border-white/10 bg-[#0b0f18] px-4 pb-3 pt-3">
+    <section className="shrink-0 border-b border-white/10 bg-[#0b0f18] px-4 pb-3 pt-3">
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9aa4b2]" />
         <input

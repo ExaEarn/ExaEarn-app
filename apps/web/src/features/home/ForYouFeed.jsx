@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Bookmark, ChevronRight, Compass, X } from "lucide-react";
 
 export default function ForYouFeed({ request, onBack, onNavigate }) {
@@ -7,7 +7,7 @@ export default function ForYouFeed({ request, onBack, onNavigate }) {
   const [lastPage, setLastPage] = useState(1);
   const [loading, setLoading] = useState(true);
 
-  const load = async (nextPage, append = false) => {
+  const load = useCallback(async (nextPage, append = false) => {
     setLoading(true);
     try {
       const payload = await request(`/api/personalized-content/feed?page=${nextPage}`);
@@ -16,8 +16,8 @@ export default function ForYouFeed({ request, onBack, onNavigate }) {
       setPage(feed?.current_page || nextPage); setLastPage(feed?.last_page || 1);
     } catch { if (!append) setItems([]); }
     finally { setLoading(false); }
-  };
-  useEffect(() => { load(1); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [request]);
+  useEffect(() => { void load(1); }, [load]);
 
   const action = async (item, kind) => {
     try { await request(`/api/personalized-content/${item.id}/${kind}`, { method: "POST", body: JSON.stringify({ event_uuid: crypto.randomUUID(), surface: "FOR_YOU" }) }); } catch { /* non-blocking */ }

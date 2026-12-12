@@ -9,7 +9,7 @@ type ChatAvailability = { status: string; message?: string; live_chat_enabled?: 
 type ChatMessage = { id: number; message_uuid?: string; sequence: number; sender_type: string; body: string; created_at?: string };
 type ChatConversation = { id: number; conversation_number?: string; status: string; messages?: ChatMessage[] };
 
-export default function SupportScreen({ onBack }: { fontsReady?: boolean; onBack: () => void }) {
+export default function SupportScreen({ onBack, onOpenTradingGuidelines }: { fontsReady?: boolean; onBack: () => void; onOpenTradingGuidelines?: () => void }) {
   const { request } = useAuth();
   const [categories, setCategories] = useState<string[]>(["Account", "Security", "Deposit", "Withdrawal", "Other"]);
   const [tickets, setTickets] = useState<Ticket[]>([]);
@@ -106,6 +106,13 @@ export default function SupportScreen({ onBack }: { fontsReady?: boolean; onBack
       <Text style={styles.eyebrow}>Support</Text>
       <Text style={styles.title}>How can we help?</Text>
       <Text style={styles.subtitle}>Create a secure ticket and track responses from ExaEarn support operations.</Text>
+      {onOpenTradingGuidelines ? (
+        <Pressable onPress={onOpenTradingGuidelines} style={styles.guidelinesAction}>
+          <Ionicons name="document-text-outline" size={17} color={colors.auric300} />
+          <Text style={styles.guidelinesActionText}>Browse Trading Guidelines</Text>
+          <Ionicons name="chevron-forward" size={15} color={colors.muted} />
+        </Pressable>
+      ) : null}
 
       <View style={styles.panel}>
         <Text style={styles.sectionTitle}>Live chat</Text>
@@ -167,6 +174,8 @@ const styles = StyleSheet.create({
   eyebrow: { marginTop: 18, color: colors.auric300, fontFamily: fonts.semibold, fontSize: 10, letterSpacing: 1.8, textTransform: "uppercase" },
   title: { marginTop: 6, color: colors.violetText, fontFamily: fonts.display, fontSize: 28 },
   subtitle: { marginTop: 8, color: "rgba(245,240,255,0.68)", fontFamily: fonts.body, fontSize: 13, lineHeight: 20 },
+  guidelinesAction: { minHeight: 42, flexDirection: "row", alignItems: "center", gap: 9, marginTop: 12, paddingHorizontal: 12, borderRadius: 13, borderWidth: 1, borderColor: "rgba(244,207,126,0.18)", backgroundColor: "rgba(234,185,95,0.06)" },
+  guidelinesActionText: { flex: 1, color: colors.violetText, fontFamily: fonts.semibold, fontSize: 11 },
   subtitleSmall: { marginTop: 8, color: "rgba(245,240,255,0.66)", fontFamily: fonts.body, fontSize: 12, lineHeight: 18 },
   panel: { marginTop: 16, borderRadius: 22, borderWidth: 1, borderColor: "rgba(139,167,255,0.14)", backgroundColor: "rgba(10,16,28,0.88)", padding: 14 },
   sectionTitle: { color: colors.violetText, fontFamily: fonts.display, fontSize: 18 },

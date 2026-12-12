@@ -14,8 +14,10 @@ class KycVerification extends Model
         'status',
         'level',
         'document',
+        'document_back',
         'selfie',
         'document_type',
+        'personal_info',
         'provider',
         'provider_id',
         'risk_score',
@@ -26,6 +28,7 @@ class KycVerification extends Model
     ];
 
     protected $casts = [
+        'personal_info' => 'encrypted:array',
         'risk_flags' => 'array',
         'auto_verified' => 'boolean',
     ];

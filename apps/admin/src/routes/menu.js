@@ -14,6 +14,7 @@ import {
   Gift,
   Landmark,
   LayoutDashboard,
+  Rocket,
   ListChecks,
   Lock,
   Medal,
@@ -30,6 +31,7 @@ import {
 
 export const adminMenu = [
   { key: "dashboard", label: "Dashboard", icon: LayoutDashboard, permissions: ["dashboard.view"] },
+  { key: "launchpad", label: "ExaLaunch", icon: Rocket, permissions: ["exalaunch.view"] },
   { key: "users", label: "Users", icon: Users, permissions: ["users.view"] },
   { key: "wallets", label: "Wallets", icon: Wallet, permissions: ["wallets.view"] },
   { key: "transactions", label: "Transactions", icon: Activity, permissions: ["transactions.view"] },
@@ -52,6 +54,7 @@ export const adminMenu = [
   { key: "giftcard", label: "Giftcard", icon: ShoppingBag, permissions: ["giftcard.manage"] },
   { key: "exacard", label: "ExaCard", icon: CreditCard, permissions: ["finance.view"] },
   { key: "exapay", label: "ExaPay", icon: Wallet, permissions: ["finance.view"] },
+  { key: "exapay-offline", label: "ExaPay Offline Safety", icon: ShieldCheck, permissions: ["exapay.offline.view"] },
   { key: "campaigns", label: "Campaigns", icon: Bell, permissions: ["campaign.manage"] },
   { key: "kyc", label: "KYC", icon: FileCheck2, permissions: ["kyc.review"] },
   { key: "treasury", label: "Treasury", icon: Landmark, permissions: ["treasury.manage"] },

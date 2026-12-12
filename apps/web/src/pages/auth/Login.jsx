@@ -3,13 +3,17 @@ import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import { ExaAuthShell, ExaButton, ExaField } from "../../components/ui";
+import SmartAccessLogin from "./SmartAccessLogin.jsx";
 
-function Login({ onSuccess, onCreateAccount, onForgotPassword, onNeedHelp }) {
+function Login({ onSuccess, onCreateAccount, onForgotPassword, onOfflinePay }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginMessage, setLoginMessage] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
+  const [showPasswordForm, setShowPasswordForm] = useState(true);
+  const [requiresTwoFactor, setRequiresTwoFactor] = useState(false);
+  const [twoFactorCode, setTwoFactorCode] = useState("");
   const googleLoginStarted = useRef(false);
   const {
     user,
@@ -33,13 +37,51 @@ function Login({ onSuccess, onCreateAccount, onForgotPassword, onNeedHelp }) {
     event.preventDefault();
     setLoginMessage("");
 
-    const result = await login({ email, password });
+    const result = await login({ email, password, twoFactorCode: requiresTwoFactor ? twoFactorCode : undefined });
+    if (result.code === "2FA_REQUIRED") {
+      setRequiresTwoFactor(true);
+      setTwoFactorCode("");
+      return;
+    }
+    if (requiresTwoFactor && !result.success) setTwoFactorCode("");
     if (result.success) onSuccess?.();
   };
+
+  if (!showPasswordForm) {
+    return (
+      <SmartAccessLogin
+        onPassword={() => setShowPasswordForm(true)}
+        onCreateAccount={onCreateAccount}
+        onForgotPassword={onForgotPassword}
+        onOfflinePay={onOfflinePay}
+      />
+    );
+  }
 
   return (
     <ExaAuthShell title={t("auth.loginTitle")} subtitle={t("auth.loginSubtitle")}>
       <form onSubmit={handleSubmit} className="space-y-4">
+        {requiresTwoFactor ? (
+          <>
+            <p className="text-sm text-[var(--exa-text-muted)]">Enter the six-digit code from your authenticator app to finish signing in as <strong className="text-white">{email}</strong>.</p>
+            <ExaField label="Authenticator code">
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                autoComplete="one-time-code"
+                autoFocus
+                value={twoFactorCode}
+                onChange={(event) => setTwoFactorCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                aria-label="Six-digit authenticator code"
+                required
+              />
+            </ExaField>
+            <button type="button" onClick={() => { setRequiresTwoFactor(false); setTwoFactorCode(""); setPassword(""); }} className="exa-focusable min-h-9 text-xs text-[var(--exa-text-muted)] hover:text-white">Use a different account</button>
+          </>
+        ) : (
+          <>
         <ExaField
           label={t("auth.email")}
           type="email"
@@ -88,14 +130,25 @@ function Login({ onSuccess, onCreateAccount, onForgotPassword, onNeedHelp }) {
             {t("auth.forgotPassword")}
           </button>
         </div>
+          </>
+        )}
 
-        <ExaButton type="submit" loading={authLoading} disabled={authLoading} className="w-full">
-          {t("auth.login")}
+        <ExaButton type="submit" loading={authLoading} disabled={authLoading || (requiresTwoFactor && twoFactorCode.length !== 6)} className="w-full">
+          {requiresTwoFactor ? "Verify and sign in" : t("auth.login")}
         </ExaButton>
       </form>
 
       {loginMessage ? <p className="mt-3 text-xs text-[var(--exa-text-muted)]">{loginMessage}</p> : null}
       {authError ? <p className="mt-3 rounded-2xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{authError}</p> : null}
+
+      <div className="mt-5 border-t border-[var(--exa-border-subtle)] pt-4">
+        <button type="button" onClick={() => setShowPasswordForm(false)} aria-label="Open Smart Access and Offline ExaPay" className="exa-focusable flex min-h-[76px] w-full items-center gap-3 rounded-2xl border border-[var(--exa-border-active)] bg-[var(--exa-gold-surface)] px-4 py-3 text-left transition hover:bg-[var(--exa-surface-hover)]">
+          <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[var(--exa-border-active)] text-[var(--exa-gold)]">◈</span>
+          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-[var(--exa-gold)]">Smart Access <span className="text-[var(--exa-text-muted)]">·</span> Offline ExaPay</span><span className="mt-1 block text-xs leading-5 text-[var(--exa-text-muted)]">Use your enrolled passcode or open offline ExaPay tools.</span></span>
+          <span aria-hidden="true" className="text-lg text-[var(--exa-text-muted)]">›</span>
+        </button>
+      </div>
+
 
       <div className="my-6 flex items-center gap-3 text-xs text-[var(--exa-text-disabled)]">
         <div className="h-px flex-1 bg-[var(--exa-border-subtle)]" />
@@ -111,7 +164,7 @@ function Login({ onSuccess, onCreateAccount, onForgotPassword, onNeedHelp }) {
             googleLoginStarted.current = true;
             startGoogleLogin();
           }}
-          disabled={isGoogleAuthLoading}
+          disabled={isGoogleAuthLoading || !isGoogleConfigured}
           className="w-full"
         >
           {isGoogleAuthLoading ? (
@@ -124,19 +177,10 @@ function Login({ onSuccess, onCreateAccount, onForgotPassword, onNeedHelp }) {
           )}
         </ExaButton>
         {googleAuthError ? <p className="text-xs text-rose-300">{googleAuthError}</p> : null}
-        {!isGoogleConfigured ? <p className="text-xs text-[var(--exa-text-muted)]">{t("auth.googleNotConfigured")}</p> : null}
+        {!isGoogleConfigured ? <p className="text-xs text-[var(--exa-text-muted)]">Google sign-in is unavailable until ExaEarn Identity can verify it server-side.</p> : null}
         <ExaButton type="button" variant="secondary" onClick={onCreateAccount} className="w-full">
           {t("auth.createAccount")}
         </ExaButton>
-        <p className="text-center text-xs text-[var(--exa-text-muted)]">
-          <button
-            type="button"
-            onClick={onNeedHelp}
-            className="font-semibold text-[var(--exa-gold-light)] underline decoration-[var(--exa-gold)]/40 underline-offset-4 transition hover:text-white exa-focusable"
-          >
-            {t("auth.needHelp")}
-          </button>
-        </p>
       </div>
     </ExaAuthShell>
   );

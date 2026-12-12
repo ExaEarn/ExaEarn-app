@@ -70,6 +70,13 @@ web_modules/
 .env.*
 !.env.example
 
+# Local Firebase configuration is provisioned through the mobile build environment.
+apps/mobile/google-services.json
+apps/mobile/GoogleService-Info.plist
+apps/mobile/android/app/google-services.json
+apps/mobile/android/local.properties
+apps/mobile/dist-money-mode-validation/
+
 # Sensitive environment files in nested apps
 **/.env
 **/.env.*
@@ -224,3 +231,15 @@ apps/mobile/serve-dist-web.cjs
 .codex/
 __pycache__/
 *.py[cod]
+
+# Local workstation and cloud credentials/state
+/AppData/
+/.aws/
+/.ssh/
+/.git-credentials
+.aws-sam/
+.terraform/
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan

@@ -29,7 +29,7 @@ return [
         'flagged_max' => 70,
         'max_attempts_per_day' => 5,
         'upload_max_kb' => 5120,
-        'allowed_doc_mimes' => ['image/jpeg', 'image/png', 'application/pdf'],
+        'allowed_doc_mimes' => ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],
         'allowed_selfie_mimes' => ['image/jpeg', 'image/png'],
     ],
 
