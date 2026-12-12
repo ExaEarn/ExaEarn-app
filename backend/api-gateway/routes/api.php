@@ -754,9 +754,9 @@ Route::middleware([
     AddQueuedCookiesToResponse::class,
     StartSession::class,
 ])->group(function (): void {
-    Route::post('register', [AuthController::class, 'register']);
+    Route::post('register', [AuthController::class, 'register'])->middleware('throttle:3,1');
     Route::post('account/check', [AuthController::class, 'checkAccount']);
-    Route::post('login', [AuthController::class, 'login']);
+    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1');
     Route::post('forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:3,1');
     Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
     Route::get('public/services', [ServiceCatalogController::class, 'index'])->middleware('throttle:60,1');
@@ -831,12 +831,12 @@ Route::post('blockchain/event', [BlockchainEventController::class, 'store'])
     ->middleware('node.webhook');
 
 Route::prefix('webhooks')->group(function (): void {
-    Route::post('deposits', [WebhookController::class, 'deposit']);
+    Route::post('deposits', [WebhookController::class, 'deposit'])->middleware(['node.webhook', 'throttle:240,1']);
     Route::post('payment/{provider}', [PaymentController::class, 'webhook']);
     Route::get('deposit-addresses', [WebhookController::class, 'depositAddresses']);
-    Route::post('withdrawals/confirm', [WebhookController::class, 'withdrawalConfirm']);
-    Route::post('treasury-deposits', [WebhookController::class, 'treasuryDeposit']);
-    Route::post('nft/events', [WebhookController::class, 'nftEvent']);
+    Route::post('withdrawals/confirm', [WebhookController::class, 'withdrawalConfirm'])->middleware(['node.webhook', 'throttle:240,1']);
+    Route::post('treasury-deposits', [WebhookController::class, 'treasuryDeposit'])->middleware(['node.webhook', 'throttle:240,1']);
+    Route::post('nft/events', [WebhookController::class, 'nftEvent'])->middleware(['node.webhook', 'throttle:240,1']);
     
     // Fiat withdrawal webhooks
     Route::post('fiat/flutterwave', [WebhookController::class, 'flutterwaveWithdrawal']);
@@ -846,7 +846,7 @@ Route::prefix('webhooks')->group(function (): void {
 });
 
 Route::prefix('admin')->group(function (): void {
-    Route::post('login', [AdminAuthController::class, 'login']);
+    Route::post('login', [AdminAuthController::class, 'login'])->middleware('throttle:5,1');
 
     Route::middleware(['auth:sanctum', 'admin.security', 'admin.audit'])->group(function (): void {
         Route::post('logout', [AdminAuthController::class, 'logout']);
@@ -1850,6 +1850,6 @@ Route::middleware(['dev.auth', 'security.layer'])->group(function (): void {
     });
 });
 Route::prefix('internal/developer/realtime')->middleware('node.webhook')->group(function (): void {
-    Route::post('authorize',[DeveloperRealtimeAuthorityController::class,'authorize']);
+    Route::post('authorize',[DeveloperRealtimeAuthorityController::class,'transportAuthorize']);
     Route::post('replay',[DeveloperRealtimeAuthorityController::class,'replay']);
 });

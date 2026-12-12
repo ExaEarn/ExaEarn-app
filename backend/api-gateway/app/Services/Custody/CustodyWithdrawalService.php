@@ -39,6 +39,9 @@ class CustodyWithdrawalService
 
         $networkConfig = $this->registry->network($network);
         $assetConfig = $this->registry->asset($asset, $network);
+        if (strtoupper((string) ($networkConfig['state'] ?? 'DEGRADED')) !== 'OPERATIONAL') {
+            throw new RuntimeException('Withdrawals are unavailable while the custody network is not operational.');
+        }
         if (!(bool) $networkConfig['withdrawal_enabled'] || !(bool) $assetConfig['withdrawal_enabled']) {
             throw new RuntimeException('Withdrawals are not enabled for this asset/network.');
         }

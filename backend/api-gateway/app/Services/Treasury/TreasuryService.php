@@ -172,10 +172,18 @@ class TreasuryService
 
     public function approveWithdraw(int $withdrawId, int $adminId): WithdrawRequest
     {
-        $request = WithdrawRequest::findOrFail($withdrawId);
-        $request->status = 'approved';
-        $request->approved_by = $adminId;
-        $request->save();
+        $request = DB::transaction(function () use ($adminId, $withdrawId): WithdrawRequest {
+            $request = WithdrawRequest::query()->lockForUpdate()->findOrFail($withdrawId);
+            if ($request->status !== 'pending') {
+                throw new RuntimeException('Withdraw request is not awaiting approval.');
+            }
+
+            $request->status = 'approved';
+            $request->approved_by = $adminId;
+            $request->save();
+
+            return $request;
+        });
 
         $this->logTreasury('withdraw_approved', [
             'admin_id' => $adminId,
@@ -187,14 +195,24 @@ class TreasuryService
 
     public function signWithdraw(int $withdrawId, int $adminId): WithdrawRequest
     {
-        $request = WithdrawRequest::findOrFail($withdrawId);
+        $request = DB::transaction(function () use ($adminId, $withdrawId): WithdrawRequest {
+            $request = WithdrawRequest::query()->lockForUpdate()->findOrFail($withdrawId);
+            if ($request->status !== 'approved') {
+                throw new RuntimeException('Withdraw request must be approved before signing.');
+            }
 
-        if ($request->status !== 'approved') {
-            throw new RuntimeException('Withdraw request must be approved before signing.');
-        }
+            if (
+                (bool) config('treasury.security.multi_sig_required', false)
+                && $request->approved_by !== null
+                && (int) $request->approved_by === $adminId
+            ) {
+                throw new RuntimeException('A different administrator must sign this withdrawal.');
+            }
+
+            return $request;
+        });
 
         $this->withdrawalSigner->dispatchSignJob($request, $adminId);
-
         $this->logTreasury('withdraw_sign_requested', [
             'admin_id' => $adminId,
             'withdraw_id' => $withdrawId,

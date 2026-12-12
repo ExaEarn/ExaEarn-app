@@ -113,6 +113,8 @@ class Phase9CustodyInfrastructureTest extends TestCase
 
     public function test_withdrawal_request_is_idempotent_reserved_and_finalized_after_confirmations(): void
     {
+        Config::set('custody.networks.base.state', 'OPERATIONAL');
+        Config::set('custody.networks.base.withdrawal_enabled', true);
         $user = User::factory()->create();
         Account::query()->create([
             'owner_type' => 'user',
@@ -141,6 +143,23 @@ class Phase9CustodyInfrastructureTest extends TestCase
         $this->assertSame('CONFIRMING', $confirming['status']);
         $this->assertSame('COMPLETED', $completed['status']);
         $this->assertSame('8.000000000000000000', (string) Account::query()->where('user_id', $user->id)->where('asset', 'USDT')->value('balance'));
+    }
+
+    public function test_withdrawals_are_rejected_when_network_is_not_operational(): void
+    {
+        Config::set('custody.networks.base.withdrawal_enabled', true);
+        Config::set('custody.networks.base.state', 'DEGRADED');
+        $user = User::factory()->create();
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Withdrawals are unavailable while the custody network is not operational.');
+
+        app(CustodyWithdrawalService::class)->request($user, [
+            'asset' => 'USDT',
+            'network' => 'base',
+            'amount' => '2',
+            'destination_address' => '0x2222222222222222222222222222222222222222',
+        ], 'degraded-network-withdrawal');
     }
 
     public function test_evm_nonce_and_bitcoin_utxo_reservations_are_concurrency_safe_primitives(): void

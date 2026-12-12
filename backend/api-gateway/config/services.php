@@ -37,7 +37,7 @@ return [
 
     'node' => [
         'service_url' => env('NODE_SERVICE_URL'),
-        'webhook_secret' => env('NODE_WEBHOOK_SECRET'),
+        'webhook_secret' => env('NODE_WEBHOOK_SECRET', env('NODE_SERVICE_SECRET')),
     ],
 
     'fx' => [

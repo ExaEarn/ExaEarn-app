@@ -12,7 +12,7 @@ return [
 
     'api' => [
         'rate_limit_per_minute' => (int) env('SECURITY_API_RATE_LIMIT_PER_MINUTE', 120),
-        'signature_required' => (bool) env('SECURITY_API_SIGNATURE_REQUIRED', false),
+        'signature_required' => (bool) env('SECURITY_API_SIGNATURE_REQUIRED', env('APP_ENV') === 'production'),
         'signature_ttl_seconds' => (int) env('SECURITY_API_SIGNATURE_TTL', 120),
         'signature_secret' => (string) env('SECURITY_API_SIGNATURE_SECRET', ''),
         'nonce_ttl_seconds' => (int) env('SECURITY_NONCE_TTL_SECONDS', 120),

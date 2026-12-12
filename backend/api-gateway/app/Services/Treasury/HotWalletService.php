@@ -17,13 +17,7 @@ class HotWalletService
 
     public function sendTransaction(TreasuryWallet $wallet, string $toAddress, string $amount, string $asset): string
     {
-        $privateKey = $this->decryptPrivateKey($wallet);
-
-        if ($privateKey === '') {
-            throw new RuntimeException('Hot wallet private key is unavailable.');
-        }
-
-        return '0x' . hash('sha256', $wallet->address . $toAddress . $amount . $asset . time());
+        throw new RuntimeException('Hot-wallet transaction broadcasting is unavailable; withdrawal signing is disabled until a production signer is configured.');
     }
 
     public function decryptPrivateKey(TreasuryWallet $wallet): string
