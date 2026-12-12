@@ -173,7 +173,7 @@ class ConnectivityEngine {
     this.abortController?.abort();
     const controller = new AbortController();
     this.abortController = controller;
-    const timeout = setTimeout(() => controller.abort(), 3_500);
+    const timeout = setTimeout(() => controller.abort(), 15_000);
     let available = false;
     try {
       const response = await fetch(`${this.apiBaseUrl}/up`, {

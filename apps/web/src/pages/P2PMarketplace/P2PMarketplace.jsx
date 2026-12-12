@@ -1,15 +1,28 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Decimal from "decimal.js";
 import {
   ArrowLeft,
+  ArrowUpRight,
   BadgeCheck,
+  Check,
   ChevronDown,
+  ChevronRight,
   CircleAlert,
+  CircleCheck,
+  Clock3,
+  FileText,
+  Globe2,
+  Home,
   Loader2,
   MessageSquare,
+  Pause,
+  Play,
   Plus,
   RefreshCw,
+  Search,
   ShieldCheck,
+  SlidersHorizontal,
+  UserRound,
   X,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
@@ -24,19 +37,10 @@ const tokenTones = {
   EXA: "from-amber-200 to-yellow-600",
 };
 
-const fallbackAssets = ["USDT", "USDC", "BTC", "ETH", "SOL", "XRP", "EXA"].map((symbol) => ({
-  symbol,
-  name: symbol,
-  tone: tokenTones[symbol] || "from-slate-300 to-slate-600",
-}));
-
-const fallbackPaymentOptions = ["All Methods", "Bank Transfer", "Opay", "Airtel Money", "PalmPay"];
-const fallbackFiatOptions = ["NGN", "USD", "GHS", "KES", "ZAR"];
-
 const defaultAdForm = {
   type: "sell",
-  asset: "USDT",
-  fiat_currency: "NGN",
+  asset: "",
+  fiat_currency: "",
   price: "",
   min_limit: "",
   max_limit: "",
@@ -47,8 +51,8 @@ const defaultAdForm = {
 };
 
 const defaultPaymentMethodForm = {
-  method_type: "Bank Transfer",
-  fiat_currency: "NGN",
+  method_type: "",
+  fiat_currency: "",
   display_name: "",
   bank_name: "",
   account_name: "",
@@ -91,53 +95,44 @@ function TokenLogo({ symbol, tone, iconUrl }) {
   );
 }
 
-function ProductNav({ onOpenConvert, onOpenFiatGateway }) {
-  const items = [
-    { label: "Convert", onClick: onOpenConvert },
-    { label: "P2P", active: true },
-    { label: "Fiat Gateway", onClick: onOpenFiatGateway },
-  ];
-
-  return (
-    <nav className="flex gap-5 overflow-x-auto border-b border-[var(--exa-border)] px-3 py-2 text-xs font-semibold sm:px-4" aria-label="P2P product navigation">
-      {items.map((item) => (
-        <button
-          key={item.label}
-          type="button"
-          onClick={item.onClick}
-          disabled={!item.onClick && !item.active}
-          className={`relative min-w-fit py-1.5 transition ${item.active ? "text-[var(--exa-gold-light)]" : "text-[var(--exa-text-muted)] hover:text-white disabled:opacity-40"}`}
-        >
-          {item.label}
-          {item.active ? <span className="absolute inset-x-0 -bottom-2 h-0.5 rounded-full bg-amber-300" /> : null}
-        </button>
-      ))}
-    </nav>
-  );
-}
-
-function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTradeSide = "buy" }) {
-  const { request, user } = useAuth();
+function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, onOpenKyc, onOpenSupport, onOpenLogin, initialTradeSide = "buy" }) {
+  const { request, user, token, authReady, fetchMe } = useAuth();
   const [tab, setTab] = useState("market");
+  const [mode, setMode] = useState("p2p");
   const [tradeSide, setTradeSide] = useState(initialTradeSide === "sell" ? "sell" : "buy");
-  const [selectedAsset, setSelectedAsset] = useState("USDT");
-  const [fiatCurrency, setFiatCurrency] = useState("NGN");
+  const [selectedAsset, setSelectedAsset] = useState("");
+  const [fiatCurrency, setFiatCurrency] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("All Methods");
   const [amount, setAmount] = useState("");
+  const [search, setSearch] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [sortBy, setSortBy] = useState("best-price");
+  const [ordersFilter, setOrdersFilter] = useState("all");
+  const [adsFilter, setAdsFilter] = useState("all");
+  const [fiatPickerOpen, setFiatPickerOpen] = useState(false);
+  const [fiatSearch, setFiatSearch] = useState("");
+  const [sessionChecking, setSessionChecking] = useState(false);
   const [ads, setAds] = useState([]);
   const [myAds, setMyAds] = useState([]);
   const [trades, setTrades] = useState([]);
   const [savedPaymentMethods, setSavedPaymentMethods] = useState([]);
   const [selectedAd, setSelectedAd] = useState(null);
   const [tradeAmount, setTradeAmount] = useState("");
-  const [tradePaymentMethod, setTradePaymentMethod] = useState("Bank Transfer");
+  const [tradePaymentMethod, setTradePaymentMethod] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [metaLoading, setMetaLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [createAdOpen, setCreateAdOpen] = useState(false);
   const [paymentMethodOpen, setPaymentMethodOpen] = useState(false);
   const [adForm, setAdForm] = useState(defaultAdForm);
+  const [adStatusBusy, setAdStatusBusy] = useState(null);
+  const [accountLoading, setAccountLoading] = useState(false);
+  const adsRequestId = useRef(0);
+  const accountRequestId = useRef(0);
+  const metaLoadedRef = useRef(false);
 
   useEffect(() => {
     setTradeSide(initialTradeSide === "sell" ? "sell" : "buy");
@@ -148,6 +143,14 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
   const [paymentMethodForm, setPaymentMethodForm] = useState(defaultPaymentMethodForm);
   const [paymentMethodErrors, setPaymentMethodErrors] = useState({});
   const [paymentMethodSaving, setPaymentMethodSaving] = useState(false);
+  const [expressPayAmount, setExpressPayAmount] = useState("");
+  const [expressReceiveAmount, setExpressReceiveAmount] = useState("");
+  const [blockTradeAmount, setBlockTradeAmount] = useState("");
+  const [blockTradeQuantity, setBlockTradeQuantity] = useState("");
+  const [blockTradePrice, setBlockTradePrice] = useState("");
+  const [blockTradeMinimum, setBlockTradeMinimum] = useState("");
+  const [blockTradeMaximum, setBlockTradeMaximum] = useState("");
+  const [blockTradePricingMode, setBlockTradePricingMode] = useState("negotiated");
   const [activeTrade, setActiveTrade] = useState(null);
   const [tradeMessages, setTradeMessages] = useState([]);
   const [chatMessage, setChatMessage] = useState("");
@@ -156,9 +159,10 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
   const [paymentConfirmOpen, setPaymentConfirmOpen] = useState(false);
   const [releaseConfirmOpen, setReleaseConfirmOpen] = useState(false);
   const [p2pMeta, setP2pMeta] = useState({ assets: [], fiat_currencies: [], payment_method_types: [] });
+  const hasVerifiedSession = authReady && Boolean(user) && !String(token || "").startsWith("demo-local-");
 
   const availableAssets = useMemo(() => {
-    const source = Array.isArray(p2pMeta.assets) && p2pMeta.assets.length ? p2pMeta.assets : fallbackAssets;
+    const source = Array.isArray(p2pMeta.assets) ? p2pMeta.assets : [];
     return source.map((asset) => {
       const symbol = String(asset.symbol || asset).toUpperCase();
       return {
@@ -171,14 +175,19 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
   }, [p2pMeta.assets]);
 
   const fiatOptions = useMemo(() => {
-    const source = Array.isArray(p2pMeta.fiat_currencies) && p2pMeta.fiat_currencies.length ? p2pMeta.fiat_currencies : fallbackFiatOptions;
-    return source.map((currency) => String(currency).toUpperCase());
+    const source = Array.isArray(p2pMeta.fiat_currencies) ? p2pMeta.fiat_currencies : [];
+    return [...new Set(source.map((currency) => String(currency).toUpperCase()).filter(Boolean))];
   }, [p2pMeta.fiat_currencies]);
 
   const paymentOptions = useMemo(() => {
-    const source = Array.isArray(p2pMeta.payment_method_types) && p2pMeta.payment_method_types.length ? p2pMeta.payment_method_types : fallbackPaymentOptions.filter((item) => item !== "All Methods");
-    return ["All Methods", ...source.filter(Boolean)];
+    const source = Array.isArray(p2pMeta.payment_method_types) ? p2pMeta.payment_method_types : [];
+    return ["All Methods", ...new Set(source.filter(Boolean))];
   }, [p2pMeta.payment_method_types]);
+
+  const filteredFiatOptions = useMemo(() => {
+    const needle = fiatSearch.trim().toLowerCase();
+    return fiatOptions.filter((currency) => currency.toLowerCase().includes(needle));
+  }, [fiatOptions, fiatSearch]);
 
   const copyText = useCallback(async (value, label = "Details") => {
     const text = String(value || "").trim();
@@ -195,6 +204,7 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
   const selectedAssetMeta = availableAssets.find((asset) => asset.symbol === selectedAsset) ?? availableAssets[0];
 
   const query = useMemo(() => {
+    if (!selectedAsset || !fiatCurrency) return "";
     const params = new URLSearchParams({
       type: tradeSide === "buy" ? "sell" : "buy",
       asset: selectedAsset,
@@ -214,43 +224,96 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
     return source.reduce((carry, item) => {
       const symbol = String(item?.currency || item?.asset || item?.symbol || "").toUpperCase();
       if (!symbol) return carry;
-      carry[symbol] = String(item?.available_balance ?? item?.available ?? item?.balance ?? "0");
+      const balance = item?.available_balance ?? item?.available ?? item?.balance;
+      if (balance === undefined || balance === null) return carry;
+      carry[symbol] = String(balance);
       return carry;
     }, {});
   }, [user]);
 
-  const loadP2P = useCallback(async (mode = "default") => {
-    setLoading(mode !== "silent");
-    setError("");
-
+  const loadMeta = useCallback(async () => {
+    setMetaLoading(true);
     try {
-      const calls = [
-        request("/api/p2p/meta", { method: "GET" }),
-        request(`/api/p2p/ads?${query}`, { method: "GET" }),
-        request("/api/p2p/ads/mine", { method: "GET" }),
-        request("/api/p2p/trades/mine", { method: "GET" }),
-      ];
-
-      if (user) {
-        calls.push(request("/api/p2p/payment-methods", { method: "GET" }));
-      }
-
-      const [metaPayload, adsPayload, myAdsPayload, tradesPayload, paymentMethodsPayload] = await Promise.all(calls);
-      setP2pMeta(metaPayload?.data || {});
-      setAds(unwrapList(adsPayload));
-      setMyAds(unwrapList(myAdsPayload));
-      setTrades(unwrapList(tradesPayload));
-      setSavedPaymentMethods(user ? unwrapList(paymentMethodsPayload) : []);
+      const payload = await request("/api/p2p/meta", { method: "GET" });
+      setP2pMeta(payload?.data || { assets: [], fiat_currencies: [], payment_method_types: [] });
     } catch (loadError) {
-      setError(loadError.message || "Unable to load P2P marketplace.");
+      setError(loadError.message || "Unable to load supported P2P assets.");
     } finally {
-      setLoading(false);
+      setMetaLoading(false);
     }
-  }, [query, request, user]);
+  }, [request]);
+
+  const loadAds = useCallback(async (loadMode = "default") => {
+    const requestId = ++adsRequestId.current;
+    if (!query) {
+      setAds([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(loadMode !== "silent");
+    try {
+      const payload = await request(`/api/p2p/ads?${query}`, { method: "GET" });
+      if (requestId === adsRequestId.current) setAds(unwrapList(payload));
+    } catch (loadError) {
+      if (requestId === adsRequestId.current) setError(loadError.message || "Unable to load P2P marketplace ads.");
+    } finally {
+      if (requestId === adsRequestId.current) setLoading(false);
+    }
+  }, [query, request]);
+
+  const loadAccountData = useCallback(async () => {
+    const requestId = ++accountRequestId.current;
+    if (!hasVerifiedSession) {
+      setMyAds([]);
+      setTrades([]);
+      setSavedPaymentMethods([]);
+      setAccountLoading(false);
+      return;
+    }
+
+    setAccountLoading(true);
+    const results = await Promise.allSettled([
+      request("/api/p2p/ads/mine", { method: "GET" }),
+      request("/api/p2p/trades/mine", { method: "GET" }),
+      request("/api/p2p/payment-methods", { method: "GET" }),
+    ]);
+
+    if (requestId !== accountRequestId.current) return;
+    if (results[0].status === "fulfilled") setMyAds(unwrapList(results[0].value));
+    if (results[1].status === "fulfilled") setTrades(unwrapList(results[1].value));
+    if (results[2].status === "fulfilled") setSavedPaymentMethods(unwrapList(results[2].value));
+
+    const failedRequests = results
+      .map((result, index) => ({ result, label: ["ads", "orders", "payment methods"][index] }))
+      .filter(({ result }) => result.status === "rejected");
+    if (failedRequests.length) {
+      setError(`Unable to load your P2P ${failedRequests.map(({ label }) => label).join(", ")}. ${failedRequests[0].result.reason?.message || "Please retry."}`);
+    }
+    setAccountLoading(false);
+  }, [hasVerifiedSession, request]);
+
+  const loadP2P = useCallback(async (loadMode = "default") => {
+    setError("");
+    await Promise.all([loadAds(loadMode), loadAccountData()]);
+  }, [loadAccountData, loadAds]);
+
+  const refreshP2P = useCallback(async () => {
+    await Promise.all([loadMeta(), loadP2P()]);
+  }, [loadMeta, loadP2P]);
 
   useEffect(() => {
-    loadP2P();
-  }, [loadP2P]);
+    if (metaLoadedRef.current) return;
+    metaLoadedRef.current = true;
+    loadMeta();
+  }, [loadMeta]);
+
+  useEffect(() => {
+    loadAds();
+  }, [loadAds]);
+
+  useEffect(() => {
+    loadAccountData();
+  }, [loadAccountData]);
 
   useEffect(() => {
     if (availableAssets.length && !availableAssets.some((asset) => asset.symbol === selectedAsset)) {
@@ -263,6 +326,19 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
       setFiatCurrency(fiatOptions[0]);
     }
   }, [fiatCurrency, fiatOptions]);
+
+  useEffect(() => {
+    setAdForm((current) => ({
+      ...current,
+      asset: current.asset && availableAssets.some((asset) => asset.symbol === current.asset) ? current.asset : (availableAssets[0]?.symbol || ""),
+      fiat_currency: current.fiat_currency && fiatOptions.includes(current.fiat_currency) ? current.fiat_currency : (fiatOptions[0] || ""),
+    }));
+    setPaymentMethodForm((current) => ({
+      ...current,
+      fiat_currency: current.fiat_currency && fiatOptions.includes(current.fiat_currency) ? current.fiat_currency : (fiatOptions[0] || ""),
+      method_type: current.method_type || paymentOptions.find((option) => option !== "All Methods") || "",
+    }));
+  }, [availableAssets, fiatOptions, paymentOptions]);
 
   const eligibleCreateAdPaymentMethods = useMemo(() => {
     const desiredFiat = String(adForm.fiat_currency || "").toUpperCase();
@@ -279,7 +355,7 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
     return Array.from(grouped.values());
   }, [adForm.fiat_currency, savedPaymentMethods]);
 
-  const createAdAssetBalance = useMemo(() => walletBalanceMap[String(adForm.asset || "").toUpperCase()] ?? "0", [adForm.asset, walletBalanceMap]);
+  const createAdAssetBalance = useMemo(() => walletBalanceMap[String(adForm.asset || "").toUpperCase()] ?? null, [adForm.asset, walletBalanceMap]);
 
   useEffect(() => {
     setAdForm((current) => ({
@@ -291,14 +367,22 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
   }, [eligibleCreateAdPaymentMethods]);
 
   const openTradeModal = (ad) => {
+    if (!hasVerifiedSession) {
+      setError("Sign in with a verified ExaEarn session to open a P2P trade.");
+      return;
+    }
     setSelectedAd(ad);
     setTradeAmount("");
-    setTradePaymentMethod(ad.payment_methods?.[0] || "Bank Transfer");
+    setTradePaymentMethod(ad.payment_methods?.[0] || "");
     setError("");
     setNotice("");
   };
 
   const openCreateAdModal = () => {
+    if (!hasVerifiedSession) {
+      setError("Sign in with a verified ExaEarn session to post a P2P ad.");
+      return;
+    }
     setCreateAdErrors({});
     setError("");
     setNotice("");
@@ -306,15 +390,23 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
   };
 
   const openPaymentMethodEditor = () => {
+    if (!hasVerifiedSession) {
+      setError("Sign in with a verified ExaEarn session to manage payment methods.");
+      return;
+    }
     setPaymentMethodErrors({});
     setPaymentMethodForm((current) => ({
       ...defaultPaymentMethodForm,
-      fiat_currency: adForm.fiat_currency || current.fiat_currency || "NGN",
-      method_type: current.method_type || "Bank Transfer",
+      fiat_currency: adForm.fiat_currency || current.fiat_currency || fiatOptions[0] || "",
+      method_type: current.method_type || paymentOptions.find((option) => option !== "All Methods") || "",
     }));
     setPaymentMethodOpen(true);
   };
   const openTradeRoom = async (trade) => {
+    if (!hasVerifiedSession) {
+      setError("Sign in with a verified ExaEarn session to access your P2P orders.");
+      return;
+    }
     if (!trade?.trade_uuid) return;
     setError("");
     try {
@@ -324,7 +416,7 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
       ]);
       setActiveTrade(tradePayload?.data || trade);
       setTradeMessages(unwrapList(messagesPayload));
-      setTab("trades");
+      setTab(tab === "chat" ? "chat" : "trades");
     } catch (roomError) {
       setError(roomError.message || "Unable to open P2P order room.");
     }
@@ -336,6 +428,10 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
   };
 
   const uploadPaymentProof = async () => {
+    if (!hasVerifiedSession) {
+      setError("Your verified session is required to upload payment proof.");
+      return;
+    }
     if (!activeTrade?.trade_uuid || !paymentProofFile) return;
     setPaymentProofUploading(true);
     setError("");
@@ -373,6 +469,10 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
   };
 
   const sendTradeMessage = async () => {
+    if (!hasVerifiedSession) {
+      setError("Your verified session is required to send P2P messages.");
+      return;
+    }
     if (!activeTrade?.trade_uuid || !chatMessage.trim()) return;
     setBusy(true);
     setError("");
@@ -413,6 +513,10 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
   };
 
   const savePaymentMethod = async () => {
+    if (!hasVerifiedSession) {
+      setError("Sign in with a verified ExaEarn session to save a payment method.");
+      return;
+    }
     const nextErrors = validatePaymentMethodForm();
     setPaymentMethodErrors(nextErrors);
 
@@ -482,14 +586,18 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
     }
 
     if (adForm.type === "sell") {
-      try {
-        const available = new Decimal(String(createAdAssetBalance || "0"));
-        const requested = new Decimal(String(adForm.available_amount || "0"));
-        if (requested.gt(available)) {
-          nextErrors.available_amount = `You can only publish up to ${available.toFixed()} ${adForm.asset} from your available balance.`;
+      if (createAdAssetBalance === null) {
+        nextErrors.available_amount = "Unable to verify the live available balance for this asset.";
+      } else {
+        try {
+          const available = new Decimal(String(createAdAssetBalance));
+          const requested = new Decimal(String(adForm.available_amount || "0"));
+          if (requested.gt(available)) {
+            nextErrors.available_amount = `You can only publish up to ${available.toFixed()} ${adForm.asset} from your available balance.`;
+          }
+        } catch {
+          nextErrors.available_amount = "Unable to verify the available balance for this asset.";
         }
-      } catch {
-        nextErrors.available_amount = "Unable to verify the available balance for this asset.";
       }
     }
 
@@ -497,6 +605,10 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
   };
 
   const submitTrade = async () => {
+    if (!hasVerifiedSession) {
+      setError("Sign in with a verified ExaEarn session to open a P2P trade.");
+      return;
+    }
     if (!selectedAd || !tradeAmount) return;
     setBusy(true);
     setError("");
@@ -521,6 +633,10 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
   };
 
   const createAd = async () => {
+    if (!hasVerifiedSession) {
+      setError("Sign in with a verified ExaEarn session to create a P2P ad.");
+      return;
+    }
     const nextErrors = validateCreateAdForm();
     setCreateAdErrors(nextErrors);
 
@@ -560,6 +676,10 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
   };
 
   const tradeAction = async (trade, action, payload = {}) => {
+    if (!hasVerifiedSession) {
+      setError("Your verified session is required to update a P2P order.");
+      return;
+    }
     setBusy(true);
     setError("");
     setNotice("");
@@ -577,125 +697,453 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
     }
   };
 
+  const updateAdStatus = async (ad) => {
+    if (!hasVerifiedSession) {
+      setError("Sign in with a verified ExaEarn session to manage your P2P ads.");
+      return;
+    }
+    const nextStatus = ad.status === "paused" ? "resume" : "pause";
+    setAdStatusBusy(ad.id);
+    setError("");
+    try {
+      await request(`/api/v1/p2p/ads/${ad.id}/${nextStatus}`, { method: "POST" });
+      setNotice(`P2P ad ${nextStatus === "pause" ? "paused" : "resumed"}.`);
+      await loadAccountData();
+    } catch (statusError) {
+      setError(statusError.message || `Unable to ${nextStatus} this P2P ad.`);
+    } finally {
+      setAdStatusBusy(null);
+    }
+  };
+
+  const retrySessionCheck = async () => {
+    setSessionChecking(true);
+    setError("");
+    try {
+      await fetchMe();
+    } finally {
+      setSessionChecking(false);
+    }
+  };
+
   const filteredAds = useMemo(() => {
-    if (!amount) return ads;
+    const normalizedSearch = search.trim().toLowerCase();
     const numericAmount = Number(amount);
-    if (!Number.isFinite(numericAmount)) return ads;
-    return ads.filter((ad) => numericAmount >= Number(ad.min_limit) && numericAmount <= Number(ad.max_limit));
-  }, [ads, amount]);
+    const hasAmount = amount.trim() !== "" && Number.isFinite(numericAmount);
+    const filtered = ads.filter((ad) => {
+      if (hasAmount && (numericAmount < Number(ad.min_limit) || numericAmount > Number(ad.max_limit))) return false;
+      if (verifiedOnly && !ad.merchant?.email_verified) return false;
+      if (!normalizedSearch) return true;
+      const searchable = [
+        ad.merchant?.name,
+        ad.asset,
+        ad.fiat_currency,
+        ...(Array.isArray(ad.payment_methods) ? ad.payment_methods : []),
+      ].join(" ").toLowerCase();
+      return searchable.includes(normalizedSearch);
+    });
+
+    return filtered.sort((left, right) => {
+      if (sortBy === "newest") {
+        const leftCreated = Date.parse(left.created_at || "") || 0;
+        const rightCreated = Date.parse(right.created_at || "") || 0;
+        return rightCreated - leftCreated;
+      }
+      const priceDifference = Number(left.price) - Number(right.price);
+      return tradeSide === "sell" ? -priceDifference : priceDifference;
+    });
+  }, [ads, amount, search, sortBy, tradeSide, verifiedOnly]);
+
+  const filteredTrades = useMemo(() => {
+    if (ordersFilter === "active") return trades.filter((trade) => ["pending", "payment_sent", "disputed"].includes(trade.status));
+    if (ordersFilter === "completed") return trades.filter((trade) => trade.status === "completed");
+    if (ordersFilter === "cancelled") return trades.filter((trade) => ["cancelled", "expired", "reversed"].includes(trade.status));
+    return trades;
+  }, [ordersFilter, trades]);
+
+  const filteredMyAds = useMemo(() => {
+    if (adsFilter === "active") return myAds.filter((ad) => ad.status === "active");
+    if (adsFilter === "paused") return myAds.filter((ad) => ad.status === "paused");
+    return myAds;
+  }, [adsFilter, myAds]);
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-[var(--exa-bg-primary)] px-2 py-3 text-[var(--exa-text-primary)] sm:px-4 sm:py-5">
       <div className="pointer-events-none absolute -left-24 top-24 h-56 w-56 rounded-full bg-[var(--exa-gold-surface)] blur-3xl" />
       <div className="pointer-events-none absolute right-0 top-1/3 h-64 w-64 rounded-full bg-amber-400/10 blur-3xl" />
 
-      <section className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-[var(--exa-border)] bg-[var(--exa-surface)] shadow-[var(--exa-shadow-panel)] backdrop-blur-xl">
-        <header className="border-b border-[var(--exa-border)] bg-[var(--exa-surface-elevated)]">
-          <ProductNav onOpenConvert={onOpenConvert} onOpenFiatGateway={onOpenFiatGateway} />
-          <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-3 sm:px-4">
-            <div className="flex min-w-0 items-center gap-3">
-              {onBack ? (
-                <button type="button" onClick={onBack} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--exa-border)] bg-[var(--exa-surface-hover)] text-[var(--exa-text-secondary)] transition hover:border-[var(--exa-border-active)] hover:text-[var(--exa-gold-light)]" aria-label="Back">
-                  <ArrowLeft className="h-4 w-4" />
-                </button>
-              ) : null}
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h1 className="truncate font-['Sora'] text-lg font-semibold text-white sm:text-xl">P2P</h1>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--exa-border-active)] bg-[var(--exa-gold-surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--exa-gold-light)]">
-                    <ShieldCheck className="h-3.5 w-3.5" /> Escrow
-                  </span>
-                </div>
-                <p className="truncate text-xs text-[var(--exa-text-muted)]">Buy and sell crypto with verified counterparties.</p>
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <button type="button" onClick={() => loadP2P()} disabled={loading} className="inline-flex h-9 items-center gap-2 rounded-lg border border-[var(--exa-border)] bg-[var(--exa-surface-hover)] px-3 text-xs font-semibold text-[var(--exa-text-secondary)] transition hover:border-[var(--exa-border-active)] disabled:opacity-60">
-                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-                Refresh
+      <section className="mx-auto flex min-h-[calc(100dvh-1.5rem)] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-[var(--exa-border)] bg-[var(--exa-surface)] shadow-[var(--exa-shadow-panel)] backdrop-blur-xl">
+        <header className="shrink-0 border-b border-[var(--exa-border)] bg-[var(--exa-surface-elevated)]">
+          <div className="flex items-center gap-2 px-3 py-2.5 sm:gap-3 sm:px-5">
+            {onBack ? (
+              <button type="button" onClick={onBack} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface-hover)] text-[var(--exa-text-secondary)] transition hover:border-[var(--exa-border-active)] hover:text-[var(--exa-gold-light)]" aria-label="Back">
+                <ArrowLeft className="h-4 w-4" />
               </button>
-              <button type="button" onClick={openCreateAdModal} className="inline-flex h-9 items-center gap-2 rounded-lg exa-button-primary px-3 text-xs font-bold text-black">
-                <Plus className="h-4 w-4" /> Post Ad
-              </button>
-            </div>
-          </div>
-
-          <div className="flex gap-1 overflow-x-auto border-t border-[var(--exa-border)] px-3 py-2 sm:px-4">
-            {[
-              ["market", "Marketplace"],
-              ["trades", "My Orders"],
-              ["myAds", "My Ads"],
-            ].map(([key, label]) => (
-              <button key={key} type="button" onClick={() => setTab(key)} className={`min-w-fit rounded-lg px-3 py-2 text-xs font-semibold transition ${tab === key ? "bg-[var(--exa-gold)] text-[var(--exa-gold-contrast)]" : "text-[var(--exa-text-secondary)] hover:bg-[var(--exa-surface-hover)] hover:text-white"}`}>
-                {label}
-              </button>
-            ))}
-          </div>
-        </header>
-
-        {notice ? <div className="mt-4 rounded-xl border border-emerald-300/25 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">{notice}</div> : null}
-        {error ? <div className="mt-4 rounded-xl border border-rose-300/25 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">{error}</div> : null}
-
-        {tab === "market" ? (
-          <section className="mt-5 space-y-5">
-            <div className="rounded-2xl border border-[var(--exa-border)] bg-[var(--exa-surface)] p-4">
-              <div className="inline-flex rounded-full border border-[var(--exa-border)] bg-[var(--exa-bg-tertiary)] p-1">
-                <button type="button" onClick={() => setTradeSide("buy")} className={`rounded-full px-5 py-2 text-sm font-semibold transition ${tradeSide === "buy" ? "exa-button-primary text-black" : "text-[var(--exa-text-secondary)] hover:text-white"}`}>
-                  Buy
-                </button>
-                <button type="button" onClick={() => setTradeSide("sell")} className={`rounded-full px-5 py-2 text-sm font-semibold transition ${tradeSide === "sell" ? "bg-gradient-to-r from-[var(--exa-surface-hover)] to-[var(--exa-surface-elevated)] text-white" : "text-[var(--exa-text-secondary)] hover:text-white"}`}>
-                  Sell
-                </button>
-              </div>
-
-              <div className="mt-4 flex gap-3 overflow-x-auto pb-1">
-                {availableAssets.map((asset) => (
-                  <button key={asset.symbol} type="button" onClick={() => setSelectedAsset(asset.symbol)} className={`inline-flex min-w-fit items-center gap-2 rounded-xl border px-3 py-2 transition ${selectedAsset === asset.symbol ? "border-[var(--exa-border-active)] bg-[var(--exa-gold-surface)]" : "border-[var(--exa-border)] bg-[var(--exa-surface-hover)] hover:border-[var(--exa-border-active)]"}`}>
-                    <TokenLogo symbol={asset.symbol} tone={asset.tone} iconUrl={asset.icon_url} />
-                    <span className="text-sm font-semibold text-[var(--exa-text-primary)]">{asset.symbol}</span>
+            ) : null}
+            <nav className="flex min-w-0 flex-1 justify-center overflow-x-auto" aria-label="P2P trading mode">
+              <div className="inline-flex min-w-fit rounded-xl border border-[var(--exa-border)] bg-[var(--exa-bg-tertiary)] p-1">
+                {[
+                  ["express", "Express"],
+                  ["p2p", "P2P"],
+                  ["blockTrade", "Block Trade"],
+                ].map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => { setMode(key); setTab("market"); }}
+                    aria-pressed={mode === key}
+                    className={`rounded-lg px-2.5 py-2 text-[11px] font-semibold transition sm:px-4 sm:text-xs ${mode === key ? "bg-[var(--exa-gold)] text-[var(--exa-gold-contrast)] shadow-[var(--exa-shadow-soft)]" : "text-[var(--exa-text-secondary)] hover:text-white"}`}
+                  >
+                    {label}
                   </button>
                 ))}
               </div>
+            </nav>
+            <button
+              type="button"
+              onClick={() => { setFiatSearch(""); setFiatPickerOpen(true); }}
+              disabled={!fiatOptions.length}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface-hover)] px-2.5 text-xs font-bold text-[var(--exa-text-primary)] transition hover:border-[var(--exa-border-active)] disabled:opacity-50 sm:px-3"
+              aria-label="Choose fiat currency"
+            >
+              <Globe2 className="h-4 w-4 text-[var(--exa-gold-light)]" />
+              {fiatCurrency || "--"}
+              <ChevronDown className="h-3.5 w-3.5 text-[var(--exa-text-muted)]" />
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-2 border-t border-[var(--exa-border)] px-3 py-2 sm:px-5">
+            <div className="flex min-w-0 items-center gap-2">
+              <h1 className="font-['Sora'] text-sm font-semibold text-white sm:text-base">Peer-to-peer</h1>
+              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--exa-border-active)] bg-[var(--exa-gold-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--exa-gold-light)]">
+                <ShieldCheck className="h-3 w-3" /> Escrow
+              </span>
             </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {onOpenConvert ? (
+                <button type="button" onClick={onOpenConvert} className="hidden h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[var(--exa-text-secondary)] transition hover:bg-[var(--exa-surface-hover)] hover:text-white sm:inline-flex">
+                  Convert <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+              {onOpenFiatGateway ? (
+                <button type="button" onClick={onOpenFiatGateway} className="hidden h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[var(--exa-text-secondary)] transition hover:bg-[var(--exa-surface-hover)] hover:text-white md:inline-flex">
+                  Fiat Gateway <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+              <button type="button" onClick={refreshP2P} disabled={loading || accountLoading} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--exa-border)] bg-[var(--exa-surface-hover)] px-2.5 text-xs font-semibold text-[var(--exa-text-secondary)] transition hover:border-[var(--exa-border-active)] disabled:opacity-60" aria-label="Refresh P2P data">
+                {loading || accountLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                <span className="hidden sm:inline">Refresh</span>
+              </button>
+              <button type="button" onClick={openCreateAdModal} disabled={!hasVerifiedSession} className="inline-flex h-8 items-center gap-1 rounded-lg exa-button-primary px-2.5 text-xs font-bold text-black disabled:cursor-not-allowed disabled:opacity-50">
+                <Plus className="h-3.5 w-3.5" /><span className="hidden sm:inline">Post Ad</span>
+              </button>
+            </div>
+          </div>
+        </header>
 
-            <div className="rounded-2xl border border-[var(--exa-border)] bg-[var(--exa-surface)] p-4">
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                <SelectField label="Fiat Currency" value={fiatCurrency} onChange={setFiatCurrency} options={fiatOptions} />
-                <SelectField label="Payment Method" value={paymentMethod} onChange={setPaymentMethod} options={paymentOptions} />
-                <TextField label="Fiat Amount" value={amount} onChange={setAmount} placeholder="e.g. 30000" />
-                <div className="rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] px-3 py-2.5">
-                  <span className="block text-xs text-[var(--exa-text-muted)]">Current Side</span>
-                  <strong className="text-sm text-[var(--exa-text-primary)]">{tradeSide === "buy" ? "Buying from sell ads" : "Selling into buy ads"}</strong>
-                </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4">
+          {notice ? <div role="status" className="mb-3 rounded-xl border border-emerald-300/25 bg-emerald-500/10 px-3 py-2.5 text-sm text-emerald-100">{notice}</div> : null}
+          {error ? <div role="alert" className="mb-3 rounded-xl border border-rose-300/25 bg-rose-500/10 px-3 py-2.5 text-sm text-rose-100">{error}</div> : null}
+
+          <div className={`mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3 py-2.5 ${hasVerifiedSession ? "border-emerald-300/20 bg-emerald-400/5" : "border-[var(--exa-border)] bg-[var(--exa-surface-elevated)]"}`}>
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${hasVerifiedSession ? "bg-emerald-400/10 text-emerald-300" : "bg-[var(--exa-gold-surface)] text-[var(--exa-gold-light)]"}`}>
+                {hasVerifiedSession ? <CircleCheck className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[var(--exa-text-primary)]">{!authReady ? "Verifying your ExaEarn session" : hasVerifiedSession ? "Account session verified" : "Browse securely; sign in to trade"}</p>
+                <p className="truncate text-[11px] text-[var(--exa-text-muted)]">{!authReady ? "Your private orders and payment methods stay protected." : hasVerifiedSession ? "Orders, ads and payment methods are loaded from your account." : "Marketplace ads are public. Account actions require a verified session."}</p>
               </div>
             </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {!authReady || (user && !hasVerifiedSession) ? (
+                <button type="button" onClick={retrySessionCheck} disabled={sessionChecking} className="rounded-lg border border-[var(--exa-border)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--exa-text-secondary)] hover:border-[var(--exa-border-active)] disabled:opacity-50">
+                  {sessionChecking ? "Checking..." : "Retry session"}
+                </button>
+              ) : null}
+              {!hasVerifiedSession && authReady && onOpenLogin ? <button type="button" onClick={onOpenLogin} className="rounded-lg exa-button-primary px-3 py-1.5 text-[11px] font-bold text-black">Sign in</button> : null}
+            </div>
+          </div>
 
-            <section className="space-y-3">
-              {loading ? <LoadingPanel /> : null}
-              {!loading && filteredAds.length ? filteredAds.map((ad) => (
-                <AdCard key={ad.id} ad={ad} selectedAssetMeta={selectedAssetMeta} actionLabel={tradeSide === "buy" ? "Buy" : "Sell"} onOpen={() => openTradeModal(ad)} />
-              )) : null}
-              {!loading && !filteredAds.length ? <EmptyPanel title="No live ads found" body="Try another asset, payment method, or amount." /> : null}
+          {mode === "express" ? (
+            <section className="mx-auto max-w-3xl space-y-4 rounded-2xl border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] p-4 sm:p-5">
+              <div>
+                <h2 className="font-['Sora'] text-lg font-semibold text-white">Express</h2>
+                <p className="mt-0.5 text-xs text-[var(--exa-text-muted)]">Quick P2P matching</p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {["buy", "sell"].map((side) => (
+                  <button key={side} type="button" onClick={() => setTradeSide(side)} aria-pressed={tradeSide === side} className={`rounded-xl px-4 py-2.5 text-xs font-bold capitalize transition ${tradeSide === side ? "exa-button-primary text-black" : "border border-[var(--exa-border)] bg-[var(--exa-surface)] text-[var(--exa-text-secondary)] hover:text-white"}`}>{side}</button>
+                ))}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <TextField label={`You Pay · ${fiatCurrency || "Fiat"}`} value={expressPayAmount} onChange={setExpressPayAmount} placeholder="Enter amount" inputMode="decimal" />
+                <TextField label={`You Receive · ${selectedAsset || "Crypto"}`} value={expressReceiveAmount} onChange={setExpressReceiveAmount} placeholder="Available after quote service is connected" inputMode="decimal" />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <button type="button" onClick={() => { setFiatSearch(""); setFiatPickerOpen(true); }} disabled={!fiatOptions.length} className="flex min-h-[58px] items-center justify-between rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface)] px-3 text-left disabled:opacity-50">
+                  <span><span className="block text-[10px] text-[var(--exa-text-muted)]">Fiat currency</span><span className="text-sm font-semibold text-[var(--exa-gold-light)]">{fiatCurrency || "Unavailable"}</span></span><ChevronDown className="h-4 w-4 text-[var(--exa-text-muted)]" />
+                </button>
+                <div className="min-w-0 rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface)] p-3">
+                  <p className="mb-2 text-[10px] font-medium text-[var(--exa-text-muted)]">Cryptocurrency</p>
+                  <div className="flex gap-2 overflow-x-auto">
+                    {availableAssets.map((asset) => <button key={asset.symbol} type="button" onClick={() => setSelectedAsset(asset.symbol)} aria-pressed={selectedAsset === asset.symbol} className={`shrink-0 rounded-lg border px-3 py-2 text-xs font-semibold ${selectedAsset === asset.symbol ? "border-[var(--exa-border-active)] bg-[var(--exa-gold-surface)] text-[var(--exa-gold-light)]" : "border-[var(--exa-border)] text-[var(--exa-text-secondary)]"}`}>{asset.symbol}</button>)}
+                    {!availableAssets.length ? <span className="text-xs text-[var(--exa-text-muted)]">No supported assets</span> : null}
+                  </div>
+                </div>
+              </div>
+              <div>
+                <p className="mb-2 text-xs font-medium text-[var(--exa-text-muted)]">Payment method</p>
+                <div className="flex flex-wrap gap-2">
+                  {paymentOptions.slice(1).map((method) => <button key={method} type="button" onClick={() => setPaymentMethod(method)} aria-pressed={(paymentMethod === "All Methods" ? paymentOptions[1] : paymentMethod) === method} className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${(paymentMethod === "All Methods" ? paymentOptions[1] : paymentMethod) === method ? "border-[var(--exa-border-active)] bg-[var(--exa-gold-surface)] text-[var(--exa-gold-light)]" : "border-[var(--exa-border)] bg-[var(--exa-surface)] text-[var(--exa-text-secondary)] hover:text-white"}`}>{method}</button>)}
+                  {!paymentOptions.slice(1).length ? <span className="text-xs text-[var(--exa-text-muted)]">No payment methods are configured.</span> : null}
+                </div>
+              </div>
+              <dl className="divide-y divide-[var(--exa-border)] rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface)] px-3">
+                {[
+                  ["Available balance", hasVerifiedSession ? "Not provided by P2P service" : "Verify your session"],
+                  ["Estimated rate", "Unavailable"],
+                  ["Applicable fee", "Shown when a live quote is available"],
+                  ["Quote expires", "No active quote"],
+                ].map(([label, value]) => <div key={label} className="flex items-center justify-between gap-3 py-3 text-xs"><dt className="text-[var(--exa-text-muted)]">{label}</dt><dd className="text-right font-medium text-[var(--exa-text-primary)]">{value}</dd></div>)}
+              </dl>
+              <div role="status" className="flex gap-2 rounded-xl border border-amber-300/20 bg-amber-300/5 p-3 text-xs leading-5 text-[var(--exa-text-secondary)]">
+                <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-[var(--exa-gold-light)]" />
+                <p>Express matching and quote APIs are not available yet. No rate, fee, or transaction is being simulated.</p>
+              </div>
+              <button type="button" disabled className="w-full rounded-xl exa-button-primary px-4 py-3 text-sm font-bold text-black disabled:cursor-not-allowed disabled:opacity-50">Preview transaction · unavailable</button>
             </section>
-          </section>
-        ) : null}
+          ) : mode === "blockTrade" ? (
+            <section className="mx-auto max-w-3xl space-y-4 rounded-2xl border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] p-4 sm:p-5">
+              <div>
+                <h2 className="font-['Sora'] text-lg font-semibold text-white">Block Trade</h2>
+                <p className="mt-0.5 text-xs text-[var(--exa-text-muted)]">Large-volume trading</p>
+              </div>
+              <p className="text-sm leading-6 text-[var(--exa-text-secondary)]">Discuss high-volume trades with verified institutional merchants. Minimums and eligibility are set by the platform and will appear here when configured.</p>
+              <div className="grid grid-cols-2 gap-2">
+                {["buy", "sell"].map((side) => (
+                  <button key={side} type="button" onClick={() => setTradeSide(side)} aria-pressed={tradeSide === side} className={`rounded-xl px-4 py-2.5 text-xs font-bold capitalize transition ${tradeSide === side ? "exa-button-primary text-black" : "border border-[var(--exa-border)] bg-[var(--exa-surface)] text-[var(--exa-text-secondary)] hover:text-white"}`}>{side}</button>
+                ))}
+              </div>
+              <div>
+                <p className="mb-2 text-xs font-medium text-[var(--exa-text-muted)]">Cryptocurrency</p>
+                <div className="flex gap-2 overflow-x-auto">
+                  {availableAssets.map((asset) => <button key={asset.symbol} type="button" onClick={() => setSelectedAsset(asset.symbol)} aria-pressed={selectedAsset === asset.symbol} className={`shrink-0 rounded-lg border px-3 py-2 text-xs font-semibold ${selectedAsset === asset.symbol ? "border-[var(--exa-border-active)] bg-[var(--exa-gold-surface)] text-[var(--exa-gold-light)]" : "border-[var(--exa-border)] bg-[var(--exa-surface)] text-[var(--exa-text-secondary)]"}`}>{asset.symbol}</button>)}
+                  {!availableAssets.length ? <span className="text-xs text-[var(--exa-text-muted)]">No supported assets</span> : null}
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <button type="button" onClick={() => { setFiatSearch(""); setFiatPickerOpen(true); }} disabled={!fiatOptions.length} className="flex min-h-[58px] items-center justify-between rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface)] px-3 text-left disabled:opacity-50">
+                  <span><span className="block text-[10px] text-[var(--exa-text-muted)]">Fiat currency</span><span className="text-sm font-semibold text-[var(--exa-gold-light)]">{fiatCurrency || "Unavailable"}</span></span><ChevronDown className="h-4 w-4 text-[var(--exa-text-muted)]" />
+                </button>
+                <div className="flex min-h-[58px] flex-col justify-center rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface)] px-3">
+                  <span className="text-[10px] text-[var(--exa-text-muted)]">Trade limits</span><span className="text-sm font-semibold text-[var(--exa-gold-light)]">Not configured</span>
+                </div>
+              </div>
+              <TextField label="Trade amount" value={blockTradeAmount} onChange={setBlockTradeAmount} placeholder="Enter amount filter" inputMode="decimal" />
+              <div>
+                <p className="mb-2 text-xs font-medium text-[var(--exa-text-muted)]">Payment method</p>
+                <div className="flex flex-wrap gap-2">
+                  {paymentOptions.slice(1).map((method) => <button key={method} type="button" onClick={() => setPaymentMethod(method)} aria-pressed={(paymentMethod === "All Methods" ? paymentOptions[1] : paymentMethod) === method} className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${(paymentMethod === "All Methods" ? paymentOptions[1] : paymentMethod) === method ? "border-[var(--exa-border-active)] bg-[var(--exa-gold-surface)] text-[var(--exa-gold-light)]" : "border-[var(--exa-border)] bg-[var(--exa-surface)] text-[var(--exa-text-secondary)] hover:text-white"}`}>{method}</button>)}
+                  {!paymentOptions.slice(1).length ? <span className="text-xs text-[var(--exa-text-muted)]">No payment methods are configured.</span> : null}
+                </div>
+              </div>
+              <EmptyPanel title="Institutional marketplace unavailable" body="No block-trade ads or verified institutional merchants are supplied by the current API." />
+              <div className="border-t border-[var(--exa-border)] pt-4">
+                <h3 className="font-['Sora'] text-base font-semibold text-white">Block Trade advertisement</h3>
+                <p className="mt-0.5 text-xs text-[var(--exa-text-muted)]">Draft only</p>
+                <div className="mt-3 space-y-3">
+                  <TextField label={`Available quantity (${selectedAsset || "crypto"})`} value={blockTradeQuantity} onChange={setBlockTradeQuantity} placeholder="Not submitted" inputMode="decimal" />
+                  <SelectField label="Pricing model" value={blockTradePricingMode} onChange={setBlockTradePricingMode} options={["fixed", "floating", "negotiated"]} />
+                  <TextField label={`Target price (${fiatCurrency || "fiat"})`} value={blockTradePrice} onChange={setBlockTradePrice} placeholder="Not submitted" inputMode="decimal" />
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <TextField label={`Minimum (${fiatCurrency || "fiat"})`} value={blockTradeMinimum} onChange={setBlockTradeMinimum} placeholder="Platform-defined" inputMode="decimal" />
+                    <TextField label={`Maximum (${fiatCurrency || "fiat"})`} value={blockTradeMaximum} onChange={setBlockTradeMaximum} placeholder="Platform-defined" inputMode="decimal" />
+                  </div>
+                </div>
+              </div>
+              <div role="status" className="flex gap-2 rounded-xl border border-amber-300/20 bg-amber-300/5 p-3 text-xs leading-5 text-[var(--exa-text-secondary)]">
+                <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-[var(--exa-gold-light)]" />
+                <p>Quote matching, negotiated pricing, trade limits, merchant eligibility, and ad publishing require dedicated backend support. Draft values are not submitted.</p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <button type="button" disabled className="rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface)] px-4 py-3 text-sm font-semibold text-[var(--exa-text-secondary)] disabled:cursor-not-allowed disabled:opacity-50">Request a quote · unavailable</button>
+                <button type="button" disabled className="rounded-xl exa-button-primary px-4 py-3 text-sm font-bold text-black disabled:cursor-not-allowed disabled:opacity-50">Publish ad · unavailable</button>
+              </div>
+            </section>
+          ) : (
+            <>
+              {tab === "market" ? (
+                <section className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="font-['Sora'] text-lg font-semibold text-white">P2P Marketplace</h2>
+                      <p className="mt-0.5 text-xs text-[var(--exa-text-muted)]">Trade directly with other users through ExaEarn escrow.</p>
+                    </div>
+                    <div className="inline-flex rounded-xl border border-[var(--exa-border)] bg-[var(--exa-bg-tertiary)] p-1">
+                      {["buy", "sell"].map((side) => (
+                        <button key={side} type="button" onClick={() => setTradeSide(side)} aria-pressed={tradeSide === side} className={`rounded-lg px-4 py-2 text-xs font-bold capitalize transition ${tradeSide === side ? "exa-button-primary text-black" : "text-[var(--exa-text-secondary)] hover:text-white"}`}>{side}</button>
+                      ))}
+                    </div>
+                  </div>
 
-        {tab === "trades" ? (
-          <section className="mt-5 space-y-3">
-            {trades.length ? trades.map((trade) => (
-              <TradeCard key={trade.id} trade={trade} userId={user?.id} busy={busy} onAction={tradeAction} onOpen={() => openTradeRoom(trade)} />
-            )) : <EmptyPanel title="No P2P trades yet" body="Open a marketplace trade and it will appear here." />}
-          </section>
-        ) : null}
+                  <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Supported crypto assets">
+                    {availableAssets.map((asset) => (
+                      <button key={asset.symbol} type="button" onClick={() => setSelectedAsset(asset.symbol)} aria-pressed={selectedAsset === asset.symbol} className={`inline-flex min-w-fit items-center gap-2 rounded-xl border px-3 py-2 transition ${selectedAsset === asset.symbol ? "border-[var(--exa-border-active)] bg-[var(--exa-gold-surface)]" : "border-[var(--exa-border)] bg-[var(--exa-surface)] hover:border-[var(--exa-border-active)]"}`}>
+                        <TokenLogo symbol={asset.symbol} tone={asset.tone} iconUrl={asset.icon_url} />
+                        <span className="text-xs font-semibold text-[var(--exa-text-primary)]">{asset.symbol}</span>
+                      </button>
+                    ))}
+                    {!availableAssets.length && !metaLoading ? <p className="rounded-xl border border-[var(--exa-border)] px-3 py-2 text-xs text-[var(--exa-text-muted)]">No supported assets are currently configured.</p> : null}
+                    {!availableAssets.length && metaLoading ? <p className="rounded-xl border border-[var(--exa-border)] px-3 py-2 text-xs text-[var(--exa-text-muted)]">Loading supported assets...</p> : null}
+                  </div>
 
-        {tab === "myAds" ? (
-          <section className="mt-5 space-y-3">
-            {myAds.length ? myAds.map((ad) => (
-              <AdCard key={ad.id} ad={ad} selectedAssetMeta={availableAssets.find((asset) => asset.symbol === ad.asset) ?? selectedAssetMeta} actionLabel="View" />
-            )) : <EmptyPanel title="No ads published yet" body="Create your first buy or sell advert." />}
-          </section>
-        ) : null}
+                  <div className="rounded-2xl border border-[var(--exa-border)] bg-[var(--exa-surface)] p-3 sm:p-4">
+                    <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-4">
+                      <button type="button" onClick={() => { setFiatSearch(""); setFiatPickerOpen(true); }} disabled={!fiatOptions.length} className="flex h-[42px] items-center justify-between rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] px-3 text-left text-xs text-[var(--exa-text-primary)] disabled:opacity-50">
+                        <span><span className="block text-[10px] text-[var(--exa-text-muted)]">Fiat currency</span>{fiatCurrency || "Unavailable"}</span><ChevronDown className="h-4 w-4 text-[var(--exa-text-muted)]" />
+                      </button>
+                      <SelectField label="Payment method" value={paymentMethod} onChange={setPaymentMethod} options={paymentOptions} />
+                      <TextField label={`Amount${fiatCurrency ? ` (${fiatCurrency})` : ""}`} value={amount} onChange={setAmount} placeholder="Enter amount" inputMode="decimal" />
+                      <label className="relative block">
+                        <span className="mb-1.5 block text-xs font-medium text-[var(--exa-text-muted)]">Search merchants</span>
+                        <Search className="absolute left-3 top-[2.4rem] h-4 w-4 -translate-y-1/2 text-[var(--exa-text-muted)]" />
+                        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name or payment method" className="h-[42px] w-full rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] pl-9 pr-3 text-sm text-white outline-none focus:border-[var(--exa-border-active)]" />
+                      </label>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--exa-border)] pt-3">
+                      <button type="button" onClick={() => setShowFilters((current) => !current)} aria-expanded={showFilters} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--exa-text-secondary)] hover:text-[var(--exa-gold-light)]">
+                        <SlidersHorizontal className="h-4 w-4" /> Advanced filters
+                      </button>
+                      <p className="text-[11px] text-[var(--exa-text-muted)]">{filteredAds.length} live {filteredAds.length === 1 ? "offer" : "offers"}</p>
+                    </div>
+                    {showFilters ? (
+                      <div className="mt-3 grid gap-3 border-t border-[var(--exa-border)] pt-3 sm:grid-cols-2">
+                        <label className="flex items-center gap-2 text-xs text-[var(--exa-text-secondary)]">
+                          <input type="checkbox" checked={verifiedOnly} onChange={(event) => setVerifiedOnly(event.target.checked)} className="h-4 w-4 rounded border-[var(--exa-border)] bg-transparent text-[var(--exa-gold)] focus:ring-[var(--exa-gold)]" />
+                          Verified counterparties only
+                        </label>
+                        <SelectField label="Sort offers" value={sortBy} onChange={setSortBy} options={["best-price", "newest"]} optionLabels={{ "best-price": "Best price", newest: "Newest" }} />
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <section className="space-y-2.5">
+                    {loading || metaLoading ? <LoadingPanel /> : null}
+                    {!loading && !metaLoading && filteredAds.length ? filteredAds.map((ad) => (
+                      <AdCard key={ad.id} ad={ad} selectedAssetMeta={availableAssets.find((asset) => asset.symbol === ad.asset) ?? selectedAssetMeta} actionLabel={hasVerifiedSession ? (tradeSide === "buy" ? "Buy" : "Sell") : "Sign in"} onOpen={() => openTradeModal(ad)} />
+                    )) : null}
+                    {!loading && !metaLoading && !filteredAds.length ? <EmptyPanel title="No live ads found" body={availableAssets.length && fiatOptions.length ? "Try another asset, amount, payment method or search term." : "The marketplace is waiting for supported assets and fiat currencies from the backend."} /> : null}
+                  </section>
+                </section>
+              ) : null}
+
+              {tab === "trades" ? (
+                <section className="space-y-3">
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div><h2 className="font-['Sora'] text-lg font-semibold text-white">My Orders</h2><p className="mt-0.5 text-xs text-[var(--exa-text-muted)]">Order status and escrow actions from your account.</p></div>
+                    <SelectField label="Filter orders" value={ordersFilter} onChange={setOrdersFilter} options={["all", "active", "completed", "cancelled"]} />
+                  </div>
+                  {!hasVerifiedSession ? <AccountGate authReady={authReady} onRetry={retrySessionCheck} onSignIn={onOpenLogin} sessionChecking={sessionChecking} /> : accountLoading ? <LoadingPanel /> : filteredTrades.length ? filteredTrades.map((trade) => (
+                    <TradeCard key={trade.id} trade={trade} userId={user?.id} busy={busy} onAction={tradeAction} onOpen={() => openTradeRoom(trade)} />
+                  )) : <EmptyPanel title="No P2P orders in this view" body="Completed and active order history is loaded only from your verified account." />}
+                </section>
+              ) : null}
+
+              {tab === "myAds" ? (
+                <section className="space-y-3">
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div><h2 className="font-['Sora'] text-lg font-semibold text-white">My Ads</h2><p className="mt-0.5 text-xs text-[var(--exa-text-muted)]">Manage your existing P2P advertisements.</p></div>
+                    <SelectField label="Filter ads" value={adsFilter} onChange={setAdsFilter} options={["all", "active", "paused"]} />
+                  </div>
+                  {!hasVerifiedSession ? <AccountGate authReady={authReady} onRetry={retrySessionCheck} onSignIn={onOpenLogin} sessionChecking={sessionChecking} /> : accountLoading ? <LoadingPanel /> : filteredMyAds.length ? filteredMyAds.map((ad) => (
+                    <div key={ad.id} className="rounded-2xl border border-[var(--exa-border)] bg-[var(--exa-surface)] p-3 sm:p-4">
+                      <AdCard ad={ad} selectedAssetMeta={availableAssets.find((asset) => asset.symbol === ad.asset)} actionLabel="" />
+                      <div className="mt-3 flex items-center justify-between gap-3 border-t border-[var(--exa-border)] pt-3">
+                        <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize ${ad.status === "active" ? "bg-emerald-400/10 text-emerald-200" : "bg-[var(--exa-surface-hover)] text-[var(--exa-text-secondary)]"}`}>{ad.status || "unknown"}</span>
+                        <button type="button" onClick={() => updateAdStatus(ad)} disabled={adStatusBusy === ad.id || !["active", "paused"].includes(ad.status)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--exa-border)] bg-[var(--exa-surface-hover)] px-3 text-xs font-semibold text-[var(--exa-text-secondary)] transition hover:border-[var(--exa-border-active)] disabled:opacity-50">
+                          {adStatusBusy === ad.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : ad.status === "paused" ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                          {ad.status === "paused" ? "Resume ad" : "Pause ad"}
+                        </button>
+                      </div>
+                    </div>
+                  )) : <EmptyPanel title="No ads published yet" body="Create a P2P ad using your live wallet balance and supported payment methods." />}
+                </section>
+              ) : null}
+
+              {tab === "chat" ? (
+                <section className="space-y-3">
+                  <div><h2 className="font-['Sora'] text-lg font-semibold text-white">P2P Chat</h2><p className="mt-0.5 text-xs text-[var(--exa-text-muted)]">Chats are securely attached to individual P2P orders.</p></div>
+                  {!hasVerifiedSession ? <AccountGate authReady={authReady} onRetry={retrySessionCheck} onSignIn={onOpenLogin} sessionChecking={sessionChecking} /> : accountLoading ? <LoadingPanel /> : trades.length ? trades.map((trade) => (
+                    <button key={trade.id} type="button" onClick={() => openTradeRoom(trade)} className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[var(--exa-border)] bg-[var(--exa-surface)] p-4 text-left transition hover:border-[var(--exa-border-active)]">
+                      <span className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--exa-gold-surface)] text-[var(--exa-gold-light)]"><MessageSquare className="h-4 w-4" /></span><span className="min-w-0"><strong className="block truncate text-sm text-white">{trade.trade_uuid}</strong><span className="mt-1 block truncate text-xs text-[var(--exa-text-muted)]">{trade.asset} | {trade.status}</span></span></span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-[var(--exa-text-muted)]" />
+                    </button>
+                  )) : <EmptyPanel title="No order chats yet" body="A chat becomes available when you open a P2P order." />}
+                </section>
+              ) : null}
+
+              {tab === "profile" ? (
+                <section className="mx-auto max-w-3xl space-y-4">
+                  <div className="rounded-2xl border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] p-4 sm:p-5">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--exa-gold-surface)] text-[var(--exa-gold-light)]"><UserRound className="h-5 w-5" /></span>
+                      <div className="min-w-0"><h2 className="font-['Sora'] text-base font-semibold text-white">{hasVerifiedSession ? user?.name || user?.email || "ExaEarn user" : "Your P2P profile"}</h2><p className="mt-1 text-xs text-[var(--exa-text-muted)]">{hasVerifiedSession ? "P2P account and counterparty settings" : "Sign in to access your account settings."}</p></div>
+                    </div>
+                    <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                      <ProfileAction title="Add payment method" detail={hasVerifiedSession ? `${savedPaymentMethods.length} saved` : "Sign in required"} onClick={hasVerifiedSession ? openPaymentMethodEditor : onOpenLogin} disabled={!hasVerifiedSession} />
+                      <ProfileAction title="Identity verification" detail="Manage KYC status" onClick={onOpenKyc} disabled={!onOpenKyc} />
+                      <ProfileAction title="Convert" detail="Move between supported assets" onClick={onOpenConvert} disabled={!onOpenConvert} />
+                      <ProfileAction title="Fiat Gateway" detail="Add supported fiat funds" onClick={onOpenFiatGateway} disabled={!onOpenFiatGateway} />
+                      <ProfileAction title="P2P support" detail="Contact ExaEarn support" onClick={onOpenSupport} disabled={!onOpenSupport} />
+                    </div>
+                  </div>
+                  <div className="rounded-2xl border border-[var(--exa-border)] bg-[var(--exa-surface)] p-4">
+                    <h3 className="text-sm font-semibold text-white">Trading safeguards</h3>
+                    <ul className="mt-3 space-y-2 text-xs leading-5 text-[var(--exa-text-muted)]">
+                      <li>- Keep all payment and order communication inside ExaEarn.</li>
+                      <li>- Confirm incoming funds in your actual bank or payment account before releasing crypto.</li>
+                      <li>- Only available backend services and supported payment methods are shown.</li>
+                    </ul>
+                  </div>
+                </section>
+              ) : null}
+            </>
+          )}
+        </div>
+
+        <nav className="shrink-0 border-t border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] px-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 sm:px-4" aria-label="P2P navigation">
+          <div className="mx-auto grid max-w-2xl grid-cols-5 gap-1">
+            {[
+              ["market", "Home", Home],
+              ["trades", "Orders", FileText],
+              ["myAds", "Ads", Plus],
+              ["chat", "Chat", MessageSquare],
+              ["profile", "Profile", UserRound],
+            ].map(([key, label, Icon]) => (
+              <button key={key} type="button" onClick={() => { setMode("p2p"); setTab(key); }} aria-current={mode === "p2p" && tab === key ? "page" : undefined} className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl py-2 text-[10px] font-semibold transition sm:text-[11px] ${mode === "p2p" && tab === key ? "bg-[var(--exa-gold-surface)] text-[var(--exa-gold-light)]" : "text-[var(--exa-text-muted)] hover:bg-[var(--exa-surface-hover)] hover:text-[var(--exa-text-primary)]"}`}>
+                <Icon className="h-4 w-4" />{label}
+              </button>
+            ))}
+          </div>
+        </nav>
       </section>
+
+      {fiatPickerOpen ? (
+        <BottomSheet title="Choose fiat currency" onClose={() => setFiatPickerOpen(false)}>
+          <label className="relative block">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--exa-text-muted)]" />
+            <input autoFocus value={fiatSearch} onChange={(event) => setFiatSearch(event.target.value)} placeholder="Search supported currencies" className="h-11 w-full rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] pl-10 pr-3 text-sm text-white outline-none focus:border-[var(--exa-border-active)]" />
+          </label>
+          <div className="mt-3 max-h-[50dvh] space-y-1 overflow-y-auto">
+            {filteredFiatOptions.map((currency) => (
+              <button key={currency} type="button" onClick={() => { setFiatCurrency(currency); setFiatPickerOpen(false); }} className={`flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm transition hover:bg-[var(--exa-surface-hover)] ${currency === fiatCurrency ? "bg-[var(--exa-gold-surface)] text-[var(--exa-gold-light)]" : "text-[var(--exa-text-primary)]"}`}>
+                <span>{currency}</span>{currency === fiatCurrency ? <Check className="h-4 w-4" /> : null}
+              </button>
+            ))}
+            {!filteredFiatOptions.length ? <p className="px-3 py-6 text-center text-sm text-[var(--exa-text-muted)]">No supported currencies match your search.</p> : null}
+          </div>
+        </BottomSheet>
+      ) : null}
 
       {activeTrade ? (
         <BottomSheet title={`P2P Order ${activeTrade.trade_uuid || ''}`} onClose={() => setActiveTrade(null)}>
@@ -734,11 +1182,13 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
         </BottomSheet>
       ) : null}
       {selectedAd ? (
-        <BottomSheet title="Open P2P Trade" onClose={() => setSelectedAd(null)} footer={<div className="grid grid-cols-2 gap-3"><button type="button" onClick={() => setSelectedAd(null)} className="h-11 rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface-hover)] text-sm font-semibold text-[var(--exa-text-secondary)]">Cancel</button><button type="button" onClick={submitTrade} disabled={busy || !tradeAmount} className="h-11 rounded-xl exa-button-primary text-sm font-bold text-black disabled:opacity-60">{busy ? "Opening..." : "Open Trade"}</button></div>}>
+        <BottomSheet title="Open P2P Trade" onClose={() => setSelectedAd(null)} footer={<div className="grid grid-cols-2 gap-3"><button type="button" onClick={() => setSelectedAd(null)} className="h-11 rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface-hover)] text-sm font-semibold text-[var(--exa-text-secondary)]">Cancel</button><button type="button" onClick={submitTrade} disabled={busy || !tradeAmount || !tradePaymentMethod} className="h-11 rounded-xl exa-button-primary text-sm font-bold text-black disabled:opacity-60">{busy ? "Opening..." : "Open Trade"}</button></div>}>
           <p className="text-sm text-[var(--exa-text-secondary)]">{selectedAd.asset} at {formatNumber(selectedAd.price, 4)} {selectedAd.fiat_currency}</p>
           <div className="mt-4 space-y-3">
             <TextField label={`Amount (${selectedAd.fiat_currency})`} value={tradeAmount} onChange={setTradeAmount} placeholder={`${selectedAd.min_limit} - ${selectedAd.max_limit}`} />
-            <SelectField label="Payment Method" value={tradePaymentMethod} onChange={setTradePaymentMethod} options={selectedAd.payment_methods ?? ["Bank Transfer"]} />
+            {selectedAd.payment_methods?.length ? (
+              <SelectField label="Payment Method" value={tradePaymentMethod} onChange={setTradePaymentMethod} options={selectedAd.payment_methods} />
+            ) : <p className="rounded-xl border border-amber-300/20 bg-amber-400/5 px-3 py-2 text-xs text-[var(--exa-text-muted)]">No payment methods are available for this offer.</p>}
           </div>
         </BottomSheet>
       ) : null}
@@ -758,7 +1208,7 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
 
           <div className="mt-4 rounded-2xl border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] px-4 py-3">
             <span className="block text-xs text-[var(--exa-text-muted)]">Available {adForm.asset} Balance</span>
-            <strong className="text-sm text-white">{formatNumber(createAdAssetBalance)} {adForm.asset}</strong>
+            <strong className="text-sm text-white">{createAdAssetBalance === null ? "Unavailable" : formatNumber(createAdAssetBalance)} {adForm.asset}</strong>
             {adForm.type === "sell" ? <p className="mt-1 text-xs text-[var(--exa-text-muted)]">Sell ads are validated against your live available balance before they are published.</p> : null}
           </div>
 
@@ -819,6 +1269,33 @@ function P2PMarketplace({ onBack, onOpenConvert, onOpenFiatGateway, initialTrade
         </BottomSheet>
       ) : null}
     </main>
+  );
+}
+
+function AccountGate({ authReady, onRetry, onSignIn, sessionChecking }) {
+  return (
+    <div className="rounded-2xl border border-[var(--exa-border)] bg-[var(--exa-surface)] p-6 text-center">
+      <ShieldCheck className="mx-auto h-8 w-8 text-[var(--exa-gold-light)]" />
+      <h3 className="mt-3 text-sm font-semibold text-white">{authReady ? "Verify your account to continue" : "Checking your session"}</h3>
+      <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-[var(--exa-text-muted)]">
+        {authReady ? "Private P2P orders and ads are only available after ExaEarn confirms your session." : "Your private P2P data will load after session verification."}
+      </p>
+      <div className="mt-4 flex justify-center gap-2">
+        <button type="button" onClick={onRetry} disabled={sessionChecking} className="h-9 rounded-lg border border-[var(--exa-border)] px-3 text-xs font-semibold text-[var(--exa-text-secondary)] hover:border-[var(--exa-border-active)] disabled:opacity-50">
+          {sessionChecking ? "Checking..." : "Retry session"}
+        </button>
+        {authReady && onSignIn ? <button type="button" onClick={onSignIn} className="h-9 rounded-lg exa-button-primary px-3 text-xs font-bold text-black">Sign in</button> : null}
+      </div>
+    </div>
+  );
+}
+
+function ProfileAction({ title, detail, onClick, disabled = false }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} className="flex items-center justify-between gap-3 rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface)] px-3 py-3 text-left transition hover:border-[var(--exa-border-active)] disabled:cursor-not-allowed disabled:opacity-50">
+      <span className="min-w-0"><strong className="block text-xs font-semibold text-[var(--exa-text-primary)]">{title}</strong><span className="mt-1 block truncate text-[11px] text-[var(--exa-text-muted)]">{detail}</span></span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-[var(--exa-text-muted)]" />
+    </button>
   );
 }
 
@@ -971,13 +1448,13 @@ function TextAreaField({ label, value, onChange, placeholder, error }) {
   );
 }
 
-function SelectField({ label, value, onChange, options, error }) {
+function SelectField({ label, value, onChange, options, error, optionLabels = {} }) {
   return (
     <label className="space-y-1.5">
       <span className="text-xs font-medium text-[var(--exa-text-muted)]">{label}</span>
       <div className="relative">
         <select value={value} onChange={(event) => onChange(event.target.value)} className={`w-full appearance-none rounded-xl border bg-[var(--exa-surface-elevated)] px-3 py-2.5 pr-10 text-sm text-white outline-none transition ${error ? "border-rose-300/60" : "border-[var(--exa-border)] focus:border-[var(--exa-border-active)]"}`}>
-          {options.map((option) => <option key={option} value={option}>{option}</option>)}
+          {options.map((option) => <option key={option} value={option}>{optionLabels[option] || option}</option>)}
         </select>
         <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--exa-text-secondary)]" />
       </div>

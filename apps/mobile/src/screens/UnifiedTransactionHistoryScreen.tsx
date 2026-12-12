@@ -46,7 +46,7 @@ type Props = {
   onOpenTransaction: (transaction: TransactionResult) => void;
 };
 
-type DateRange = "all" | "today" | "last7" | "thisMonth" | "lastMonth" | "custom";
+type DateRange = "all" | "today" | "yesterday" | "last7" | "last30" | "thisMonth" | "lastMonth" | "custom";
 type HistoryFilters = {
   dateRange: DateRange;
   asset: string;
@@ -119,14 +119,14 @@ function dateLabel(value: string) {
 
 function dateGroup(value: string) {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Earlier dates";
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
   const now = new Date();
   const today = startOfDay(now);
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
   const day = startOfDay(date);
   if (day === today) return "Today";
   if (day === yesterday) return "Yesterday";
-  return "Earlier dates";
+  return new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(date);
 }
 
 function formatAmount(value: string) {
@@ -154,8 +154,18 @@ function matchesDateRange(transaction: HistoryTransaction, filters: HistoryFilte
   const time = new Date(transaction.timestamp).getTime();
   if (Number.isNaN(time)) return false;
   const now = new Date();
-  if (filters.dateRange === "today") return startOfDay(new Date(time)) === startOfDay(now);
-  if (filters.dateRange === "last7") return time >= now.getTime() - 7 * 86400000;
+  const transactionDay = startOfDay(new Date(time));
+  const today = startOfDay(now);
+  if (filters.dateRange === "today") return transactionDay === today;
+  if (filters.dateRange === "yesterday") {
+    return transactionDay === new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
+  }
+  if (filters.dateRange === "last7") {
+    return transactionDay >= new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
+  }
+  if (filters.dateRange === "last30") {
+    return transactionDay >= new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29).getTime();
+  }
   if (filters.dateRange === "thisMonth") {
     return new Date(time).getFullYear() === now.getFullYear() && new Date(time).getMonth() === now.getMonth();
   }
@@ -181,15 +191,10 @@ function listItems(transactions: HistoryTransaction[]): ListItem[] {
     group.push(transaction);
     groups.set(label, group);
   }
-  const orderedLabels = ["Today", "Yesterday", "Earlier dates"];
-  return orderedLabels.flatMap((label) => {
-    const group = groups.get(label);
-    if (!group?.length) return [];
-    return [
-      { kind: "header" as const, id: `header:${label}`, label },
-      ...group.map((transaction) => ({ kind: "transaction" as const, id: transaction.id, transaction })),
-    ];
-  });
+  return Array.from(groups.entries()).flatMap(([label, group]) => [
+    { kind: "header" as const, id: `header:${label}`, label },
+    ...group.map((transaction) => ({ kind: "transaction" as const, id: transaction.id, transaction })),
+  ]);
 }
 
 function HistoryRow({
@@ -371,8 +376,17 @@ export default function UnifiedTransactionHistoryScreen({
       from = dateBoundary(now);
       to = dateBoundary(now, true);
     }
+    if (filters.dateRange === "yesterday") {
+      const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+      from = dateBoundary(yesterday);
+      to = dateBoundary(yesterday, true);
+    }
     if (filters.dateRange === "last7") {
       from = dateBoundary(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6));
+      to = dateBoundary(now, true);
+    }
+    if (filters.dateRange === "last30") {
+      from = dateBoundary(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29));
       to = dateBoundary(now, true);
     }
     if (filters.dateRange === "thisMonth") {
@@ -598,14 +612,25 @@ export default function UnifiedTransactionHistoryScreen({
           <Ionicons name="arrow-back" size={20} color="#f0f3f6" />
         </AnimatedPressable>
         <Text style={[styles.title, !fontsReady ? styles.systemFont : null]} accessibilityRole="header">Transaction History</Text>
-        <AnimatedPressable
-          onPress={() => setNewestFirst((current) => !current)}
-          style={styles.headerButton}
-          accessibilityRole="button"
-          accessibilityLabel={newestFirst ? "Sort oldest first" : "Sort newest first"}
-        >
-          <Ionicons name="ellipsis-horizontal" size={20} color="#c2cad4" />
-        </AnimatedPressable>
+        <View style={styles.headerActions}>
+          <AnimatedPressable
+            onPress={() => void loadFirstPage(true)}
+            disabled={loading || refreshing}
+            style={styles.headerButton}
+            accessibilityRole="button"
+            accessibilityLabel="Refresh transaction history"
+          >
+            {refreshing ? <ActivityIndicator size="small" color="#c2cad4" /> : <Ionicons name="refresh-outline" size={19} color="#c2cad4" />}
+          </AnimatedPressable>
+          <AnimatedPressable
+            onPress={() => setNewestFirst((current) => !current)}
+            style={styles.headerButton}
+            accessibilityRole="button"
+            accessibilityLabel={newestFirst ? "Sort oldest first" : "Sort newest first"}
+          >
+            <Ionicons name="swap-vertical-outline" size={20} color="#c2cad4" />
+          </AnimatedPressable>
+        </View>
       </View>
 
       <View style={styles.searchRow}>
@@ -686,6 +711,23 @@ export default function UnifiedTransactionHistoryScreen({
             Some history sources are unavailable: {errors.join(" · ")}
             {offlineCacheUsed ? " Showing recent encrypted on-device history; verify online before relying on current status." : transactions.length ? " Cached status may be out of date; reconnect to verify settlement." : ""}
           </Text>
+          <AnimatedPressable
+            onPress={() => void loadFirstPage(true)}
+            disabled={refreshing}
+            style={styles.retrySourceButton}
+            accessibilityRole="button"
+          >
+            <Text style={styles.retrySourceText}>{refreshing ? "Retrying…" : "Retry"}</Text>
+          </AnimatedPressable>
+        </View>
+      ) : null}
+
+      {transactions.length > 0 ? (
+        <View style={styles.resultSummary}>
+          <Text style={styles.resultSummaryText}>
+            {filteredTransactions.length} matching in {transactions.length} loaded {transactions.length === 1 ? "record" : "records"}
+          </Text>
+          <Text style={styles.resultSummaryText}>{newestFirst ? "Newest first" : "Oldest first"}</Text>
         </View>
       ) : null}
 
@@ -750,7 +792,9 @@ export default function UnifiedTransactionHistoryScreen({
               <FilterSection title="Date">
                 <FilterChip label="Any time" selected={draftFilters.dateRange === "all"} onPress={() => setDraftFilters((value) => ({ ...value, dateRange: "all" }))} />
                 <FilterChip label="Today" selected={draftFilters.dateRange === "today"} onPress={() => setDraftFilters((value) => ({ ...value, dateRange: "today" }))} />
+                <FilterChip label="Yesterday" selected={draftFilters.dateRange === "yesterday"} onPress={() => setDraftFilters((value) => ({ ...value, dateRange: "yesterday" }))} />
                 <FilterChip label="Last 7 days" selected={draftFilters.dateRange === "last7"} onPress={() => setDraftFilters((value) => ({ ...value, dateRange: "last7" }))} />
+                <FilterChip label="Last 30 days" selected={draftFilters.dateRange === "last30"} onPress={() => setDraftFilters((value) => ({ ...value, dateRange: "last30" }))} />
                 <FilterChip label="This month" selected={draftFilters.dateRange === "thisMonth"} onPress={() => setDraftFilters((value) => ({ ...value, dateRange: "thisMonth" }))} />
                 <FilterChip label="Last month" selected={draftFilters.dateRange === "lastMonth"} onPress={() => setDraftFilters((value) => ({ ...value, dateRange: "lastMonth" }))} />
                 <FilterChip label="Custom range" selected={draftFilters.dateRange === "custom"} onPress={() => setDraftFilters((value) => ({ ...value, dateRange: "custom" }))} />
@@ -863,6 +907,7 @@ function FilterSection({ title, children }: { title: string; children: ReactNode
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: "#090b12" },
   header: { minHeight: 62, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.06)" },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 2 },
   headerButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center", borderRadius: 13 },
   title: { flex: 1, color: "#f2f5f8", fontFamily: fonts.display, fontSize: 18, textAlign: "center" },
   systemFont: { fontFamily: fonts.semibold },
@@ -882,6 +927,10 @@ const styles = StyleSheet.create({
   localNoticeText: { flex: 1, color: "#b9c3cf", fontFamily: fonts.body, fontSize: 10, lineHeight: 15 },
   errorNotice: { flexDirection: "row", alignItems: "flex-start", gap: 8, marginHorizontal: 18, marginBottom: 8, padding: 10, borderRadius: 11, backgroundColor: "rgba(232,184,102,0.08)" },
   errorNoticeText: { flex: 1, color: "#e6c58e", fontFamily: fonts.body, fontSize: 10, lineHeight: 15 },
+  retrySourceButton: { minHeight: 30, justifyContent: "center", paddingHorizontal: 7, borderRadius: 8, backgroundColor: "rgba(232,184,102,0.12)" },
+  retrySourceText: { color: "#f0ca85", fontFamily: fonts.semibold, fontSize: 10 },
+  resultSummary: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginHorizontal: 18, paddingVertical: 6 },
+  resultSummaryText: { color: "#8995a5", fontFamily: fonts.body, fontSize: 9 },
   listContent: { paddingHorizontal: 18, paddingTop: 6, paddingBottom: 30 },
   dateHeader: { paddingTop: 15, paddingBottom: 7, color: "#9da8b7", fontFamily: fonts.semibold, fontSize: 11, letterSpacing: 0.3 },
   row: { minHeight: 80, flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 11 },

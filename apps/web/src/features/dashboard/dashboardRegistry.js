@@ -1,4 +1,10 @@
 export const dashboardExperienceRegistry = {
+  trade_invest: { label: 'Trade & Invest', description: 'Markets, buying, trading and intelligent tools.', route: 'trade' },
+  earn_grow: { label: 'Earn & Grow', description: 'Earn products, rewards and long-term opportunities.', route: 'staking' },
+  pay_spend: { label: 'Pay & Spend', description: 'Funding, transfers, ExaPay and ExaCard access.', route: 'exapay' },
+  learn_build: { label: 'Learn & Build', description: 'Education, guided discovery and developer tools.', route: 'edtech' },
+  explore_opportunities: { label: 'Explore Opportunities', description: 'Discover the wider ExaEarn ecosystem.', route: 'more' },
+  play_earn: { label: 'Play & Earn', description: 'Games, rewards and eligible earning experiences.', route: 'game' },
   crypto_exchange: { label: 'Crypto Exchange', description: 'Spot and futures trading, asset conversion, markets, orders, and P2P access.', route: 'trade', metric: 'open_orders', metricLabel: 'open orders' },
   exaai: { label: 'ExaAI', description: 'Subscriptions, strategies, capital allocations, sessions, and performance.', route: 'aiAssistant', metric: 'active_sessions', metricLabel: 'active sessions' },
   earn: { label: 'Earn', description: 'Supported staking products, active positions, rewards, and unstaking.', route: 'staking', metric: 'active_positions', metricLabel: 'active positions' },
@@ -8,6 +14,7 @@ export const dashboardExperienceRegistry = {
   crowdfund: { label: 'Crowdfund', description: 'Discover and support community campaigns.', route: 'crowdfunding', availability: 'partial' },
   nft_marketplace: { label: 'NFT Marketplace', description: 'Discover collections and manage owned, minted, and listed assets.', route: 'nftMarketplace', metric: 'owned_assets', metricLabel: 'owned assets' },
   agritech: { label: 'Agritech', description: 'Explore agricultural projects and follow your project participation.', route: 'agriculture', metric: 'active_projects', metricLabel: 'active projects' },
+  exalaunch: { label: 'ExaLaunch', description: 'Explore launch discovery and sandbox token configuration.', route: 'launchpad', availability: 'preview' },
 };
 export function composeDashboard(preferences, state = {}) {
   if (preferences?.mode !== 'personalized' || !preferences.selected_interests?.length) return [];

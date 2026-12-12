@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   ArrowDownToLine,
+  ArrowLeft,
   ArrowLeftRight,
   ArrowUpRight,
   Bell,
@@ -152,6 +153,9 @@ export default function ExaPayHomePage({
     <main className="exapay-home">
       <div className="exapay-home__page">
         <header className="exapay-home__header">
+          <button type="button" className="exapay-home__back" onClick={() => onNavigate("home")} aria-label="Back to home">
+            <ArrowLeft size={18} aria-hidden="true" />
+          </button>
           <div className="exapay-home__brand">
             <img src={exaearnLogo} alt="ExaEarn" />
             <span>

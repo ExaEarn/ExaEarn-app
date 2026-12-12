@@ -445,5 +445,17 @@
   "the App Store": "App Store",
   "{{name}} profile link not configured": "Enlace de perfil {{name}} no configurado",
   "{{platform}} download coming soon": "Descargar {{platform}} pronto",
-  "”. Try another name or keyword.": "\". Pruebe otro nombre o palabra clave."
+  "”. Try another name or keyword.": "\". Pruebe otro nombre o palabra clave.",
+  "24h volume": "24h volume",
+  "All": "All",
+  "Connecting": "Connecting",
+  "ExaEarn live markets": "ExaEarn live markets",
+  "No markets found. Try clearing filters.": "No markets found. Try clearing filters.",
+  "Quote": "Quote",
+  "Reference": "Reference",
+  "Reference only": "Reference only",
+  "Refresh": "Refresh",
+  "Search markets": "Search markets",
+  "Toggle sort direction": "Toggle sort direction",
+  "Updated": "Updated"
 }

@@ -9,8 +9,14 @@ import SecurityLifecycleGuard from "./components/SecurityLifecycleGuard.jsx";
 import { initializeFirebaseAnalytics } from "./config/firebase.js";
 
 const App = lazy(() => import("./App.jsx"));
+const PublicExaLaunchPage = lazy(() => import("./pages/PublicExaLaunch/PublicExaLaunchPage.jsx"));
 
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || "placeholder-client-id";
+
+function usesPublicLaunchpadSite() {
+  const hostname = window.location.hostname.toLowerCase();
+  return hostname === "www.exaearn.com" || hostname === "exaearn.com";
+}
 
 void initializeFirebaseAnalytics();
 
@@ -34,7 +40,9 @@ createRoot(document.getElementById("root")).render(
           <SecurityLifecycleGuard>
             <LanguageProvider>
               <Suspense fallback={<AppFallback />}>
-                <App />
+                {usesPublicLaunchpadSite() && window.location.pathname.toLowerCase().startsWith("/launchpad")
+                  ? <PublicExaLaunchPage />
+                  : <App />}
               </Suspense>
             </LanguageProvider>
           </SecurityLifecycleGuard>

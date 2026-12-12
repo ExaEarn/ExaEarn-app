@@ -10,6 +10,8 @@ use App\Models\ExaPayOfflineReserve;
 use App\Models\ExaPayOfflineValueOutput;
 use App\Models\ExaPayOfflineInstrument;
 use App\Models\ExaPayOfflineRiskPolicy;
+use App\Domain\ExaPay\Offline\OfflinePaymentException;
+use App\Models\ExaPayOfflineSecurityControl;
 use App\Services\FinancialDecimal;
 
 final class OfflineExposureService
@@ -31,6 +33,7 @@ final class OfflineExposureService
 
         return [
             'asset' => 'SIMUSDT', 'simulation_only' => true,
+            'as_of' => now()->toIso8601String(),
             'authoritative_reserve_minor' => (int) ($reserve?->reserved_minor ?? 0),
             'ledger_reserve_balance_minor' => $ledgerReserveMinor,
             'outstanding_liability_minor' => $liability, 'estimated_unspent_device_outputs_minor' => $outstanding,
@@ -65,6 +68,36 @@ final class OfflineExposureService
             'merchant_exposure_supported' => false,
             'real_funds_accessible' => false,
         ];
+    }
+
+    public function assertIntegrityBeforeIssuance(): void
+    {
+        $reserve = ExaPayOfflineReserve::query()->where('asset', 'SIMUSDT')->first();
+        if (!$reserve) return;
+        $outstanding = (int) ExaPayOfflineValueOutput::query()->where('asset', 'SIMUSDT')->whereIn('status', ['available', 'locked', 'quarantined'])
+            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('exapay_offline_output_spends as s')->whereColumn('s.output_uuid', 'exapay_offline_value_outputs.output_uuid'))
+            ->sum('amount_minor');
+        $issued = (int) $reserve->issued_minor;
+        $liability = (int) $reserve->outstanding_liability_minor;
+        $redeemed = (int) $reserve->redeemed_minor;
+        $extinguished = (int) $reserve->extinguished_minor;
+        $critical = $issued !== $liability + $redeemed + $extinguished
+            || (int) $reserve->reserved_minor !== $liability
+            || $outstanding !== $liability;
+        if (!$critical) return;
+
+        $control = ExaPayOfflineSecurityControl::query()->whereKey(1)->lockForUpdate()->first();
+        if ($control && !$control->issuance_suspended) {
+            $control->issuance_suspended = true;
+            $control->trust_epoch = (int) $control->trust_epoch + 1;
+            $control->suspension_reason = 'critical_reserve_liability_invariant_failure';
+            $control->save();
+        }
+        throw new OfflinePaymentException(
+            'offline_accounting_integrity_failed',
+            'Simulation issuance is suspended because reserve or liability invariants are inconsistent.',
+            503,
+        );
     }
 
     private function toMinor(string $amount): int

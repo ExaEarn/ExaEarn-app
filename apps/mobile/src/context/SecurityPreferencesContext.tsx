@@ -6,6 +6,8 @@ import {
   DEFAULT_SECURITY_PREFERENCES,
   parseSecurityPreferences,
   serializeSecurityPreferences,
+  isSensitiveInformationHidden,
+  nextSensitiveVisibilityOverride,
   type AutoLockSeconds,
   type SecurityPreferences,
 } from "./securityPreferencesModel";
@@ -37,7 +39,7 @@ export function SecurityPreferencesProvider({ children }: { children: ReactNode 
   const [secureStorageAvailable, setSecureStorageAvailable] = useState<boolean | null>(null);
   const [preferencesReady, setPreferencesReady] = useState(false);
   const [preferencesError, setPreferencesError] = useState("");
-  const [temporarilyRevealed, setTemporarilyRevealed] = useState(false);
+  const [sensitiveVisibilityOverride, setSensitiveVisibilityOverride] = useState<boolean | null>(null);
   const [screenshotNotice, setScreenshotNotice] = useState(false);
   const [screenshotProtectionActive, setScreenshotProtectionActive] = useState(false);
 
@@ -90,7 +92,7 @@ export function SecurityPreferencesProvider({ children }: { children: ReactNode 
             screenshotSubscription = ScreenCapture.addScreenshotListener(() => {
               if (active) {
                 setScreenshotNotice(true);
-                setTemporarilyRevealed(false);
+                setSensitiveVisibilityOverride(null);
               }
             });
             if (active) setScreenshotProtectionActive(true);
@@ -128,7 +130,7 @@ export function SecurityPreferencesProvider({ children }: { children: ReactNode 
   useEffect(() => {
     if (!preferences.privateNotifications || Platform.OS === "web") return;
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active") setTemporarilyRevealed(false);
+      if (state !== "active") setSensitiveVisibilityOverride(null);
     });
     return () => subscription.remove();
   }, [preferences.privateNotifications]);
@@ -143,16 +145,16 @@ export function SecurityPreferencesProvider({ children }: { children: ReactNode 
       await SecureStore.setItemAsync(STORAGE_KEY, serializeSecurityPreferences(next), STORAGE_OPTIONS);
     }
     setPreferences(next);
+    if (key === "hideBalances") setSensitiveVisibilityOverride(null);
     setPreferencesError("");
-    if (key === "hideBalances" && value === false) setTemporarilyRevealed(false);
   }, [preferences, secureStorageAvailable]);
 
   const toggleSensitiveReveal = useCallback(() => {
-    setTemporarilyRevealed((value) => !value);
-  }, []);
+    setSensitiveVisibilityOverride((current) => nextSensitiveVisibilityOverride(preferences.hideBalances, current, screenshotNotice));
+  }, [preferences.hideBalances, screenshotNotice]);
 
   const dismissScreenshotNotice = useCallback(() => setScreenshotNotice(false), []);
-  const isSensitiveHidden = (preferences.hideBalances && !temporarilyRevealed) || screenshotNotice;
+  const isSensitiveHidden = isSensitiveInformationHidden(preferences.hideBalances, sensitiveVisibilityOverride, screenshotNotice);
   const value = useMemo(
     () => ({
       preferences,

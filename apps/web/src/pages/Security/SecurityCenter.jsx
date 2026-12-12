@@ -131,8 +131,9 @@ function PreferenceSwitch({ icon, title, description, value, onChange, disabled 
   );
 }
 
-export default function SecurityCenter({ onBack, onOpenExaPay, onOpenExaCard }) {
+export default function SecurityCenter({ onBack, onOpenExaPay, onOpenExaCard, onOpenChangePassword }) {
   const { user, request, logout } = useAuth();
+  const [smartAccessStatus, setSmartAccessStatus] = useState(null);
   const loadedPreferences = useMemo(() => readSecurityPreferences(), []);
   const [preferences, setPreferences] = useState(loadedPreferences.preferences);
   const [preferencesError, setPreferencesError] = useState(loadedPreferences.error);
@@ -184,6 +185,10 @@ export default function SecurityCenter({ onBack, onOpenExaPay, onOpenExaCard }) 
     } finally {
       setLoading(false);
     }
+  }, [request]);
+
+  useEffect(() => {
+    request("/api/auth/smart-access/status").then(setSmartAccessStatus).catch(() => setSmartAccessStatus(null));
   }, [request]);
 
   useEffect(() => {
@@ -306,7 +311,7 @@ export default function SecurityCenter({ onBack, onOpenExaPay, onOpenExaCard }) 
             </Section>
 
             <Section title="Authentication">
-              <SecurityRow icon={KeyRound} title="ExaEarn Passcode" description="A separate 7-digit account-access credential. Enrollment and recovery are not connected to the backend; it remains independent from your account password, device PIN, and Transaction PIN." status="Not enrolled" tone="amber" />
+              <SecurityRow icon={KeyRound} title="ExaEarn Passcode" description="A separate 7-digit account-access credential secured by ExaEarn. Set up, change or revoke it from the sign-in screen. Online passcode sign-in also requires a registered trusted device." status={smartAccessStatus?.enrolled ? "Enrolled" : "Not enrolled"} tone={smartAccessStatus?.enrolled ? "green" : "amber"} />
               <SecurityRow icon={WifiOff} title="Offline Smart Access" description="Requires a previously enrolled account session. Offline ExaPay remains SIMUSDT simulation only and requires later reconciliation." status="Limited · simulation only" tone="muted" />
               <SecurityRow icon={Fingerprint} title="Biometric unlock" description="Native browser biometric unlock is not integrated with this account API. Passkey or WebAuthn enrollment is not exposed here." status="Unavailable in this web client" tone="muted" />
               <div className="border-b border-white/[.06] px-3 pb-3 pt-3">
@@ -332,7 +337,7 @@ export default function SecurityCenter({ onBack, onOpenExaPay, onOpenExaCard }) 
                   ))}
                 </div>
               </div>
-              <SecurityRow icon={KeyRound} title="Change password" description="Password changes require a supported server endpoint. No local or simulated password update is offered." status="Unavailable: backend endpoint required" tone="amber" />
+              <SecurityRow icon={KeyRound} title="Change password" description="Update your password through the account API. Other active sessions are revoked after a successful change." status="Requires current password" tone="muted" action="Change" onClick={onOpenChangePassword} />
               <SecurityRow icon={LockKeyhole} title="App PIN" description="A server-backed PIN enrollment and secure recovery flow is not available in this web client." status="Unavailable" tone="muted" />
               <SecurityRow
                 icon={ShieldCheck}

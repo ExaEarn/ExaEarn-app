@@ -445,5 +445,17 @@
   "Withdrawal safeguards": "Protections contre les retraits non autorisés",
   "Withdrawal safeguards and wallet-security architecture.": "Protections contre les retraits et architecture de sécurité du portefeuille.",
   "Your ExaEarn account, wherever you go.": "Votre compte ExaEarn, où que vous soyez.",
-  "YOUR SHORTCUTS": "VOS RACCOURCIS"
+  "YOUR SHORTCUTS": "VOS RACCOURCIS",
+  "24h volume": "24h volume",
+  "All": "All",
+  "Connecting": "Connecting",
+  "ExaEarn live markets": "ExaEarn live markets",
+  "No markets found. Try clearing filters.": "No markets found. Try clearing filters.",
+  "Quote": "Quote",
+  "Reference": "Reference",
+  "Reference only": "Reference only",
+  "Refresh": "Refresh",
+  "Search markets": "Search markets",
+  "Toggle sort direction": "Toggle sort direction",
+  "Updated": "Updated"
 }

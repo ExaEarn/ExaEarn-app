@@ -27,6 +27,8 @@ class P2PAd extends Model
         'payment_time_limit_minutes',
         'terms_of_trade',
         'requires_kyc',
+        'express_enabled',
+        'block_trade_enabled',
         'status',
         'metadata',
     ];
@@ -38,6 +40,8 @@ class P2PAd extends Model
         'available_amount' => 'decimal:8',
         'payment_methods' => 'array',
         'requires_kyc' => 'boolean',
+        'express_enabled' => 'boolean',
+        'block_trade_enabled' => 'boolean',
         'metadata' => 'array',
     ];
 

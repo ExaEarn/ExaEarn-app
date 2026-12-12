@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ChevronLeft } from "lucide-react";
 import {
   Filter,
   Flame,
@@ -110,8 +111,8 @@ function CryptoMarkets({ onBack, onOpenTrade }) {
         <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0F1A]/95 px-4 pt-4 backdrop-blur">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <button type="button" onClick={onBack} className="rounded-lg border border-white/15 bg-[#111827] px-2 py-1 text-xs text-[#9CA3AF]">
-                Back
+              <button type="button" onClick={onBack} aria-label="Back to markets" className="rounded-lg border border-white/15 bg-[#111827] p-2 text-[#9CA3AF]">
+                <ChevronLeft className="h-4 w-4" />
               </button>
               <h1 className="font-['Sora'] text-xl font-semibold">Markets</h1>
             </div>
@@ -242,6 +243,8 @@ function CryptoMarkets({ onBack, onOpenTrade }) {
 
       <button
         type="button"
+        onClick={() => setActiveFilter((current) => current === "USDT" ? "BTC" : "USDT")}
+        aria-label={`Toggle market quote filter (currently ${activeFilter})`}
         className="fixed bottom-5 right-5 z-40 inline-flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-r from-[#6b2cff] to-[#ffb900] text-white shadow-[0_0_26px_rgba(255,185,0,0.35)]"
       >
         <Filter className="h-5 w-5" />

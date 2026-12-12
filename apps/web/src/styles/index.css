@@ -1,6 +1,14 @@
 @import "tailwindcss";
 @import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap");
 
+.history-shortcut {
+  border: 1px solid var(--exa-border-active);
+  background: var(--exa-surface-elevated);
+  color: var(--exa-gold-light);
+}
+.history-shortcut:hover { background: var(--exa-surface); }
+.history-shortcut:focus-visible { --tw-ring-color: var(--exa-gold); }
+
 :root {
   font-family: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
   line-height: 1.4;

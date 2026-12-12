@@ -20,7 +20,7 @@ class PublicCopyTradingEligibilityService
     {
         $reasons = [];
         $limits = [];
-        $country = strtoupper((string) ($context['country'] ?? data_get($user->preferences, 'country', 'NG')));
+        $country = strtoupper((string) data_get($user->preferences, 'country', 'NG'));
         $product = strtolower((string) ($context['product_scope'] ?? $context['product'] ?? 'spot'));
         $symbols = (array) ($context['allowed_symbols'] ?? $context['symbols'] ?? []);
 

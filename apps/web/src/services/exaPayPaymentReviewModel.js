@@ -100,3 +100,60 @@ export function parseSimulatedQrRequest(payload, now = Date.now()) {
     return null;
   }
 }
+
+export function parseWalletSendQrRequest(payload, now = Date.now()) {
+  try {
+    const url = new URL(String(payload).trim());
+    if (url.protocol !== "exaearn:" || url.hostname !== "pay" || url.port || url.hash || url.username || url.password) return null;
+
+    const allowedParameters = new Set(["recipient", "to", "amount", "asset", "ref", "expires", "message"]);
+    const counts = new Map();
+    url.searchParams.forEach((value, key) => {
+      counts.set(key, (counts.get(key) || 0) + 1);
+      if (!allowedParameters.has(key)) counts.set(key, Number.POSITIVE_INFINITY);
+    });
+    if ([...counts.values()].some((count) => count !== 1)) return null;
+
+    const hasRecipientId = url.searchParams.has("recipient");
+    const hasUsername = url.searchParams.has("to");
+    if (hasRecipientId === hasUsername) return null;
+    const recipientId = (url.searchParams.get("recipient") || "").trim();
+    const username = (url.searchParams.get("to") || "").trim().replace(/^@/, "");
+
+    const identifierType = recipientId ? "exaearn_id" : "username";
+    const identifier = recipientId || username;
+    if (identifierType === "exaearn_id" && !/^[A-Za-z0-9._-]{1,80}$/.test(identifier)) return null;
+    if (identifierType === "username" && !/^[A-Za-z0-9._-]{3,30}$/.test(identifier)) return null;
+
+    const amountText = url.searchParams.get("amount");
+    let amount = null;
+    if (amountText !== null) {
+      const normalizedAmount = amountText.startsWith(".") ? `0${amountText}` : amountText;
+      const value = Number(normalizedAmount);
+      if (!/^(?:\d+(?:\.\d{1,8})?|\.\d{1,8})$/.test(amountText) || !Number.isFinite(value) || value <= 0) return null;
+      amount = normalizedAmount;
+    }
+
+    const assetValue = url.searchParams.get("asset");
+    const asset = assetValue === null ? null : assetValue.trim().toUpperCase();
+    if (assetValue !== null && !/^[A-Z0-9]{2,16}$/i.test(assetValue.trim())) return null;
+
+    const referenceValue = url.searchParams.get("ref");
+    const reference = referenceValue === null ? null : referenceValue.trim();
+    if (reference !== null && !/^[A-Za-z0-9._-]{3,80}$/.test(reference)) return null;
+
+    const expiryText = url.searchParams.get("expires");
+    const expiresAt = expiryText === null ? null : Number(expiryText);
+    if (expiryText !== null && (!Number.isSafeInteger(expiresAt) || expiresAt <= now)) return null;
+
+    const message = url.searchParams.get("message") || "";
+    if (message.length > 100 || [...message].some((character) => {
+      const code = character.charCodeAt(0);
+      return code < 32 || code === 127;
+    })) return null;
+
+    return { identifier, identifierType, amount, asset, reference, expiresAt, message };
+  } catch {
+    return null;
+  }
+}

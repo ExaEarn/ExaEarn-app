@@ -75,6 +75,9 @@ jobs:
         run: php artisan config:clear
       - run: php artisan test tests/Feature/DeveloperFinalP1RemediationTest.php tests/Feature/DeveloperApiCredentialSecurityTest.php tests/Feature/DeveloperAuthSecurityTest.php tests/Feature/DeveloperExternalInterfacesWave1Test.php tests/Feature/DeveloperGovernanceWave2Test.php tests/Feature/DeveloperPlatformP0SecurityTest.php tests/Feature/DeveloperProductionAccessTest.php tests/Feature/DeveloperWorkspaceRbacTest.php tests/Feature/Phase14DeveloperPlatformTest.php
         env: { DB_CONNECTION: sqlite, DB_DATABASE: ':memory:', CACHE_STORE: array, QUEUE_CONNECTION: sync }
+      - name: ExaPay financial operations gates
+        run: php artisan test tests/Feature/ExaPayOfflineAdminOperationsTest.php tests/Feature/ExaPayOfflineSimulationTest.php tests/Feature/ExaPayRegulatedReadinessTest.php
+        env: { DB_CONNECTION: sqlite, DB_DATABASE: ':memory:', CACHE_STORE: array, QUEUE_CONNECTION: sync }
       - run: php artisan test
         env: { DB_CONNECTION: sqlite, DB_DATABASE: ':memory:', CACHE_STORE: array, QUEUE_CONNECTION: sync }
       - uses: actions/upload-artifact@v4

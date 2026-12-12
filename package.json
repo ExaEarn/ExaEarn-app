@@ -28,7 +28,7 @@
     "mobile:dev": "pnpm --filter @exaearn/mobile dev",
     "mobile:android": "pnpm --filter @exaearn/mobile android",
     "mobile:ios": "pnpm --filter @exaearn/mobile ios",
-    "backend:api": "php -d extension=gd -d extension=pdo_pgsql -d extension=pgsql backend/api-gateway/artisan serve",
+    "backend:api": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-api.ps1",
     "legacy:web:build": "pnpm --filter @exaearn/web build"
   },
   "devDependencies": {

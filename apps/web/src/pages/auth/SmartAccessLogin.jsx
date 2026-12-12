@@ -9,6 +9,7 @@ import {
   Fingerprint,
   KeyRound,
   LockKeyhole,
+  ArrowRight,
   RotateCw,
   ShieldCheck,
   Smartphone,
@@ -33,9 +34,9 @@ const methodCopy = {
 };
 
 const flowCopy = {
-  "create-passcode": ["Create Passcode", "Choose a 7-digit ExaEarn Passcode. Secure enrollment requires verified account controls; this preview never stores the digits."],
-  "confirm-passcode": ["Confirm Passcode", "Confirm the 7-digit passcode during a verified enrollment flow. This preview does not save credentials."],
-  "change-passcode": ["Change Passcode", "Changing a passcode requires account reauthentication, throttling, and recovery support. No credential is changed here."],
+  "create-passcode": ["Set up ExaEarn Passcode", "Choose a 7-digit passcode. Sign in to your account first, then confirm your passcode to save it securely."],
+  "confirm-passcode": ["Confirm your passcode", "Re-enter your 7-digit passcode to finish enrollment."],
+  "change-passcode": ["Change your passcode", "Enter your current passcode, then choose and confirm a new 7-digit passcode."],
   "forgot-passcode": ["Forgot Passcode?", "Recover Smart Access only after verifying your ExaEarn account. A local reset cannot authorize an account session."],
   "passkey-enrollment": ["Set up a Passkey", "Passkey enrollment is unavailable until an account-bound WebAuthn challenge, origin checks, verification, and recovery are implemented."],
   "biometric-enrollment": ["Biometric Access", "This browser cannot use biometrics as ExaEarn account sign-in in this build. No biometric prompt or authorization was performed."],
@@ -109,24 +110,26 @@ function PasscodeDots({ count }) {
   );
 }
 
-function SmartAccessFlow({ flow, offline, onBack, onPassword, onFlow }) {
+function SmartAccessFlow({ flow, offline, onBack, onPassword, onFlow, enrolled, onEnroll, onChange, busy, notice, setNotice }) {
   const [digits, setDigits] = useState("");
-  const [notice, setNotice] = useState("");
   const [title, description] = flowCopy[flow];
+  const [currentPasscode, setCurrentPasscode] = useState("");
   const collectsPasscode = ["create-passcode", "confirm-passcode", "change-passcode"].includes(flow);
   const appendDigit = (digit) => {
     setNotice("");
-    if (digits.length >= SMART_ACCESS_PASSCODE_LENGTH - 1) {
-      setDigits("");
-      setNotice("Passcode enrollment is not connected to a secure backend. No passcode was saved or changed.");
+    const target = flow === "change-passcode" && !currentPasscode ? currentPasscode : digits;
+    if (target.length >= SMART_ACCESS_PASSCODE_LENGTH - 1) {
+      if (flow === "change-passcode" && !currentPasscode) setCurrentPasscode(`${target}${digit}`);
+      else setDigits(`${target}${digit}`);
       return;
     }
-    setDigits((current) => `${current}${digit}`);
+    if (flow === "change-passcode" && !currentPasscode) setCurrentPasscode((current) => `${current}${digit}`);
+    else setDigits((current) => `${current}${digit}`);
   };
 
   return (
     <section className="pt-3" aria-labelledby="smart-access-flow-title">
-      <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full border border-emerald-300/25 bg-emerald-300/[.08] text-emerald-300">
+      <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full border border-[var(--exa-border-active)] bg-[var(--exa-gold-surface)] text-[var(--exa-gold)]">
         {flow === "passkey-enrollment" ? <KeyRound size={25} /> : flow === "device-credential" ? <Smartphone size={25} /> : flow === "security-lockout" ? <ShieldCheck size={25} /> : <AlertCircle size={25} />}
       </div>
       <h1 id="smart-access-flow-title" className="text-center text-2xl font-semibold tracking-tight text-white">{title}</h1>
@@ -134,32 +137,29 @@ function SmartAccessFlow({ flow, offline, onBack, onPassword, onFlow }) {
 
       {collectsPasscode ? (
         <>
-          <div className="mt-6"><PasscodeDots count={digits.length} /></div>
+          {flow === "change-passcode" && <p className="mb-2 text-center text-xs text-[var(--exa-text-muted)]">{currentPasscode ? "Choose your new passcode" : "Enter your current passcode"}</p>}
+          <div className="mt-6"><PasscodeDots count={flow === "change-passcode" && !currentPasscode ? currentPasscode.length : digits.length} /></div>
           <div className="mx-auto mt-4 grid max-w-[264px] grid-cols-3 gap-1">
             {["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "back"].map((key, index) => (
               <button
                 key={`${key}-${index}`}
                 type="button"
                 disabled={!key}
-                onClick={() => key === "back" ? setDigits((current) => current.slice(0, -1)) : key ? appendDigit(key) : undefined}
+                onClick={() => key === "back" ? (flow === "change-passcode" && !currentPasscode ? setCurrentPasscode((current) => current.slice(0, -1)) : setDigits((current) => current.slice(0, -1))) : key ? appendDigit(key) : undefined}
                 aria-label={key === "back" ? "Delete last passcode digit" : key ? `Digit ${key}` : undefined}
-                className="exa-focusable grid h-11 place-items-center rounded-xl text-xl text-slate-100 transition hover:bg-white/[.05] disabled:pointer-events-none motion-reduce:transition-none"
+                className="exa-focusable grid h-11 place-items-center rounded-xl text-xl text-[var(--exa-text-primary)] transition hover:bg-[var(--exa-gold-surface)] disabled:pointer-events-none motion-reduce:transition-none"
               >
                 {key === "back" ? <Delete size={18} className="text-slate-300" /> : key}
               </button>
             ))}
           </div>
           {notice ? <p role="alert" className="mt-3 text-center text-xs leading-5 text-amber-200">{notice}</p> : null}
-          <div className="mt-4 flex justify-center gap-4 text-xs">
-            <button type="button" onClick={() => onFlow("confirm-passcode")} className="exa-focusable text-emerald-300 hover:text-emerald-200">Confirm flow</button>
-            <button type="button" onClick={() => onFlow("change-passcode")} className="exa-focusable text-emerald-300 hover:text-emerald-200">Change flow</button>
-            <button type="button" onClick={() => onFlow("forgot-passcode")} className="exa-focusable text-emerald-300 hover:text-emerald-200">Forgot</button>
-          </div>
+          <button type="button" disabled={busy || (flow === "change-passcode" ? currentPasscode.length !== 7 || digits.length !== 7 : digits.length !== 7)} onClick={() => flow === "change-passcode" ? onChange(currentPasscode, digits) : flow === "confirm-passcode" ? onEnroll(digits) : (setCurrentPasscode(digits), setDigits(""), onFlow("confirm-passcode"))} className="mt-4 min-h-11 w-full rounded-xl bg-gradient-to-r from-[var(--exa-gold-dark)] via-[var(--exa-gold)] to-[var(--exa-gold-light)] text-sm font-semibold text-[var(--exa-gold-contrast)] disabled:opacity-50">{busy ? "Saving securely…" : flow === "create-passcode" ? "Continue" : flow === "confirm-passcode" ? "Confirm passcode" : "Update passcode"}</button>
         </>
       ) : (
-        <div className="mt-5 rounded-xl border border-sky-300/15 bg-sky-300/[.04] p-3 text-xs leading-5 text-slate-300">
+        <div className="mt-5 rounded-xl border border-[var(--exa-border-active)] bg-[var(--exa-gold-surface)] p-3 text-xs leading-5 text-[var(--exa-text-secondary)]">
           <span className="flex items-start gap-2"><CheckCircle2 size={16} className="mt-0.5 shrink-0 text-sky-300" />No authentication was performed and no credential was enrolled.</span>
-          {(flow === "forgot-passcode" || flow === "authentication-error") && !offline ? <button type="button" onClick={onPassword} className="exa-focusable mt-3 min-h-10 w-full rounded-lg bg-emerald-700 px-3 font-semibold text-white hover:bg-emerald-600">Continue with account password</button> : null}
+          {(flow === "forgot-passcode" || flow === "authentication-error") && !offline ? <button type="button" onClick={onPassword} className="exa-focusable mt-3 min-h-10 w-full rounded-lg bg-gradient-to-r from-[var(--exa-gold-dark)] via-[var(--exa-gold)] to-[var(--exa-gold-light)] px-3 font-semibold text-[var(--exa-gold-contrast)]">Continue with account password</button> : null}
           {(flow === "forgot-passcode" || flow === "authentication-error") && offline ? <p className="mt-2 text-amber-200">Account password verification needs a network connection. Offline account authentication is not configured.</p> : null}
           {flow === "authentication-error" ? <button type="button" onClick={() => onFlow("security-lockout")} className="exa-focusable mt-3 text-emerald-300">View lockout requirements</button> : null}
           {flow === "security-lockout" && !offline ? <button type="button" onClick={onPassword} className="exa-focusable mt-3 min-h-10 w-full rounded-lg bg-emerald-700 px-3 font-semibold text-white hover:bg-emerald-600">Use account password</button> : null}
@@ -168,22 +168,68 @@ function SmartAccessFlow({ flow, offline, onBack, onPassword, onFlow }) {
         </div>
       )}
 
-      <button type="button" onClick={onBack} className="exa-focusable mt-5 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-white/[.09] text-sm text-slate-300 hover:bg-white/[.04]">
+      <button type="button" onClick={onBack} className="exa-focusable mt-5 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--exa-border)] text-sm text-[var(--exa-text-secondary)] hover:bg-[var(--exa-surface-hover)]">
         <ArrowLeft size={15} /> Back to Smart Access
       </button>
     </section>
   );
 }
 
-export default function SmartAccessLogin({ onPassword, onCreateAccount, onForgotPassword }) {
-  const { apiBaseUrl = getApiBaseUrl() } = useAuth();
+export default function SmartAccessLogin({ onPassword, onCreateAccount, onForgotPassword, onOfflinePay }) {
+  const { apiBaseUrl = getApiBaseUrl(), request, login, user } = useAuth();
   const connection = useConnectionState(apiBaseUrl || "");
   const presentation = getConnectionPresentation(connection);
   const offline = connection === "offline";
   const [passcode, setPasscode] = useState("");
   const [flow, setFlow] = useState(null);
   const [message, setMessage] = useState("");
+  const [enrolled, setEnrolled] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState("");
+  const [loginPasscode, setLoginPasscode] = useState("");
+  const [notice, setNotice] = useState("");
   const methods = visibleSmartAccessMethods(offline);
+
+  const submitLogin = async () => {
+    if (!email.trim() || loginPasscode.length !== SMART_ACCESS_PASSCODE_LENGTH) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await login({ email: email.trim(), password: loginPasscode });
+      if (!result.success) throw new Error(result.message || "Passcode sign-in failed.");
+    } catch (error) {
+      setMessage(error.message || "Passcode sign-in failed.");
+      setLoginPasscode("");
+    } finally { setBusy(false); }
+  };
+
+  const enrollPasscode = async (newPasscode) => {
+    if (!user) { setNotice("Sign in with your ExaEarn account password before setting up a passcode."); return; }
+    setBusy(true);
+    try {
+      await request("/api/auth/smart-access/passcode/enroll", { method: "POST", body: JSON.stringify({ passcode: newPasscode, passcode_confirmation: newPasscode }) });
+      setEnrolled(true); setFlow(null); setMessage("Your ExaEarn passcode is set up and ready for sign-in.");
+    } catch (error) { setNotice(error.message || "Could not save your passcode."); }
+    finally { setBusy(false); }
+  };
+
+  const changePasscode = async (currentPasscode, newPasscode) => {
+    setBusy(true);
+    try {
+      await request("/api/auth/smart-access/passcode/change", { method: "POST", body: JSON.stringify({ current_passcode: currentPasscode, passcode: newPasscode, passcode_confirmation: newPasscode }) });
+      setFlow(null); setMessage("Your passcode has been updated.");
+    } catch (error) { setNotice(error.message || "Could not update your passcode."); }
+    finally { setBusy(false); }
+  };
+
+  useEffect(() => {
+    let active = true;
+    if (connection !== "online" || !apiBaseUrl || !user) return undefined;
+    request("/api/auth/smart-access/status")
+      .then((result) => { if (active) setEnrolled(Boolean(result?.enrolled)); })
+      .catch(() => { if (active) setEnrolled(false); });
+    return () => { active = false; };
+  }, [apiBaseUrl, connection, request, user]);
 
   const appendDigit = (digit) => {
     setMessage("");
@@ -209,7 +255,7 @@ export default function SmartAccessLogin({ onPassword, onCreateAccount, onForgot
       <div className="mx-auto flex min-h-[calc(100vh-38px)] w-full max-w-[420px] flex-col justify-center py-4">
         <header className="mb-5 flex min-h-10 items-center justify-between">
           <div className="flex items-center gap-2" aria-label="ExaEarn">
-            <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-emerald-300/10"><img src={Image.exaearnLogo} alt="" className="h-5 w-5 object-contain" /></span>
+            <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-[var(--exa-gold-surface)]"><img src={Image.exaearnLogo} alt="" className="h-5 w-5 object-contain" /></span>
             <span className="text-sm font-semibold tracking-wide text-slate-100">exaearn</span>
           </div>
           <div className="flex items-center gap-2">
@@ -222,32 +268,36 @@ export default function SmartAccessLogin({ onPassword, onCreateAccount, onForgot
         </header>
 
         {flow ? (
-          <SmartAccessFlow key={flow} flow={flow} offline={offline} onBack={() => setFlow(null)} onPassword={onPassword} onFlow={setFlow} />
+          <SmartAccessFlow key={flow} flow={flow} offline={offline} enrolled={enrolled} busy={busy} notice={notice} setNotice={setNotice} onEnroll={enrollPasscode} onChange={changePasscode} onBack={() => setFlow(null)} onPassword={onPassword} onFlow={setFlow} />
         ) : (
           <>
-            <div className="mx-auto mb-3 grid h-[62px] w-[62px] place-items-center rounded-full border border-emerald-300/25 bg-emerald-300/[.08] text-emerald-300">
+            <div className="mx-auto mb-3 grid h-[62px] w-[62px] place-items-center rounded-full border border-[var(--exa-border-active)] bg-[var(--exa-gold-surface)] text-[var(--exa-gold)]">
               <ShieldCheck size={29} strokeWidth={1.7} aria-hidden="true" />
             </div>
             <h1 className="text-center text-[26px] font-semibold tracking-tight text-white">Welcome back</h1>
-            <p className="mt-1 text-center text-sm text-slate-400">Enter your ExaEarn Passcode</p>
+            <p className="mt-1 text-center text-sm text-slate-400">{enrolled ? "Enter your ExaEarn Passcode" : "Sign in with your account password to get started"}</p>
 
-            <div className="mt-5"><PasscodeDots count={passcode.length} /></div>
-            <div className="mx-auto mt-4 grid w-full max-w-[264px] grid-cols-3 gap-1" role="group" aria-label="Numeric passcode keypad">
-              {["1", "2", "3", "4", "5", "6", "7", "8", "9", "biometric", "0", "back"].map((key, index) => (
+            {enrolled ? <label className="mt-4 block"><span className="mb-1 block text-xs text-[var(--exa-text-muted)]">Account email</span><input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} className="w-full rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] px-3 py-2.5 text-sm text-[var(--exa-text-primary)] outline-none focus:border-[var(--exa-gold)]" placeholder="you@example.com" /></label> : null}
+            {enrolled ? <div className="mt-5"><PasscodeDots count={loginPasscode.length} /></div> : null}
+            <div className="mx-auto mt-4 w-full max-w-[264px] grid-cols-3 gap-1" role="group" aria-label="Numeric passcode keypad" style={{ display: enrolled ? "grid" : "none" }}>
+              {["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "back"].map((key, index) => (
                 <button
                   key={`${key}-${index}`}
                   type="button"
-                  onClick={() => key === "biometric" ? chooseMethod("biometric") : key === "back" ? setPasscode((current) => current.slice(0, -1)) : appendDigit(key)}
-                  aria-label={key === "biometric" ? "Use biometric access" : key === "back" ? "Delete last passcode digit" : `Digit ${key}`}
-                  className="exa-focusable grid h-11 place-items-center rounded-xl text-[21px] font-medium text-slate-100 transition hover:bg-white/[.05] motion-reduce:transition-none"
+                  disabled={!key || busy}
+                  onClick={() => key === "back" ? setLoginPasscode((value) => value.slice(0, -1)) : key ? setLoginPasscode((value) => value.length < 7 ? value + key : value) : undefined}
+                  aria-label={key === "back" ? "Delete last passcode digit" : `Digit ${key}`}
+                  className="exa-focusable grid h-11 place-items-center rounded-xl text-[21px] font-medium text-[var(--exa-text-primary)] transition hover:bg-[var(--exa-gold-surface)] motion-reduce:transition-none"
                 >
-                  {key === "biometric" ? <Fingerprint size={21} className="text-emerald-300" /> : key === "back" ? <Delete size={19} className="text-slate-300" /> : key}
+                  {key === "back" ? <Delete size={19} className="text-[var(--exa-text-secondary)]" /> : key}
                 </button>
               ))}
             </div>
 
+            {enrolled ? <button type="button" disabled={busy || loginPasscode.length !== 7 || !email.trim()} onClick={submitLogin} className="mt-3 min-h-11 w-full rounded-xl bg-gradient-to-r from-[var(--exa-gold-dark)] via-[var(--exa-gold)] to-[var(--exa-gold-light)] text-sm font-semibold text-[var(--exa-gold-contrast)] disabled:opacity-50">{busy ? "Signing in…" : "Sign in with passcode"}</button> : null}
             {message ? <p role="alert" className="mt-2 text-center text-xs leading-5 text-amber-200">{message}</p> : null}
-            <button type="button" onClick={() => { setPasscode(""); setFlow("forgot-passcode"); }} className="exa-focusable mx-auto mt-1 min-h-10 px-3 text-xs font-semibold text-emerald-300 hover:text-emerald-200">Forgot Passcode?</button>
+            {!enrolled ? <button type="button" onClick={onPassword} className="mt-5 min-h-12 w-full rounded-xl bg-gradient-to-r from-[var(--exa-gold-dark)] via-[var(--exa-gold)] to-[var(--exa-gold-light)] text-sm font-semibold text-[var(--exa-gold-contrast)]">Continue with account password</button> : null}
+            {enrolled ? <button type="button" onClick={onPassword} className="exa-focusable mx-auto mt-1 min-h-10 px-3 text-xs font-semibold text-[var(--exa-gold)]">Use account password instead</button> : null}
 
             <div className="my-3 flex items-center gap-2.5 text-[9px] font-semibold tracking-[0.16em] text-slate-500">
               <span className="h-px flex-1 bg-white/[.09]" /> OTHER WAYS TO UNLOCK <span className="h-px flex-1 bg-white/[.09]" />
@@ -256,8 +306,8 @@ export default function SmartAccessLogin({ onPassword, onCreateAccount, onForgot
               {methods.map((method) => {
                 const { title, detail, Icon } = methodCopy[method];
                 return (
-                  <button key={method} type="button" onClick={() => chooseMethod(method)} className="exa-focusable flex min-h-[58px] items-center gap-2 rounded-xl border border-white/[.08] bg-[#191f2d] px-2.5 py-2 text-left transition hover:border-emerald-300/20 hover:bg-[#1d2533] motion-reduce:transition-none" aria-label={`${title}. ${detail}`}>
-                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-emerald-300/[.08] text-emerald-300"><Icon size={17} /></span>
+                  <button key={method} type="button" onClick={() => chooseMethod(method)} className="exa-focusable flex min-h-[58px] items-center gap-2 rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] px-2.5 py-2 text-left transition hover:border-[var(--exa-border-active)] hover:bg-[var(--exa-gold-surface)] motion-reduce:transition-none" aria-label={`${title}. ${detail}`}>
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-[var(--exa-gold-surface)] text-[var(--exa-gold)]"><Icon size={17} /></span>
                     <span className="min-w-0 flex-1"><span className="block text-[11px] font-semibold text-slate-100">{title}</span><span className="mt-0.5 block text-[9px] leading-3 text-slate-500">{method === "biometric" ? "Not linked to account sign-in" : detail}</span></span>
                     <ChevronRight size={14} className="shrink-0 text-slate-600" />
                   </button>
@@ -265,12 +315,20 @@ export default function SmartAccessLogin({ onPassword, onCreateAccount, onForgot
               })}
             </div>
 
-            <div className={`mt-3 flex min-h-[68px] items-center gap-3 rounded-xl border p-3 ${offline ? "border-amber-300/20 bg-[#15372f]/55" : "border-emerald-300/15 bg-emerald-300/[.035]"}`}>
-              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-[11px] ${offline ? "bg-amber-300/10 text-amber-300" : "bg-emerald-300/10 text-emerald-300"}`}>{offline ? <Bluetooth size={17} /> : <LockKeyhole size={17} />}</span>
-              <span><span className="block text-[11px] font-semibold text-slate-100">{offline ? "ExaPay" : "Seamless Access"}</span><span className="mt-0.5 block text-[9px] leading-4 text-slate-400">{offline ? "Offline ExaPay is SIMUSDT simulation only. Previously enrolled access and later reconciliation are required; this browser has no offline account authentication." : "Your entire financial ecosystem, securely within reach."}</span></span>
-            </div>
+            {offline ? (
+              <button type="button" onClick={onOfflinePay} className="mt-4 flex min-h-[72px] w-full items-center gap-3 rounded-xl border border-[var(--exa-border-active)] bg-[var(--exa-gold-surface)] p-3 text-left transition hover:bg-[var(--exa-surface-hover)]">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--exa-gold)]/10 text-[var(--exa-gold)]"><Bluetooth size={19} /></span>
+                <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-[var(--exa-text-primary)]">ExaPay Offline</span><span className="mt-1 block text-xs leading-4 text-[var(--exa-text-secondary)]">No internet? Open offline pay tools for this device.</span></span>
+                <ArrowRight size={17} className="shrink-0 text-[var(--exa-gold)]" />
+              </button>
+            ) : (
+              <div className="mt-3 flex min-h-[68px] items-center gap-3 rounded-xl border border-[var(--exa-border-active)] bg-[var(--exa-gold-surface)] p-3">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] bg-[var(--exa-gold)]/10 text-[var(--exa-gold)]"><LockKeyhole size={17} /></span>
+                <span><span className="block text-[11px] font-semibold text-slate-100">Seamless Access</span><span className="mt-0.5 block text-[9px] leading-4 text-slate-400">Your entire financial ecosystem, securely within reach.</span></span>
+              </div>
+            )}
 
-            <button type="button" onClick={() => setFlow("create-passcode")} className="exa-focusable mx-auto mt-1 min-h-9 text-[10px] text-slate-500 hover:text-emerald-300">Set up or manage Smart Access</button>
+            {user && !offline ? <button type="button" onClick={() => setFlow(enrolled ? "change-passcode" : "create-passcode")} className="exa-focusable mx-auto mt-1 min-h-9 text-[10px] text-[var(--exa-gold)] hover:text-[var(--exa-gold-light)]">{enrolled ? "Change ExaEarn passcode" : "Set up an ExaEarn passcode"}</button> : null}
             <p className="mt-1 text-center text-[10px] text-slate-500">New to ExaEarn? <button type="button" onClick={onCreateAccount} className="exa-focusable font-semibold text-emerald-300 hover:text-emerald-200">Create an account</button></p>
           </>
         )}

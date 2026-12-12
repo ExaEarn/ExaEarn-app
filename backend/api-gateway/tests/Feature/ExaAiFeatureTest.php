@@ -16,6 +16,22 @@ class ExaAiFeatureTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_public_exaai_marketplace_returns_plans_strategies_and_verified_stats(): void
+    {
+        $this->getJson('/api/v1/exaai/marketplace')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonCount(3, 'data.plans')
+            ->assertJsonCount(3, 'data.strategies')
+            ->assertJsonStructure([
+                'data' => [
+                    'plans' => [['code', 'name', 'price', 'capital_limit']],
+                    'strategies' => [['code', 'name', 'risk_level', 'supports_spot', 'supports_futures']],
+                    'stats' => ['active_strategies', 'active_sessions', 'active_traders', 'trading_volume'],
+                ],
+            ]);
+    }
+
     public function test_authenticated_user_can_view_exaai_plans_and_overview(): void
     {
         $user = User::factory()->create();

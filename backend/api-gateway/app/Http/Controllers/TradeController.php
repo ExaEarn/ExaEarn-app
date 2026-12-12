@@ -8,8 +8,12 @@ use App\Models\Trade;
 use App\Services\MarketDataService;
 use App\Services\SmartOrderRoutingService;
 use App\Services\TradeService;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class TradeController extends Controller
@@ -35,6 +39,22 @@ class TradeController extends Controller
     public function tickers(): JsonResponse
     {
         return response()->json(['data' => $this->marketDataService->tickers()]);
+    }
+
+    public function referenceTickers(): JsonResponse
+    {
+        try {
+            $tickers = Cache::remember(
+                'market.reference-tickers.v1',
+                now()->addSeconds(60),
+                fn (): array => $this->marketDataService->referenceTickers(),
+            );
+        } catch (ConnectionException|RequestException|RuntimeException $error) {
+            Log::warning('Reference market ticker catalogue is unavailable.', ['exception' => $error]);
+            return response()->json(['message' => 'Reference market data is temporarily unavailable.'], 502);
+        }
+
+        return response()->json(['data' => $tickers]);
     }
 
     public function summary(): JsonResponse

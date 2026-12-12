@@ -47,6 +47,7 @@ test("market rows use known asset logos and honor only secure provider-supplied 
 
 test("watchlist preferences are isolated per account and reject duplicate additions", () => {
   assert.notEqual(homeMarketPreferenceKey({ id: "acct-a" }), homeMarketPreferenceKey({ id: "acct-b" }));
+  assert.equal(homeMarketPreferenceKey({ id: "acct-a" }), "exaearn.dashboard.marketPairs.v1.acct-a");
   assert.equal(homeMarketPreferenceKey({}), null);
   assert.deepEqual(addHomeMarketPair(["BTC/USDT"], "BTC/USDT"), ["BTC/USDT"]);
   assert.deepEqual(addHomeMarketPair(["BTC/USDT"], "ETH/USDT"), ["BTC/USDT", "ETH/USDT"]);

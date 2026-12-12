@@ -42,6 +42,10 @@ export function connectivityRetryDelay(failureCount: number): number {
   return Math.min(60_000, 5_000 * (2 ** Math.min(safeCount, 4)));
 }
 
+export function canAttemptPublicAuthentication(connectionState: ConnectivityState): boolean {
+  return connectionState === "ONLINE" || connectionState === "LIMITED_CONNECTION";
+}
+
 export function networkSignalFromNative(value: unknown): NetworkSignal | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;

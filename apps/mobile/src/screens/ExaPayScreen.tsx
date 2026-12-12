@@ -8,50 +8,16 @@ import { colors, fonts } from "../theme/colors";
 
 type ExaPayScreenProps = {
   fontsReady: boolean;
+  onBack: () => void;
   onOpenHome: () => void;
   onOpenMarkets: () => void;
+  onOpenNotifications: () => void;
   onOpenTransactions: () => void;
   onOpenMore: () => void;
   onOpenTransfer: (mode?: "online" | "qr") => void;
   onOpenOfflinePay: (method?: "bluetooth" | "qr" | "nearby") => void;
   onOpenSyncRedeem: () => void;
 };
-
-type ActivityItem = {
-  title: string;
-  description: string;
-  status: string;
-  amount: string;
-  direction: "debit" | "credit";
-  statusTone: "pending" | "offline" | "success";
-};
-
-const activities: ActivityItem[] = [
-  {
-    title: "To: alice@exaearn",
-    description: "Today · 10:42 AM",
-    status: "Pending Sync",
-    amount: "-10.00",
-    direction: "debit",
-    statusTone: "pending",
-  },
-  {
-    title: "Offline Sent",
-    description: "Today · 9:18 AM",
-    status: "Offline Committed",
-    amount: "-20.00",
-    direction: "debit",
-    statusTone: "offline",
-  },
-  {
-    title: "Redeemed to Online",
-    description: "Yesterday · 4:06 PM",
-    status: "Redeemed",
-    amount: "+30.00",
-    direction: "credit",
-    statusTone: "success",
-  },
-];
 
 const mainActions = [
   { title: "Online Transfer", icon: "arrow-up-outline" as const, tone: "#62c7e8" },
@@ -147,25 +113,12 @@ function BalanceCard({
   );
 }
 
-function ActivityRow({ item, last }: { item: ActivityItem; last: boolean }) {
-  return (
-    <View style={[styles.activityRow, !last ? styles.activityDivider : null]}>
-      <View style={styles.activityCopy}>
-        <Text style={styles.activityTitle} numberOfLines={1}>{item.title}</Text>
-        <Text style={styles.activityDescription}>{item.description}</Text>
-        <StatusPill label={item.status} tone={item.statusTone} />
-      </View>
-      <Text style={[styles.activityAmount, item.direction === "credit" ? styles.creditAmount : null]}>
-        {item.amount} <Text style={styles.activityCurrency}>simUSDT</Text>
-      </Text>
-    </View>
-  );
-}
-
 export default function ExaPayScreen({
   fontsReady,
+  onBack,
   onOpenHome,
   onOpenMarkets,
+  onOpenNotifications,
   onOpenTransactions,
   onOpenMore,
   onOpenTransfer,
@@ -188,18 +141,29 @@ export default function ExaPayScreen({
       >
         <View style={[styles.shell, { width: shellWidth }]}>
           <View style={styles.topBar}>
-            <View style={styles.brandLockup}>
-              <View style={styles.brandMark}>
-                <Text style={styles.brandInitial}>E</Text>
-              </View>
-              <View>
-                <Text style={styles.brandName}>ExaEarn</Text>
-                <Text style={styles.brandCaption}>PAYMENTS</Text>
+            <View style={styles.topBarLeading}>
+              <AnimatedPressable
+                style={styles.backButton}
+                onPress={onBack}
+                accessibilityRole="button"
+                accessibilityLabel="Back to previous screen"
+              >
+                <Ionicons name="arrow-back-outline" size={18} color="#dce3ed" />
+              </AnimatedPressable>
+              <View style={styles.brandLockup}>
+                <View style={styles.brandMark}>
+                  <Text style={styles.brandInitial}>E</Text>
+                </View>
+                <View>
+                  <Text style={styles.brandName}>ExaEarn</Text>
+                  <Text style={styles.brandCaption}>PAYMENTS</Text>
+                </View>
               </View>
             </View>
             <AnimatedPressable
               style={styles.iconButton}
-              onPress={() => openSimulation("Notifications")}
+              onPress={onOpenNotifications}
+              accessibilityRole="button"
               accessibilityLabel="Notifications"
             >
               <Ionicons name="notifications-outline" size={19} color="#dce3ed" />
@@ -220,8 +184,8 @@ export default function ExaPayScreen({
 
           <SectionHeading title="Your balances" />
           <View style={styles.balanceGrid}>
-            <BalanceCard title="Online Balance" status="Connected" amount="60" icon="cloud-outline" tone="blue" statusTone="connected" />
-            <BalanceCard title="Offline Wallet" status="Stored on device" amount="40" icon="phone-portrait-outline" tone="violet" statusTone="device" />
+            <BalanceCard title="Online Balance" status="Backend required" amount="Unavailable" icon="cloud-outline" tone="blue" statusTone="connected" />
+            <BalanceCard title="Offline Wallet" status="Encrypted journal" amount="Load journal" icon="phone-portrait-outline" tone="violet" statusTone="device" />
           </View>
 
           <SectionHeading title="Pay and move" />
@@ -274,9 +238,9 @@ export default function ExaPayScreen({
           <View style={styles.activitySection}>
             <SectionHeading title="Recent Activity" action="See All" onAction={onOpenTransactions} />
             <View style={styles.activityCard}>
-              {activities.map((item, index) => (
-                <ActivityRow key={item.title} item={item} last={index === activities.length - 1} />
-              ))}
+              <View style={styles.historyEmpty}>
+                <Text style={styles.activityDescription}>No locally verified activity is loaded. Open Transactions for the authoritative account history.</Text>
+              </View>
             </View>
           </View>
 
@@ -285,10 +249,10 @@ export default function ExaPayScreen({
               <Ionicons name="shield-checkmark-outline" size={20} color="#72d3a0" />
             </View>
             <View style={styles.trustedCopy}>
-              <Text style={styles.trustedTitle}>Trusted Device</Text>
-              <Text style={styles.trustedSubtitle}>This device is enrolled and protected.</Text>
+              <Text style={styles.trustedTitle}>Device Trust</Text>
+              <Text style={styles.trustedSubtitle}>Hardware or software trust is not verified until server attestation succeeds.</Text>
             </View>
-            <StatusPill label="Enrolled" tone="success" />
+            <StatusPill label="Not verified" tone="pending" />
           </View>
         </View>
       </ScrollView>
@@ -343,10 +307,25 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginBottom: 24,
   },
+  topBarLeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
   brandLockup: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
+  },
+  backButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.09)",
+    backgroundColor: "#111722",
+    alignItems: "center",
+    justifyContent: "center",
   },
   brandMark: {
     width: 34,
@@ -663,6 +642,11 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: "#111722",
     paddingHorizontal: 13,
+  },
+  historyEmpty: {
+    minHeight: 76,
+    justifyContent: "center",
+    paddingVertical: 14,
   },
   activityRow: {
     minHeight: 76,

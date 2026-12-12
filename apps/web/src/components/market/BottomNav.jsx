@@ -8,9 +8,9 @@ const navItems = [
   { id: "assets", label: "Assets", icon: Wallet },
 ];
 
-function BottomNav({ onHome, onTrade, onFutures }) {
+function BottomNav({ onHome, onMarkets, onTrade, onFutures, onAssets }) {
   return (
-    <nav className="border-t border-white/10 bg-[#0f1720]/95 px-2 py-2 backdrop-blur">
+    <nav className="shrink-0 border-t border-white/10 bg-[#0f1720]/95 px-2 py-2 backdrop-blur">
       <div className="grid grid-cols-5 gap-1">
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -21,11 +21,13 @@ function BottomNav({ onHome, onTrade, onFutures }) {
               onClick={
                 item.id === "home"
                   ? onHome
+                  : item.id === "markets"
+                  ? onMarkets
                   : item.id === "trade"
                   ? onTrade
                   : item.id === "futures"
                   ? onFutures
-                  : undefined
+                  : onAssets
               }
               className="flex flex-col items-center gap-1 rounded-lg py-1.5"
               aria-label={`Open ${item.label}`}

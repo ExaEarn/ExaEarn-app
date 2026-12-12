@@ -445,5 +445,17 @@
   "the App Store": "App Store",
   "Not yet available": "Jeszcze niedostępne",
   "Use analytical context and supported earning products without moving between disconnected platforms.": "Korzystaj z analiz i obsługiwanych produktów zarobkowych bez przełączania się między odrębnymi platformami.",
-  "No services match ?{{query}}?. Try another name or keyword.": "Nie znaleziono usług pasujących do „{{query}}”. Spróbuj użyć innej nazwy lub słowa kluczowego."
+  "No services match ?{{query}}?. Try another name or keyword.": "Nie znaleziono usług pasujących do „{{query}}”. Spróbuj użyć innej nazwy lub słowa kluczowego.",
+  "24h volume": "24h volume",
+  "All": "All",
+  "Connecting": "Connecting",
+  "ExaEarn live markets": "ExaEarn live markets",
+  "No markets found. Try clearing filters.": "No markets found. Try clearing filters.",
+  "Quote": "Quote",
+  "Reference": "Reference",
+  "Reference only": "Reference only",
+  "Refresh": "Refresh",
+  "Search markets": "Search markets",
+  "Toggle sort direction": "Toggle sort direction",
+  "Updated": "Updated"
 }

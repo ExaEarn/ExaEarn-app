@@ -19,7 +19,7 @@ function money(value, currency = "USD") {
 
 function idem(prefix) { return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`; }
 
-export default function ExaCardPage({ onBack }) {
+export default function ExaCardPage({ onBack, initialProductCode = "" }) {
   const { request } = useAuth();
   const [products, setProducts] = useState([]);
   const [cards, setCards] = useState([]);
@@ -54,6 +54,13 @@ export default function ExaCardPage({ onBack }) {
     }).catch((loadError) => mounted && setError(loadError.message || "We couldn't load your ExaCard."));
     return () => { mounted = false; };
   }, [request]);
+
+  useEffect(() => {
+    if (!initialProductCode || !products.length) return;
+    if (products.some((item) => item.product_code === initialProductCode)) {
+      setSelectedProduct(initialProductCode);
+    }
+  }, [initialProductCode, products]);
 
   useEffect(() => {
     if (!selectedCard?.card_uuid) return undefined;

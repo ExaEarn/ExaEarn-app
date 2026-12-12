@@ -2091,6 +2091,73 @@ class AuthController extends Controller
         return response()->json(['success' => true, 'recent_auth_expires_in' => $recentAuthWindow]);
     }
 
+    public function changePassword(Request $request)
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $passwordRegex = (string) config('security.auth.strong_password_regex');
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:10', 'regex:'.$passwordRegex, 'confirmed', 'different:current_password'],
+            'two_factor_code' => ['nullable', 'string', 'size:6', 'regex:/^\d{6}$/'],
+        ]);
+
+        if (! Hash::check((string) $validated['current_password'], (string) $user->password)) {
+            $this->auditLogService->log($user->id, 'auth.password_change.failed', $request, ['reason' => 'invalid_current_password']);
+            return response()->json([
+                'success' => false,
+                'code' => 'INVALID_CURRENT_PASSWORD',
+                'message' => 'Current password is incorrect.',
+            ], 422);
+        }
+
+        $twoFactorCode = (string) ($validated['two_factor_code'] ?? '');
+        if ($user->two_factor_enabled && (
+            $twoFactorCode === ''
+            || ! $user->two_factor_secret
+            || ! Verify2FA::verifyCode((string) $user->two_factor_secret, $twoFactorCode)
+        )) {
+            $this->auditLogService->log($user->id, 'auth.password_change.failed', $request, ['reason' => 'invalid_two_factor_code']);
+            return response()->json([
+                'success' => false,
+                'code' => 'INVALID_TWO_FACTOR_CODE',
+                'message' => 'A valid authenticator code is required.',
+            ], 422);
+        }
+
+        $revokedSessions = DB::transaction(function () use ($request, $user, $validated): int {
+            $currentTokenId = $this->currentPersonalAccessTokenId($user);
+            $user->password = (string) $validated['password'];
+            $user->setRememberToken(Str::random(60));
+            $user->save();
+
+            $revokedCount = $currentTokenId === null
+                ? $user->tokens()->delete()
+                : $this->sessionSecurityService->revokeOtherSessions($user, $currentTokenId);
+
+            if (Schema::hasTable('sessions')) {
+                $sessions = DB::table('sessions')->where('user_id', $user->id);
+                if ($request->hasSession()) {
+                    $sessions->where('id', '!=', $request->session()->getId());
+                }
+                $sessions->delete();
+            }
+
+            $metadata = ['revoked_sessions' => $revokedCount];
+            $this->auditLogService->log($user->id, 'auth.password_change.succeeded', $request, $metadata);
+            $this->logAudit($user->id, 'security_password_changed', $request, $metadata);
+            \App\Services\AuditService::log($user->id, 'security', 'password_changed', $metadata);
+
+            return $revokedCount;
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Password changed successfully. Other active sessions were signed out.',
+            'revoked_sessions' => $revokedSessions,
+        ]);
+    }
+
     public function sessions(Request $request)
     {
         /** @var User $user */

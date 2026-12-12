@@ -27,7 +27,7 @@ function resolveSupportLocale(explicitLocale, user) {
   return raw.split("-")[0].toLowerCase().match(/^[a-z]{2,3}$/)?.[0] || "en";
 }
 
-function SupportWidget({ request, user = null, locale = "", loginHref = "/login?returnTo=%2Fsupport" }) {
+function SupportWidget({ request, user = null, locale = "", loginHref = "/login?returnTo=%2Fsupport", hidden = false }) {
   const [open, setOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("home");
   const [query, setQuery] = useState("");
@@ -53,6 +53,10 @@ function SupportWidget({ request, user = null, locale = "", loginHref = "/login?
   const idempotencyRef = useRef("");
   const ticketIdempotencyRef = useRef("");
   const isAuthenticated = Boolean(user?.id && !user?.demo);
+
+  useEffect(() => {
+    if (hidden) setOpen(false);
+  }, [hidden]);
 
   const navigate = useCallback((page) => {
     window.dispatchEvent(new CustomEvent("exaearn:support:navigate", { detail: { page } }));
@@ -227,6 +231,8 @@ function SupportWidget({ request, user = null, locale = "", loginHref = "/login?
     const last = chat.messages?.[0];
     return last?.sender_type === "AGENT" && Number(last.sequence || 0) > readLastSeen(user?.id, chat.id);
   }).length;
+
+  if (hidden) return null;
 
   return <>
     <button className="exa-support-launcher" type="button" aria-label="Open ExaEarn support" aria-expanded={open} onClick={() => setOpen(true)}>

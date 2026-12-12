@@ -9,6 +9,7 @@ use App\Services\FinancialDecimal;
 use App\Services\LedgerService;
 use App\Services\ReservationService;
 use App\Services\SettlementService;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -23,13 +24,14 @@ class FiatWithdrawalProcessingService
         private readonly SettlementService $settlement,
         private readonly PaymentProviderRouter $providers,
         private readonly TransferRecipientService $recipients,
-    ) {
-    }
+        private readonly PaymentProviderHealthService $providerHealth,
+    ) {}
 
     public function quote(string $currency, string $amount, ?string $provider = null): array
     {
         $currency = strtoupper($currency);
         $providerService = $this->providers->provider($provider ?? 'sandbox');
+        $this->providerHealth->assertHealthy($providerService->key());
         $fee = $providerService->getTransferFee($currency, $amount);
         $receives = FinancialDecimal::sub($amount, '0');
 
@@ -47,6 +49,14 @@ class FiatWithdrawalProcessingService
     public function create(User $user, int $bankAccountId, string $currency, string $amount, string $idempotencyKey, ?string $provider = null): array
     {
         $currency = strtoupper($currency);
+        $existing = DB::table('phase10_fiat_withdrawals')
+            ->where('user_id', $user->id)
+            ->where('idempotency_key', $idempotencyKey)
+            ->first();
+        if ($existing) {
+            return (array) $existing;
+        }
+
         $quote = $this->quote($currency, $amount, $provider);
 
         return DB::transaction(function () use ($amount, $bankAccountId, $currency, $idempotencyKey, $provider, $quote, $user): array {
@@ -65,7 +75,7 @@ class FiatWithdrawalProcessingService
                 ->where('currency', $currency)
                 ->where('status', 'ACTIVE')
                 ->first();
-            if (!$bank || $bank->verification_status !== 'VERIFIED') {
+            if (! $bank || $bank->verification_status !== 'VERIFIED') {
                 throw new RuntimeException('A verified beneficiary is required.');
             }
 
@@ -73,7 +83,7 @@ class FiatWithdrawalProcessingService
             $risk = $this->risk->evaluate((int) $user->id, $currency, $amount, ['bank_account_id' => $bankAccountId]);
             $status = $risk['requires_manual_review'] ? 'UNDER_REVIEW' : 'RESERVED';
             $reservation = null;
-            if (!$risk['requires_manual_review']) {
+            if (! $risk['requires_manual_review']) {
                 $account = $this->ledger->getOrCreateAccount((int) $user->id, 'funding', $currency);
                 $reservation = $this->reservations->reserve(
                     $account->id,
@@ -124,13 +134,14 @@ class FiatWithdrawalProcessingService
             $bank = DB::table('user_bank_accounts')->where('id', $withdrawal->user_bank_account_id)->firstOrFail();
             $recipient = $this->recipients->getOrCreate((int) $bank->id, (string) $withdrawal->provider);
             $provider = $this->providers->provider((string) $withdrawal->provider);
+            $accountNumber = Crypt::decryptString((string) $bank->account_number);
             $transfer = $provider->initiateTransfer([
                 'recipient_id' => $recipient['provider_recipient_id'],
                 'amount' => (string) $withdrawal->amount,
                 'currency' => (string) $withdrawal->currency,
                 'idempotency_key' => 'withdrawal-transfer:'.$withdrawal->withdrawal_id,
                 'bank_code' => $bank->bank_code,
-                'account_number' => $bank->account_number,
+                'account_number' => $accountNumber,
             ]);
 
             DB::table('provider_transfers')->updateOrInsert(
@@ -166,7 +177,7 @@ class FiatWithdrawalProcessingService
     {
         return DB::transaction(function () use ($withdrawalId): array {
             $withdrawal = $this->lock($withdrawalId);
-            if (!$withdrawal->provider_reference) {
+            if (! $withdrawal->provider_reference) {
                 throw new RuntimeException('Withdrawal does not have a provider reference.');
             }
             $status = $this->providers->provider((string) $withdrawal->provider)
@@ -190,7 +201,7 @@ class FiatWithdrawalProcessingService
             if ($withdrawal->status === 'COMPLETED') {
                 return (array) $withdrawal;
             }
-            if (!in_array($withdrawal->status, ['SUBMITTED', 'PROCESSING', 'UNKNOWN'], true)) {
+            if (! in_array($withdrawal->status, ['SUBMITTED', 'PROCESSING', 'UNKNOWN'], true)) {
                 throw new RuntimeException('Fiat withdrawal cannot be completed in current state.');
             }
             $reference = 'fiat-withdrawal:'.$withdrawal->withdrawal_id;
@@ -239,7 +250,7 @@ class FiatWithdrawalProcessingService
             $query->orWhere('id', $withdrawalId);
         }
         $withdrawal = $query->lockForUpdate()->first();
-        if (!$withdrawal) {
+        if (! $withdrawal) {
             throw new RuntimeException('Fiat withdrawal not found.');
         }
 

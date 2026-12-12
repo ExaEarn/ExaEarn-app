@@ -33,6 +33,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Closure;
 use RuntimeException;
 use Throwable;
 use App\Services\PersonalizedContent\ProductEventContentService;
@@ -1425,12 +1426,22 @@ class ListingLifecycleService
             'asset_information.name' => ['required', 'string', 'max:140'],
             'asset_information.symbol' => ['required', 'string', 'regex:/^[A-Z0-9]{2,12}$/'],
             'blockchain_information.network' => ['required', 'string', 'max:64'],
-            'blockchain_information.contract_address' => ['required', 'string', 'regex:/^0x[a-fA-F0-9]{40}$/'],
+            'blockchain_information.contract_address' => [
+                'required',
+                'string',
+                function (string $attribute, mixed $value, Closure $fail) use ($data): void {
+                    $network = strtoupper((string) ($data['blockchain_information']['network'] ?? ''));
+                    $valid = $network === 'SOLANA'
+                        ? preg_match('/^[1-9A-HJ-NP-Za-km-z]{32,44}$/', (string) $value) === 1
+                        : preg_match('/^0x[a-fA-F0-9]{40}$/', (string) $value) === 1;
+                    if (!$valid) $fail('The contract or mint address is invalid for the selected network.');
+                },
+            ],
             'blockchain_information.token_standard' => ['required', 'string', 'max:40'],
             'tokenomics.total_supply' => ['required', 'numeric', 'gt:0'],
             'technology.repository' => ['required', 'url', 'max:255'],
             'security.audit_reports' => ['required', 'array', 'min:1'],
-            'security.audit_reports.*' => ['required', 'url', 'max:255'],
+            'security.audit_reports.*' => ['required'],
             'legal_compliance' => ['required', 'array', 'min:1'],
             'market_community.website' => ['required', 'url', 'max:255'],
             'liquidity' => ['required', 'array', 'min:1'],
@@ -1440,6 +1451,37 @@ class ListingLifecycleService
 
         if ($validator->fails()) {
             throw new RuntimeException('Application semantic validation failed: '.$validator->errors()->first());
+        }
+
+        foreach ((array) ($data['security']['audit_reports'] ?? []) as $report) {
+            if (is_string($report) && filter_var($report, FILTER_VALIDATE_URL)) continue;
+            if (is_array($report) && isset($report['document_uuid']) && is_string($report['document_uuid'])) {
+                $exists = ListingDocument::query()
+                    ->where('application_id', $application->id)
+                    ->where('document_uuid', $report['document_uuid'])
+                    ->where('document_type', 'CONTRACT_AUDIT')
+                    ->exists();
+                if ($exists) continue;
+            }
+            throw new RuntimeException('Application semantic validation failed: audit_reports contains an invalid reference.');
+        }
+
+        if (isset($data['tokenomics']['allocations'])) {
+            $allocations = (array) $data['tokenomics']['allocations'];
+            $total = 0;
+            foreach ($allocations as $allocation) {
+                if (!is_array($allocation) || trim((string) ($allocation['name'] ?? '')) === '') {
+                    throw new RuntimeException('Application semantic validation failed: token allocations require names.');
+                }
+                $percentage = (float) ($allocation['percentage'] ?? -1);
+                if ($percentage < 0 || $percentage > 100) {
+                    throw new RuntimeException('Application semantic validation failed: allocation percentages must be between 0 and 100.');
+                }
+                $total += $percentage;
+            }
+            if (abs($total - 100) > 0.0001) {
+                throw new RuntimeException('Application semantic validation failed: token allocations must total 100%.');
+            }
         }
     }
 
@@ -1464,10 +1506,36 @@ class ListingLifecycleService
 
     private function progress(array $payload): int
     {
-        $sections = ['project_information', 'asset_information', 'blockchain_information', 'tokenomics', 'technology', 'security', 'legal_compliance', 'market_community', 'liquidity', 'listing_request'];
-        $complete = collect($sections)->filter(fn (string $section): bool => ! empty($payload[$section] ?? []))->count();
+        $required = [
+            'project_information' => ['legal_name', 'project_name', 'jurisdiction', 'registration_number', 'website', 'business_email', 'authorized_representative', 'contact', 'name', 'description', 'vision', 'category', 'utility', 'team', 'roadmap'],
+            'asset_information' => ['name', 'symbol', 'asset_type', 'description', 'utility'],
+            'blockchain_information' => ['network', 'token_standard', 'contract_address', 'explorer_url', 'decimals', 'supported_networks'],
+            'tokenomics' => ['maximum_supply', 'total_supply', 'circulating_supply', 'allocations', 'vesting_schedule'],
+            'technology' => ['repository', 'documentation_url', 'audit_provider', 'audit_status'],
+            'security' => ['known_incidents', 'incident_explanation', 'audit_reports'],
+            'legal_compliance' => ['operating_jurisdictions', 'regulatory_status', 'authorized_representative_declaration'],
+            'market_community' => ['website', 'community_size'],
+            'liquidity' => ['market_maker', 'proposed_liquidity', 'expected_depth'],
+            'listing_request' => ['declaration'],
+        ];
+        $complete = 0;
+        $total = 0;
+        foreach ($required as $section => $fields) {
+            foreach ($fields as $field) {
+                $total++;
+                $value = $payload[$section][$field] ?? null;
+                $valid = is_array($value) ? $value !== [] : (is_bool($value) ? $value : trim((string) $value) !== '');
+                if ($field === 'known_incidents' && $value === 'NO') $valid = true;
+                if ($field === 'incident_explanation' && ($payload['security']['known_incidents'] ?? null) === 'NO') $valid = true;
+                if ($field === 'allocations') {
+                    $totalAllocation = collect($value ?: [])->sum(fn ($allocation) => (float) ($allocation['percentage'] ?? 0));
+                    $valid = is_array($value) && $value !== [] && abs($totalAllocation - 100) < 0.0001;
+                }
+                if ($valid) $complete++;
+            }
+        }
 
-        return (int) floor($complete / count($sections) * 100);
+        return (int) floor($complete / max(1, $total) * 100);
     }
 
     private function reviewStatusFor(string $type): string

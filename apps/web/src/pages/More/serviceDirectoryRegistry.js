@@ -13,6 +13,8 @@ import {
   Image,
   Leaf,
   RefreshCw,
+  Rocket,
+  ReceiptText,
   Send,
   Sparkles,
   TrendingUp,
@@ -38,6 +40,7 @@ export const SERVICE_AVAILABILITY = {
   REQUIRES_VERIFICATION: "requires_verification",
   RESTRICTED: "restricted",
   COMING_SOON: "coming_soon",
+  PREVIEW: "preview",
 };
 
 export const SERVICE_REGISTRY = [
@@ -104,14 +107,14 @@ export const SERVICE_REGISTRY = [
   {
     id: "copy-trading",
     name: "Copy Trading",
-    description: "Not enabled in this web experience; access remains restricted.",
+    description: "Review eligible strategies and configure a server-verified copy relationship.",
     icon: Copy,
-    route: null,
+    route: "copyTrading",
     category: "trade",
     aliases: ["copy", "copy trader", "strategies"],
     keywords: ["trading", "automation"],
     intents: ["trade_invest"],
-    availability: SERVICE_AVAILABILITY.RESTRICTED,
+    availability: SERVICE_AVAILABILITY.REQUIRES_VERIFICATION,
   },
   {
     id: "earn",
@@ -140,19 +143,19 @@ export const SERVICE_REGISTRY = [
   {
     id: "affiliate",
     name: "Affiliate",
-    description: "Open the existing referral and affiliate program.",
+    description: "The affiliate program is not currently available in the app.",
     icon: Users,
     route: "referralProgram",
     category: "earn",
     aliases: ["referral", "invite", "affiliate program"],
     keywords: ["earn", "commission"],
     intents: ["earn_grow", "explore_opportunities"],
-    availability: SERVICE_AVAILABILITY.AVAILABLE,
+    availability: SERVICE_AVAILABILITY.COMING_SOON,
   },
   {
     id: "exa-token",
     name: "ExaToken",
-    description: "Explore the existing ExaToken experience.",
+    description: "Learn about EXA utility, tokenomics, and the upcoming launch.",
     icon: Coins,
     route: "token",
     category: "earn",
@@ -170,6 +173,18 @@ export const SERVICE_REGISTRY = [
     category: "pay",
     aliases: ["pay", "payment", "qr payment"],
     keywords: ["send money", "transfer", "wallet"],
+    intents: ["pay_spend"],
+    availability: SERVICE_AVAILABILITY.AVAILABLE,
+  },
+  {
+    id: "exapay-offline",
+    name: "Offline Payments",
+    description: "Open ExaPay to review available offline payment options and device requirements.",
+    icon: RefreshCw,
+    route: "exapayOffline",
+    category: "pay",
+    aliases: ["offline pay", "nearby payments"],
+    keywords: ["payment", "device", "qr"],
     intents: ["pay_spend"],
     availability: SERVICE_AVAILABILITY.AVAILABLE,
   },
@@ -198,6 +213,18 @@ export const SERVICE_REGISTRY = [
     availability: SERVICE_AVAILABILITY.AVAILABLE,
   },
   {
+    id: "merchant",
+    name: "Merchant Application",
+    description: "Merchant onboarding is not available in the web app yet.",
+    icon: Users,
+    route: "more",
+    category: "trade",
+    aliases: ["merchant center", "become merchant", "merchant onboarding"],
+    keywords: ["institutional", "p2p", "express", "block trade"],
+    intents: ["trade_invest"],
+    availability: SERVICE_AVAILABILITY.COMING_SOON,
+  },
+  {
     id: "gift-cards",
     name: "Gift Cards",
     description: "Browse the supported gift card experience.",
@@ -208,6 +235,78 @@ export const SERVICE_REGISTRY = [
     keywords: ["payment", "buy", "sell"],
     intents: ["pay_spend"],
     availability: SERVICE_AVAILABILITY.AVAILABLE,
+  },
+  {
+    id: "virtual-accounts",
+    name: "Virtual Accounts",
+    description: "Provider-backed account details are not yet available for this service.",
+    icon: Wallet,
+    route: "addFunds",
+    category: "pay",
+    aliases: ["bank account details", "local account"],
+    keywords: ["bank", "receive", "fiat"],
+    intents: ["pay_spend"],
+    availability: SERVICE_AVAILABILITY.COMING_SOON,
+  },
+  {
+    id: "bank-transfers",
+    name: "Bank Transfers",
+    description: "External bank transfer availability will be shown when an eligible provider is connected.",
+    icon: ArrowUpRight,
+    route: "fiatWithdrawal",
+    category: "pay",
+    aliases: ["bank transfer", "send to bank"],
+    keywords: ["bank", "fiat", "payment"],
+    intents: ["pay_spend"],
+    availability: SERVICE_AVAILABILITY.COMING_SOON,
+  },
+  {
+    id: "bill-payments",
+    name: "Bill Payments",
+    description: "Explore the bill payment interface. No provider is connected and payments are disabled.",
+    icon: ReceiptText,
+    route: "billPayments",
+    category: "pay",
+    aliases: ["pay bills", "utilities", "airtime", "mobile data", "MTN", "Airtel", "Glo", "9mobile", "DStv", "GOtv", "StarTimes"],
+    keywords: ["electricity", "water", "payment", "cable tv", "internet"],
+    intents: ["pay_spend"],
+    availability: SERVICE_AVAILABILITY.PREVIEW,
+  },
+  {
+    id: "airtime-data",
+    name: "Airtime & Data",
+    description: "Mobile top-up providers are not currently available in the app.",
+    icon: Send,
+    route: "billPayments",
+    category: "pay",
+    aliases: ["airtime", "mobile data", "top up"],
+    keywords: ["mobile", "phone", "payment"],
+    intents: ["pay_spend"],
+    availability: SERVICE_AVAILABILITY.COMING_SOON,
+  },
+  {
+    id: "international-transfers",
+    name: "International Transfers",
+    description: "International transfer corridors are not currently available in the app.",
+    icon: Send,
+    route: "send",
+    category: "pay",
+    aliases: ["cross-border transfers", "global transfer"],
+    keywords: ["swift", "sepa", "international"],
+    intents: ["pay_spend"],
+    availability: SERVICE_AVAILABILITY.COMING_SOON,
+  },
+  {
+    id: "payment-requests",
+    name: "Payment Requests",
+    description: "Payment request links and collection flows are not currently available.",
+    icon: Send,
+    route: "exapay",
+    category: "pay",
+    aliases: ["request money", "collect payment"],
+    keywords: ["payment", "receive"],
+    intents: ["pay_spend"],
+    availability: SERVICE_AVAILABILITY.COMING_SOON,
   },
   {
     id: "send-money",
@@ -294,16 +393,28 @@ export const SERVICE_REGISTRY = [
     availability: SERVICE_AVAILABILITY.AVAILABLE,
   },
   {
+    id: "exalaunch",
+    name: "ExaLaunch",
+    description: "Open the ExaLaunch sandbox and project operating preview.",
+    icon: Rocket,
+    route: "launchpad",
+    category: "explore",
+    aliases: ["launchpad", "token launch", "token factory", "blockchain projects"],
+    keywords: ["token", "launch", "creator", "sandbox"],
+    intents: ["explore_opportunities", "learn_build"],
+    availability: SERVICE_AVAILABILITY.PREVIEW,
+  },
+  {
     id: "exascout",
     name: "ExaScout",
-    description: "Explore the existing sports talent experience.",
+    description: "ExaScout is not currently available in the app.",
     icon: Sparkles,
     route: "exascout",
     category: "explore",
     aliases: ["sports", "talent", "scout"],
     keywords: ["opportunities", "players"],
     intents: ["explore_opportunities"],
-    availability: SERVICE_AVAILABILITY.AVAILABLE,
+    availability: SERVICE_AVAILABILITY.COMING_SOON,
   },
   {
     id: "gaming",
@@ -345,7 +456,7 @@ export function isServiceActionable(service) {
   return Boolean(
     service
     && typeof service.route === "string"
-    && [SERVICE_AVAILABILITY.AVAILABLE, SERVICE_AVAILABILITY.REQUIRES_VERIFICATION].includes(service.availability),
+    && [SERVICE_AVAILABILITY.AVAILABLE, SERVICE_AVAILABILITY.REQUIRES_VERIFICATION, SERVICE_AVAILABILITY.PREVIEW].includes(service.availability),
   );
 }
 
@@ -369,7 +480,9 @@ export function filterServices(services, query = "", category = "all") {
       .toLocaleLowerCase()
       .split(/[^a-z0-9]+/)
       .filter(Boolean);
-    return queryTerms.every((term) => searchTerms.some((searchTerm) => searchTerm.startsWith(term)));
+    return queryTerms.every((term) => searchTerms.some((searchTerm) => (
+      searchTerm === term || (term.length > 2 && searchTerm.startsWith(term))
+    )));
   });
 }
 

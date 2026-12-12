@@ -9,6 +9,8 @@ use App\Models\User;
 use App\Services\ExaPay\Offline\OfflineReconciliationClaimService;
 use App\Services\ExaPay\Offline\OfflineRedemptionService;
 use Illuminate\Support\Facades\Log;
+use App\Services\ExaPay\Offline\ExaPayFinancialInvariantMonitor;
+use App\Services\ExaPay\Offline\ExaPayReleaseGateService;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -124,3 +126,23 @@ Artisan::command('exapay:offline-reconcile-pending {--limit=100} {--retry-limit=
     $this->info("Processed {$processed} persisted offline recovery records; {$failed} remained unresolved.");
     return self::SUCCESS;
 })->purpose('Resume isolated SIMUSDT offline evidence and inspect pending redemptions without reposting ledger credit');
+
+Artisan::command('exapay:financial-invariant-check', function (ExaPayFinancialInvariantMonitor $monitor) {
+    $result = $monitor->check();
+    $this->line(json_encode([
+        'passed' => $result['passed'],
+        'as_of' => $result['as_of'],
+        'accounting_conserved' => $result['snapshot']['accounting_conserved'] ?? null,
+        'reserve_ledger_balanced' => $result['snapshot']['reserve_ledger_balanced'] ?? null,
+        'device_output_estimate_matches_liability' => $result['snapshot']['device_output_estimate_matches_liability'] ?? null,
+    ], JSON_UNESCAPED_SLASHES));
+    return $result['passed'] ? self::SUCCESS : self::FAILURE;
+})->purpose('Check isolated ExaPay SIMUSDT financial invariants and suspend issuance on a critical breach');
+
+Artisan::command('exapay:release-gates', function (ExaPayReleaseGateService $gates) {
+    $result = $gates->evaluate();
+    $this->line(json_encode($result, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
+    return $result['real_money_pilot']['status'] === 'NO_GO'
+        ? self::FAILURE
+        : self::SUCCESS;
+})->purpose('Report simulation and real-money ExaPay release gates without activation');

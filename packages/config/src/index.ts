@@ -4,4 +4,6 @@ export const defaultApiConfig = {
 } as const;
 
 export * from "./languages";
+export * from "./experienceRecommendation";
+export * from "./assetMetadata";
 

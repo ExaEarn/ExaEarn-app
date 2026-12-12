@@ -61,3 +61,12 @@ export function parseSecurityPreferences(value: string | null): SecurityPreferen
 export function serializeSecurityPreferences(preferences: SecurityPreferences) {
   return JSON.stringify({ ...preferences, schemaVersion: STORAGE_SCHEMA_VERSION });
 }
+
+export function isSensitiveInformationHidden(hiddenByPreference: boolean, override: boolean | null, screenshotNotice: boolean): boolean {
+  return screenshotNotice || (override ?? hiddenByPreference);
+}
+
+export function nextSensitiveVisibilityOverride(hiddenByPreference: boolean, override: boolean | null, screenshotNotice: boolean): boolean | null {
+  if (screenshotNotice) return override;
+  return !(override ?? hiddenByPreference);
+}

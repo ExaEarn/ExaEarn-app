@@ -494,6 +494,7 @@ export async function fetchAdminBootstrap() {
         "nft.manage", "agri.manage", "sports.manage", "edtech.manage", "crowdfunding.manage", "lottery.manage", "games.view", "games.manage", "games.pause", "games.risk", "games.reconcile", "games.responsible_gaming", "games.settings", "giftcard.manage",
         "campaign.manage", "kyc.review", "notifications.send", "logs.view", "security.view", "settings.manage", "system.view",
         "exapay.offline.view", "exapay.offline.manage",
+        "exalaunch.view", "exalaunch.operations", "exalaunch.distribution.review", "exalaunch.governance.approve",
       ],
       moderator: [
         "dashboard.view", "users.view", "transactions.view", "trade.manage", "listing.manage", "institutional.manage", "liquidity.manage", "reward.manage", "staking.manage",

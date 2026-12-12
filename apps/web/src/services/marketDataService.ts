@@ -3,7 +3,7 @@ import type { Candle, RecentTrade, TradingPair, UserOrder, WalletBalance } from 
 
 type ApiRequestOptions = RequestInit & { timeoutMs?: number };
 type ApiRequest = (path: string, options?: ApiRequestOptions) => Promise<any>;
-const publicMarketRequestOptions = (): ApiRequestOptions => ({ method: 'GET', timeoutMs: isLocalApiPreview() ? 2500 : 8000 });
+const publicMarketRequestOptions = (): ApiRequestOptions => ({ method: 'GET', timeoutMs: isLocalApiPreview() ? 30000 : 8000 });
 const privateTradingRequestOptions = (): ApiRequestOptions => ({ method: 'GET', timeoutMs: isLocalApiPreview() ? 5000 : 12000 });
 
 const toPairPath = (pair: string) => pair.replace('/', '-');
@@ -46,6 +46,7 @@ const normalizeMarket = (item: any): TradingPair => ({
   high24h: toNumber(item.high24h ?? item.high_24h ?? item.highPrice),
   low24h: toNumber(item.low24h ?? item.low_24h ?? item.lowPrice),
   status: item.status || 'active',
+  can_trade: item.can_trade === true,
   source: item.source,
   synced_at: item.synced_at ?? item.updated_at,
   price_precision: item.price_precision,
@@ -63,8 +64,20 @@ export const marketDataService = {
 
   async getMarkets(request: ApiRequest): Promise<TradingPair[]> {
     const payload = await request('/api/v1/market/tickers', publicMarketRequestOptions());
-    const rows = Array.isArray(payload?.data) ? payload.data : [];
-    return rows.map(normalizeMarket);
+    const rows = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.data?.data) ? payload.data.data : [];
+    return rows.map(normalizeMarket).filter((market) => market.pair && market.base && market.quote);
+  },
+
+  async getReferenceMarkets(request: ApiRequest): Promise<TradingPair[]> {
+    const payload = await request('/api/v1/market/reference-tickers', publicMarketRequestOptions());
+    const rows = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.data?.data) ? payload.data.data : [];
+    return rows
+      .map((item: any) => ({
+        ...normalizeMarket(item),
+        can_trade: false,
+        source: item.source || 'EXTERNAL_REFERENCE',
+      }))
+      .filter((market) => market.pair && market.base && market.quote);
   },
 
   async getCandles(

@@ -48,6 +48,19 @@ final class OfflineStoredValueService
             'issuer_public_key' => $enabled ? $this->crypto->issuerPublicKey() : null,
             'risk_policy' => $clientPolicy,
             'hardware_security_level' => 'software_key; platform secure-element binding is not attested',
+            'trusted_monetary_device' => [
+                'kind' => 'UNSUPPORTED',
+                'non_exportable_signing' => false,
+                'attested_identity' => false,
+                'protected_monetary_state' => false,
+                'atomic_debit_credit' => false,
+                'monotonic_counter' => false,
+                'anti_rollback' => false,
+                'anti_cloning' => false,
+                'java_card_applet_support' => false,
+                'real_money_eligible' => false,
+                'reason' => 'No supported tested secure monetary state adapter is available.',
+            ],
             'offline_finality' => false,
             'redemption_enabled' => $policyReady && (bool) config('exapay_offline.redemption_enabled') && OfflineEnvironmentGuard::allowsSimulation() && !($securityControl?->redemption_suspended ?? true),
             'multi_hop_enabled' => false,
@@ -187,6 +200,7 @@ final class OfflineStoredValueService
     public function issue(User $user, OfflineIssuanceContract $request): array
     {
         $this->assertEnabled();
+        app(OfflineExposureService::class)->assertIntegrityBeforeIssuance();
         $requestHash = hash('sha256', json_encode([
             'mode' => $request->mode->value, 'user_id' => (int) $user->id, 'device_uuid' => strtolower($request->deviceUuid),
             'asset' => $request->asset, 'amount_minor' => $request->amountMinor,

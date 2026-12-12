@@ -1,4 +1,9 @@
 export const colors = {
+  bg: "#0b1220",
+  card: "#151f30",
+  surface: "#192536",
+  text: "#f5f0ff",
+  border: "#253247",
   cosmic950: "#07050f",
   cosmic900: "#0f0a1d",
   cosmic800: "#1a1230",
@@ -25,4 +30,7 @@ export const fonts = {
   medium: "SpaceGrotesk_500Medium",
   semibold: "SpaceGrotesk_600SemiBold",
   display: "Sora_600SemiBold",
+  sora600: "Sora_600SemiBold",
+  spaceGrotesk400: "SpaceGrotesk_400Regular",
+  spaceGrotesk600: "SpaceGrotesk_600SemiBold",
 };

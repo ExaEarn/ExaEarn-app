@@ -86,6 +86,16 @@
   background: #e8b866;
 }
 
+.exa-pay-draft__simulation.is-wallet-send {
+  border-color: rgba(114, 211, 160, 0.2);
+  background: rgba(114, 211, 160, 0.06);
+  color: #a7e4c1;
+}
+
+.exa-pay-draft__simulation.is-wallet-send i {
+  background: #72d3a0;
+}
+
 .exa-pay-draft__heading {
   display: flex;
   align-items: center;
@@ -270,6 +280,85 @@
   flex: 0 0 auto;
 }
 
+.exa-pay-draft__scanner-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+.exa-pay-draft__scanner {
+  display: grid;
+  width: min(100%, 520px);
+  gap: 14px;
+  border: 1px solid rgba(170, 145, 240, 0.22);
+  border-radius: 18px;
+  background: #111720;
+  padding: 18px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+}
+
+.exa-pay-draft__scanner header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.exa-pay-draft__scanner h2 {
+  margin: 0;
+  color: #eef2f7;
+  font-size: 15px;
+}
+
+.exa-pay-draft__scanner header p,
+.exa-pay-draft__scanner-note {
+  margin: 5px 0 0;
+  color: #929eae;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.exa-pay-draft__scanner header button {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid rgba(224, 232, 241, 0.1);
+  border-radius: 9px;
+  background: #0c1118;
+  color: #dce3ed;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.exa-pay-draft__scanner video {
+  width: 100%;
+  max-height: 55vh;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  background: #070a0f;
+  object-fit: cover;
+}
+
+.exa-pay-draft__scanner-error {
+  border: 1px solid rgba(240, 140, 140, 0.18);
+  border-radius: 11px;
+  background: rgba(240, 140, 140, 0.05);
+  color: #e4aaaa;
+  padding: 12px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.exa-pay-draft__scanner-note {
+  margin: 0;
+}
+
 .exa-pay-draft__footer {
   position: sticky;
   bottom: 0;
@@ -329,5 +418,9 @@
 
   .exa-pay-draft__qr-actions {
     flex-direction: column;
+  }
+
+  .exa-pay-draft__scanner {
+    padding: 14px;
   }
 }

@@ -6,7 +6,7 @@ import { adminHttp } from "../services/http";
 import { useAdminStore } from "../store/useAdminStore";
 
 const API = "/exapay/offline";
-const TABS = ["Overview", "Risk policy", "Devices", "Fraud cases", "Approvals", "Audit"];
+const TABS = ["Overview", "Risk policy", "Devices", "Merchants", "Disputes", "Fraud cases", "Real-Money Readiness", "Approvals", "Audit"];
 const POLICY_FIELDS = [
   ["max_amount_minor", "Per-transfer cap"], ["max_outstanding_per_user_minor", "Per-user liability cap"],
   ["max_devices_per_user", "Devices per user"], ["instrument_lifetime_seconds", "Instrument lifetime (seconds)"],
@@ -30,8 +30,8 @@ function amount(value) {
 }
 function title(value) { return String(value ?? "unknown").replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase()); }
 function statusTone(status) {
-  if (["APPROVED", "VERIFIED", "REDEEMED", "RESOLVED", "active"].includes(status)) return "success";
-  if (["COMPROMISED", "CONFLICT_DETECTED", "OPEN", "REJECTED", "SUSPENDED", "INVESTIGATING"].includes(status)) return "danger";
+  if (["APPROVED", "VERIFIED", "REDEEMED", "RESOLVED", "FALSE_POSITIVE", "active", "ACTIVE"].includes(status)) return "success";
+  if (["COMPROMISED", "CONFLICT_DETECTED", "OPEN", "REJECTED", "SUSPENDED", "CONFIRMED_FRAUD", "ESCALATED"].includes(status)) return "danger";
   return "warning";
 }
 function ErrorBox({ children }) { return <div role="alert" className="rounded-xl border border-rose-400/25 bg-rose-400/10 p-3 text-sm text-rose-100">{children}</div>; }
@@ -48,6 +48,9 @@ export function ExaPayOfflineOperationsPage() {
   const [policy, setPolicy] = useState(null);
   const [devices, setDevices] = useState([]);
   const [fraud, setFraud] = useState([]);
+  const [offlineMerchants, setOfflineMerchants] = useState([]);
+  const [offlineDisputes, setOfflineDisputes] = useState([]);
+  const [readiness, setReadiness] = useState(null);
   const [keys, setKeys] = useState([]);
   const [approvals, setApprovals] = useState([]);
   const [auditEvents, setAuditEvents] = useState([]);
@@ -65,6 +68,9 @@ export function ExaPayOfflineOperationsPage() {
       ["policy", () => adminHttp.get(`${API}/risk-policy`)],
       ["devices", () => adminHttp.get(`${API}/devices`, { params: { per_page: 50 } })],
       ["fraud", () => adminHttp.get(`${API}/fraud-cases`, { params: { per_page: 50 } })],
+      ["offline-merchants", () => adminHttp.get(`${API}/offline-merchants`, { params: { per_page: 50 } })],
+      ["offline-disputes", () => adminHttp.get(`${API}/offline-disputes`, { params: { per_page: 50 } })],
+      ["readiness", () => adminHttp.get(`${API}/readiness`)],
       ["keys", () => adminHttp.get(`${API}/issuer-keys`)],
       ["approvals", () => adminHttp.get(`${API}/policy-approvals`, { params: { per_page: 50 } })],
       ["audit", () => adminHttp.get(`${API}/audit-events`, { params: { per_page: 100 } })],
@@ -80,6 +86,9 @@ export function ExaPayOfflineOperationsPage() {
       if (key === "policy") setPolicy(value);
       if (key === "devices") setDevices(rowsOf(result.value));
       if (key === "fraud") setFraud(rowsOf(result.value));
+      if (key === "offline-merchants") setOfflineMerchants(rowsOf(result.value));
+      if (key === "offline-disputes") setOfflineDisputes(rowsOf(result.value));
+      if (key === "readiness") setReadiness(value);
       if (key === "keys") setKeys(Array.isArray(value) ? value : []);
       if (key === "approvals") setApprovals(rowsOf(result.value));
       if (key === "audit") setAuditEvents(rowsOf(result.value));
@@ -166,6 +175,35 @@ export function ExaPayOfflineOperationsPage() {
     finally { setBusy(false); }
   };
 
+  const merchantAction = async (merchant, action) => {
+    if (!canManage) return;
+    const why = window.prompt(`Reason to ${action} offline merchant ${merchant.offline_merchant_uuid}?`);
+    if (!why || why.trim().length < 8) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await adminHttp.post(`${API}/offline-merchants/${merchant.offline_merchant_uuid}/${action}`, { reason: why }, { headers: { "Idempotency-Key": makeIdempotencyKey(`offline-merchant-${action}`) } });
+      setNotice(`Offline merchant ${action} action recorded.`);
+      await load();
+    } catch (err) { setError(err?.response?.data?.message || err.message || "Offline merchant action failed."); }
+    finally { setBusy(false); }
+  };
+
+  const updateDispute = async (dispute, status) => {
+    if (!canManage) return;
+    const resolutionCode = status === "RESOLVED" ? window.prompt("Resolution code (no sensitive data):") : undefined;
+    if (status === "RESOLVED" && !resolutionCode) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await adminHttp.post(`${API}/offline-disputes/${dispute.dispute_uuid}`, {
+        status,
+        ...(resolutionCode ? { resolution_code: resolutionCode } : {}),
+      }, { headers: { "Idempotency-Key": makeIdempotencyKey("offline-dispute") } });
+      setNotice("Offline dispute status updated.");
+      await load();
+    } catch (err) { setError(err?.response?.data?.message || err.message || "Dispute update failed."); }
+    finally { setBusy(false); }
+  };
+
   return (
     <PageShell eyebrow="ExaPay · simulation controls" title="Offline payment safety" description="SIMUSDT-only policy, device trust, liabilities and fraud review. This console cannot access real funds or live settlement." actions={<OutlineButton onClick={load} disabled={loading}><RefreshCw className={`mr-2 inline h-4 w-4 ${loading ? "animate-spin" : ""}`} />Refresh from API</OutlineButton>}>
       {error ? <ErrorBox>{error}</ErrorBox> : null}
@@ -190,7 +228,13 @@ export function ExaPayOfflineOperationsPage() {
 
       {tab === "Devices" ? <GlassPanel><SectionTitle right={<Pill>{devices.length} loaded</Pill>}>Device trust registry</SectionTitle>{devices.length ? <div className="space-y-3">{devices.map((device) => <div key={device.id} className="grid gap-3 rounded-xl border border-white/8 bg-white/[0.03] p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><Smartphone className="h-4 w-4 text-violet-200" /><code className="text-xs text-white">{device.device_uuid}</code><Pill tone={statusTone(device.trust_class)}>{title(device.trust_class)}</Pill><Pill tone={statusTone(device.status)}>{title(device.status)}</Pill></div><p className="mt-2 text-xs text-violet-100/55">User {device.user_id} · attestation {device.attestation_status} · epoch {device.trust_epoch} · spent {amount(device.cumulative_spent_minor)}</p></div>{canManage && device.status !== "suspended" ? <div className="flex gap-2"><OutlineButton disabled={busy} onClick={() => deviceAction(device, "suspend")}><ShieldAlert className="mr-1 inline h-4 w-4" />Suspend</OutlineButton>{device.trust_class !== "COMPROMISED" ? <OutlineButton className="border-rose-400/25 text-rose-100" disabled={busy} onClick={() => deviceAction(device, "compromise")}><AlertTriangle className="mr-1 inline h-4 w-4" />Compromise</OutlineButton> : null}</div> : null}</div>)}</div> : <Empty />}</GlassPanel> : null}
 
+      {tab === "Merchants" ? <GlassPanel><SectionTitle right={<Pill>{offlineMerchants.length} loaded</Pill>}>Offline merchant acceptance</SectionTitle>{offlineMerchants.length ? <div className="space-y-3">{offlineMerchants.map((merchant) => <div key={merchant.id} className="grid gap-3 rounded-xl border border-white/8 bg-white/[0.03] p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center"><div><div className="flex flex-wrap items-center gap-2"><strong className="text-sm text-white">{merchant.offline_merchant_uuid}</strong><Pill tone={statusTone(merchant.acceptance_status)}>{title(merchant.acceptance_status)}</Pill><Pill tone={statusTone(merchant.kyb_status)}>{title(merchant.kyb_status)}</Pill></div><p className="mt-2 text-xs text-violet-100/55">User {merchant.user_id} · device {merchant.device_uuid || "unregistered"} · exposure {amount(merchant.unredeemed_exposure_minor)} / {amount(merchant.max_unredeemed_exposure_minor)} · deadline {merchant.reconciliation_deadline_hours}h</p></div>{canManage ? <div className="flex gap-2">{merchant.acceptance_status !== "ACTIVE" ? <OutlineButton disabled={busy} onClick={() => merchantAction(merchant, "approve")}>Approve</OutlineButton> : null}{merchant.acceptance_status !== "SUSPENDED" ? <OutlineButton className="border-rose-400/25 text-rose-100" disabled={busy} onClick={() => merchantAction(merchant, "suspend")}>Suspend</OutlineButton> : null}</div> : null}</div>)}</div> : <Empty>No offline merchant registrations returned.</Empty>}</GlassPanel> : null}
+
+      {tab === "Disputes" ? <GlassPanel><SectionTitle right={<Pill tone={offlineDisputes.some((item) => item.severity === "CRITICAL") ? "danger" : "default"}>{offlineDisputes.length} loaded</Pill>}>Disputes and recovery</SectionTitle>{offlineDisputes.length ? <div className="space-y-3">{offlineDisputes.map((dispute) => <div key={dispute.id} className="rounded-xl border border-white/8 bg-white/[0.03] p-4"><div className="flex flex-wrap items-center gap-2"><strong className="text-sm text-white">{title(dispute.dispute_type)}</strong><Pill tone={dispute.severity === "CRITICAL" ? "danger" : "warning"}>{dispute.severity}</Pill><Pill tone={statusTone(dispute.status)}>{title(dispute.status)}</Pill></div><p className="mt-2 text-xs text-violet-100/55">Dispute {dispute.dispute_uuid} · exposure {amount(dispute.exposure_minor)} · claim {dispute.reconciliation_claim_id || "none"}</p><p className="mt-2 break-all text-xs text-violet-100/45">{JSON.stringify(dispute.evidence ?? {})}</p>{canManage ? <div className="mt-3 flex flex-wrap gap-2"><OutlineButton disabled={busy} onClick={() => updateDispute(dispute, "UNDER_REVIEW")}>Under review</OutlineButton><OutlineButton disabled={busy} onClick={() => updateDispute(dispute, "EVIDENCE_REQUIRED")}>Request evidence</OutlineButton><OutlineButton disabled={busy} onClick={() => updateDispute(dispute, "ESCALATED")}>Escalate</OutlineButton><OutlineButton disabled={busy} onClick={() => updateDispute(dispute, "RESOLVED")}>Resolve</OutlineButton></div> : null}</div>)}</div> : <Empty>No offline disputes returned.</Empty>}</GlassPanel> : null}
+
       {tab === "Fraud cases" ? <GlassPanel><SectionTitle right={<Pill tone={fraud.some((item) => item.severity === "CRITICAL") ? "danger" : "default"}>{fraud.length} loaded</Pill>}>Fraud investigations</SectionTitle>{fraud.length ? <div className="space-y-3">{fraud.map((item) => <div key={item.id} className="rounded-xl border border-white/8 bg-white/[0.03] p-4"><div className="flex flex-wrap items-center gap-2"><strong className="text-sm text-white">{title(item.reason_code)}</strong><Pill tone={item.severity === "CRITICAL" ? "danger" : "warning"}>{item.severity}</Pill><Pill tone={statusTone(item.status)}>{title(item.status)}</Pill></div><p className="mt-2 text-xs text-violet-100/55">Case {item.case_uuid} · user {item.user_id ?? "unknown"} · device {item.device_id ?? "unknown"} · {item.detected_at || "time unavailable"}</p><p className="mt-2 break-all text-xs text-violet-100/45">{JSON.stringify(item.evidence ?? {})}</p>{canManage && item.status !== "RESOLVED" ? <div className="mt-3 flex gap-2"><OutlineButton disabled={busy} onClick={() => investigate(item, "INVESTIGATING")}>Mark investigating</OutlineButton><OutlineButton disabled={busy} onClick={() => investigate(item, "RESOLVED")}>Resolve with code</OutlineButton></div> : null}</div>)}</div> : <Empty />}</GlassPanel> : null}
+
+      {tab === "Real-Money Readiness" ? <div className="space-y-4"><GlassPanel><SectionTitle right={<Pill tone={readiness?.real_money_activation === "BLOCKED" ? "danger" : "warning"}>{readiness?.real_money_activation || "BLOCKED"}</Pill>}>Real-money readiness register</SectionTitle>{!readiness ? <Empty>Readiness evidence is unavailable.</Empty> : <><div className="grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-3"><div className="rounded-xl border border-white/8 bg-white/[0.03] p-4"><p className="text-xs text-violet-100/50">Issuer registry</p><p className="mt-2 text-white">{readiness.issuers?.length || 0} registered</p></div><div className="rounded-xl border border-white/8 bg-white/[0.03] p-4"><p className="text-xs text-violet-100/50">Reserve accounts</p><p className="mt-2 text-white">{readiness.reserve_accounts?.length || 0} registered</p></div><div className="rounded-xl border border-white/8 bg-white/[0.03] p-4"><p className="text-xs text-violet-100/50">Hardware evidence</p><p className="mt-2 text-white">{readiness.hardware_eligibility?.length || 0} records</p></div><div className="rounded-xl border border-white/8 bg-white/[0.03] p-4"><p className="text-xs text-violet-100/50">Compliance evidence</p><p className="mt-2 text-white">{readiness.compliance_evidence?.length || 0} records</p></div><div className="rounded-xl border border-white/8 bg-white/[0.03] p-4"><p className="text-xs text-violet-100/50">Pilot approvals</p><p className="mt-2 text-white">{readiness.pilot_approvals?.length || 0} records</p></div><div className="rounded-xl border border-white/8 bg-white/[0.03] p-4"><p className="text-xs text-violet-100/50">Issuer adapter</p><p className="mt-2 text-white">{readiness.issuer_adapter?.adapter || "MOCK"}</p></div></div>{readiness.blockers?.length ? <div className="mt-4 rounded-xl border border-rose-400/20 bg-rose-400/8 p-4"><p className="text-sm font-semibold text-rose-100">Open blockers</p><ul className="mt-2 list-disc pl-5 text-xs text-rose-100/70">{readiness.blockers.map((blocker) => <li key={blocker}>{title(blocker)}</li>)}</ul></div> : null}<p className="mt-4 text-xs text-violet-100/45">All entries remain sandbox evidence only. No approved issuer, reserve, hardware, compliance or pilot record activates real-money movement.</p></>}</GlassPanel></div> : null}
 
       {tab === "Approvals" ? <div className="space-y-4"><GlassPanel><SectionTitle right={<Pill tone={pendingApprovals.length ? "warning" : "success"}>{pendingApprovals.length} pending</Pill>}>Two-person approval queue</SectionTitle>{pendingApprovals.length ? <div className="space-y-3">{pendingApprovals.map((item) => <div key={item.approval_uuid} className="rounded-xl border border-white/8 bg-white/[0.03] p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><strong className="text-white">{title(item.change_type)}</strong><p className="mt-1 text-xs text-violet-100/45">Requested by administrator {item.requested_by_admin_id} · expires {item.expires_at}</p></div><Pill tone="warning">{item.status}</Pill></div><pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/25 p-3 text-xs text-violet-100/70">{JSON.stringify(item.proposed_change, null, 2)}</pre><p className="mt-2 break-all text-[11px] text-violet-100/35">Digest {item.change_digest}</p>{canManage ? <OutlineButton className="mt-3" disabled={busy || Number(item.requested_by_admin_id) === Number(currentAdmin?.id)} onClick={() => approve(item.approval_uuid)}><Check className="mr-2 inline h-4 w-4" />Approve as second administrator</OutlineButton> : null}</div>)}</div> : <Empty>No pending policy or emergency-resume approvals.</Empty>}</GlassPanel><GlassPanel><SectionTitle>Issuer keys</SectionTitle>{keys.length ? keys.map((key) => <div key={key.key_id} className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/[0.03] p-3 text-xs"><span className="break-all text-violet-100/70"><Fingerprint className="mr-2 inline h-4 w-4" />{key.key_id} · {key.fingerprint}</span><Pill tone={statusTone(key.status)}>{key.status}</Pill></div>) : <Empty>No issuer keys reported.</Empty>}<p className="mt-3 text-xs text-violet-100/45">Key rotation is managed by the configured signing provider; this console does not display private key material.</p></GlassPanel></div> : null}
 

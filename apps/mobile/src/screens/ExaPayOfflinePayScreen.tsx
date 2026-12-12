@@ -42,6 +42,7 @@ type ExaPayOfflinePayScreenProps = {
   initialMethod: OfflinePaymentMethod;
   initialDraft?: ExaPayPaymentDraft | null;
   onBack: () => void;
+  onOpenQr: () => void;
   onReview: (draft: ExaPayPaymentDraft) => void;
 };
 
@@ -301,6 +302,7 @@ export default function ExaPayOfflinePayScreen({
   initialMethod,
   initialDraft,
   onBack,
+  onOpenQr,
   onReview,
 }: ExaPayOfflinePayScreenProps) {
   const insets = useSafeAreaInsets();
@@ -449,7 +451,7 @@ export default function ExaPayOfflinePayScreen({
     setAttemptedReview(true);
     setFormError("");
     if (method === "qr") {
-      setFormError("QR payments are not connected in this mobile build. No camera was opened.");
+      onOpenQr();
       return;
     }
     if (!selectedRecipient) {
@@ -630,7 +632,7 @@ export default function ExaPayOfflinePayScreen({
                 <View style={styles.methodNotice}>
                   <Ionicons name="qr-code-outline" size={18} color="#e8b866" />
                   <Text style={styles.methodNoticeText}>
-                    QR payment is not connected in this mobile build. No camera or real payment flow will start.
+                    Continue to the signed QR and BLE handoff. Camera scanning requires an Expo native development build.
                   </Text>
                 </View>
               ) : null}

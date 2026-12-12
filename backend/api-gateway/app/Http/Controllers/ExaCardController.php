@@ -25,6 +25,36 @@ class ExaCardController extends Controller
         return response()->json(['data' => $this->cards->products()]);
     }
 
+    public function publicProducts(): JsonResponse
+    {
+        $catalog = $this->cards->products();
+        $products = collect($catalog['products'] ?? [])
+            ->map(fn (array $product): array => [
+                'product_code' => $product['product_code'] ?? null,
+                'type' => $product['type'] ?? null,
+                'currency' => $product['currency'] ?? null,
+                'enabled' => (bool) ($product['enabled'] ?? false),
+                'countries' => $product['countries'] ?? [],
+                'minimum_kyc_level' => $product['minimum_kyc_level'] ?? null,
+                'maximum_cards_user' => $product['maximum_cards_user'] ?? null,
+                'minimum_funding' => $product['minimum_funding'] ?? null,
+                'maximum_funding' => $product['maximum_funding'] ?? null,
+                'allowed_funding_assets' => $product['allowed_funding_assets'] ?? [],
+                'physical_enabled' => (bool) ($product['physical_enabled'] ?? false),
+                'production_issuance_enabled' => (bool) ($product['production_issuance_enabled'] ?? false),
+            ])
+            ->values()
+            ->all();
+
+        return response()->json([
+            'data' => [
+                'products' => $products,
+                'provider' => $catalog['provider'] ?? null,
+                'capabilities' => (array) config('exacard.fake_provider.capabilities', []),
+            ],
+        ]);
+    }
+
     public function index(Request $request): JsonResponse
     {
         return response()->json(['data' => $this->cards->list($request->user())]);

@@ -6,7 +6,7 @@ import * as Crypto from "expo-crypto";
 import { getApiBaseUrl } from "../config/apiConfig";
 import { AppApiError } from "../errors/errorTypes";
 import { appErrorFromException, parseRetryAfter } from "../errors/errorMessageRegistry";
-import { isAuthenticatedApiRequestAllowed } from "../services/connectivityModel";
+import { canAttemptPublicAuthentication, isAuthenticatedApiRequestAllowed } from "../services/connectivityModel";
 import {
   createSmartAccessDeviceProof,
   enrollNativePasscode,
@@ -38,6 +38,7 @@ export type SessionValidationState = "signed_out" | "revalidating" | "verified" 
 
 type RequestOptions = RequestInit & {
   headers?: Record<string, string>;
+  timeoutMs?: number;
 };
 
 type AuthContextValue = {
@@ -53,6 +54,8 @@ type AuthContextValue = {
   googleAuthError: string;
   isGoogleConfigured: boolean;
   request: <T = Record<string, unknown>>(path: string, options?: RequestOptions) => Promise<T>;
+  requestPublic: <T = Record<string, unknown>>(path: string, options?: RequestOptions) => Promise<T>;
+  retrySessionValidation: () => void;
   checkAccountAvailability: (details: {
     name: string;
     email: string;
@@ -62,12 +65,20 @@ type AuthContextValue = {
   }) => Promise<AuthResult & { exists?: boolean }>;
   login: (credentials: { email: string; password: string }) => Promise<AuthResult>;
   smartAccessPasscodeLogin: (credentials: { email: string; passcode: string }) => Promise<AuthResult>;
+  forgotPassword: (email: string) => Promise<AuthResult>;
+  resetPassword: (details: {
+    email: string;
+    token: string;
+    password: string;
+    passwordConfirmation: string;
+  }) => Promise<AuthResult>;
   register: (details: {
     name: string;
     email: string;
     password: string;
     passwordConfirmation: string;
     referralCode?: string;
+    dashboardPreferences?: Record<string, unknown>;
   }) => Promise<AuthResult>;
   logout: (options?: { retainTrustedDevice?: boolean; fullSignOut?: boolean }) => Promise<void>;
   removeAccount: (details: { password: string; twoFactorCode?: string }) => Promise<AuthResult>;
@@ -79,6 +90,17 @@ const GOOGLE_UNAVAILABLE_MESSAGE = "Google login is not configured for the mobil
 const AUTH_TOKEN_KEY = "exaearn.auth.token.v1";
 const AUTH_STARTUP_STORAGE_TIMEOUT_MS = 2_500;
 const API_REQUEST_TIMEOUT_MS = 12_000;
+const PUBLIC_AUTH_REQUEST_TIMEOUT_MS = 30_000;
+const PUBLIC_AUTH_PATHS = new Set([
+  "/api/login",
+  "/api/register",
+  "/api/account/check",
+  "/api/forgot-password",
+  "/api/reset-password",
+  "/api/logout",
+  "/api/auth/smart-access/challenge",
+  "/api/auth/smart-access/passcode/login",
+]);
 const AUTH_TOKEN_OPTIONS: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
 };
@@ -107,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessionValidationState, setSessionValidationState] = useState<SessionValidationState>("signed_out");
   const [authReady, setAuthReady] = useState(Platform.OS === "web");
   const [authLoading, setAuthLoading] = useState(false);
+  const [manualValidationEpoch, setManualValidationEpoch] = useState(0);
   const [authError, setAuthError] = useState("");
   const [isGoogleAuthLoading] = useState(false);
   const [googleAuthError, setGoogleAuthError] = useState("");
@@ -124,18 +147,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async <T,>(path: string, options: RequestOptions = {}, bearerToken = "") => {
       const normalizedBase = apiBaseUrl.replace(/\/+$/, "");
       const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-      const { headers: optionHeaders, ...restOptions } = options;
+      const { headers: optionHeaders, timeoutMs, ...restOptions } = options;
+      const requestTimeoutMs = timeoutMs ?? (PUBLIC_AUTH_PATHS.has(normalizedPath)
+        ? PUBLIC_AUTH_REQUEST_TIMEOUT_MS
+        : API_REQUEST_TIMEOUT_MS);
+      const isFormData = typeof FormData !== "undefined" && restOptions.body instanceof FormData;
 
       const headers = {
         Accept: "application/json",
-        "Content-Type": "application/json",
+        ...(!isFormData ? { "Content-Type": "application/json" } : {}),
         ...(bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}),
         ...(optionHeaders || {}),
       };
 
       let response: Response;
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), API_REQUEST_TIMEOUT_MS);
+      const timeout = setTimeout(() => controller.abort(), requestTimeoutMs);
       try {
         response = await fetch(`${normalizedBase}${normalizedPath}`, {
           ...restOptions,
@@ -191,15 +218,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const request = useCallback(
     <T,>(path: string, options: RequestOptions = {}) => {
       const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-      const publicAuthPath = [
-        "/api/login",
-        "/api/register",
-        "/api/account/check",
-        "/api/logout",
-        "/api/auth/smart-access/challenge",
-        "/api/auth/smart-access/passcode/login",
-      ].includes(normalizedPath);
-      if (connectivity.state !== "ONLINE") {
+      const publicAuthPath = PUBLIC_AUTH_PATHS.has(normalizedPath);
+      if (connectivity.state !== "ONLINE" && !(publicAuthPath && canAttemptPublicAuthentication(connectivity.state))) {
         const error = new AppApiError({ status: 0, backendCode: "network_error", method: String(options.method ?? "GET") });
         error.message = connectivity.state === "OFFLINE"
           ? "Connect to the internet and ExaEarn services before continuing."
@@ -215,6 +235,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     [connectivity.state, requestWithToken, token],
   );
+
+  const requestPublic = useCallback(
+    <T,>(path: string, options: RequestOptions = {}) => {
+      const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+      const routePath = normalizedPath.split("?")[0];
+      const method = String(options.method ?? "GET").toUpperCase();
+      const publicGuidelineGet = method === "GET" && (
+        [
+          "/api/v1/trading-guidelines/categories",
+          "/api/v1/trading-guidelines/articles",
+          "/api/v1/trading-guidelines/search",
+          "/api/v1/trading-guidelines/faqs",
+          "/api/v1/trading-guidelines/announcements",
+          "/api/v1/trading-guidelines/fees-and-limits",
+          "/api/v1/trading-guidelines/merchant-requirements",
+        ].includes(routePath)
+        || /^\/api\/v1\/trading-guidelines\/articles\/[^/]+$/.test(routePath)
+      );
+      const publicMarketGet = method === "GET" && [
+        "/api/v1/market/tickers",
+        "/api/v1/market/reference-tickers",
+      ].includes(routePath);
+      if (method !== "GET" || (!["/api/p2p/meta", "/api/p2p/ads"].includes(routePath) && !publicGuidelineGet && !publicMarketGet)) {
+        return Promise.reject(new Error("This public request is not available."));
+      }
+      if (connectivity.state !== "ONLINE") {
+        const error = new AppApiError({ status: 0, backendCode: "network_error", method });
+        error.message = connectivity.state === "OFFLINE"
+          ? "Connect to the internet and ExaEarn services before continuing."
+          : "ExaEarn is checking its secure connection. Try again when the connection indicator is Online.";
+        return Promise.reject(error);
+      }
+      const bearerToken = sessionValidationStateRef.current === "verified" ? token : "";
+      return requestWithToken<T>(path, options, bearerToken);
+    },
+    [connectivity.state, requestWithToken, token],
+  );
+
+  const retrySessionValidation = useCallback(() => {
+    if (!token || !authReady) return;
+    setManualValidationEpoch((current) => current + 1);
+  }, [authReady, token]);
 
   const establishSession = useCallback(async (nextToken: string, nextUser: ExaEarnUser | null) => {
     if (!nextToken || !nextUser) {
@@ -407,7 +469,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       active = false;
       if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [authReady, connectivity.reconnectEpoch, connectivity.state, requestWithToken, token, updateSessionValidationState]);
+  }, [authReady, connectivity.reconnectEpoch, connectivity.state, manualValidationEpoch, requestWithToken, token, updateSessionValidationState]);
 
   useEffect(() => {
     if (connectivity.state !== "ONLINE" || !token || !user) return;
@@ -599,12 +661,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password,
       passwordConfirmation,
       referralCode,
+      dashboardPreferences,
     }: {
       name: string;
       email: string;
       password: string;
       passwordConfirmation: string;
       referralCode?: string;
+      dashboardPreferences?: Record<string, unknown>;
     }) => {
       setAuthError("");
       setGoogleAuthError("");
@@ -618,6 +682,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             password,
             password_confirmation: passwordConfirmation,
             referral_code: referralCode || undefined,
+            dashboard_preferences: dashboardPreferences,
           }),
         });
 
@@ -641,6 +706,68 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     },
     [establishSession, request],
+  );
+
+  const forgotPassword = useCallback(
+    async (email: string) => {
+      setAuthError("");
+      setAuthLoading(true);
+      try {
+        const payload = await request<Record<string, unknown>>("/api/forgot-password", {
+          method: "POST",
+          body: JSON.stringify({ email: email.trim().toLowerCase() }),
+        });
+        if (payload.status !== "ok" && payload.success !== true) {
+          const message = typeof payload.message === "string" ? payload.message : "Unable to send reset instructions.";
+          setAuthError(message);
+          return { success: false, message };
+        }
+        return { success: true };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unable to send reset instructions.";
+        setAuthError(message);
+        return { success: false, message };
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [request],
+  );
+
+  const resetPassword = useCallback(
+    async ({ email, token: resetToken, password, passwordConfirmation }: {
+      email: string;
+      token: string;
+      password: string;
+      passwordConfirmation: string;
+    }) => {
+      setAuthError("");
+      setAuthLoading(true);
+      try {
+        const payload = await request<Record<string, unknown>>("/api/reset-password", {
+          method: "POST",
+          body: JSON.stringify({
+            email: email.trim().toLowerCase(),
+            token: resetToken.trim(),
+            password,
+            password_confirmation: passwordConfirmation,
+          }),
+        });
+        if (payload.status !== "ok" && payload.success !== true) {
+          const message = typeof payload.message === "string" ? payload.message : "Unable to reset your password.";
+          setAuthError(message);
+          return { success: false, message };
+        }
+        return { success: true };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unable to reset your password.";
+        setAuthError(message);
+        return { success: false, message };
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [request],
   );
 
   const logout = useCallback(async (options: { retainTrustedDevice?: boolean; fullSignOut?: boolean } = {}) => {
@@ -721,9 +848,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       googleAuthError,
       isGoogleConfigured,
       request,
+      requestPublic,
+      retrySessionValidation,
       checkAccountAvailability,
       login,
       smartAccessPasscodeLogin,
+      forgotPassword,
+      resetPassword,
       register,
       logout,
       removeAccount,
@@ -736,6 +867,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionValidationState,
       authError,
       authLoading,
+      forgotPassword,
       checkAccountAvailability,
       googleAuthError,
       isGoogleAuthLoading,
@@ -744,6 +876,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       smartAccessPasscodeLogin,
       logout,
       request,
+      requestPublic,
+      retrySessionValidation,
+      resetPassword,
       register,
       startGoogleLogin,
       removeAccount,

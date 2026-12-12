@@ -27,6 +27,8 @@ $defaultDevOrigins = [
     'http://127.0.0.1:5177',
     'http://localhost:8082',
     'http://127.0.0.1:8082',
+    'http://localhost:19006',
+    'http://127.0.0.1:19006',
 ];
 
 $isProduction = env('APP_ENV') === 'production';
@@ -35,11 +37,12 @@ $allowedOrigins = $isProduction
     : array_merge($frontendOrigins, $defaultDevOrigins);
 $allowedOriginPatterns = $isProduction
     ? []
-    : ['#^https?://(localhost|127\\.0\\.0\\.1):517[0-9]$#'];
+    // Keep Expo's local web preview CORS-only; portal-session enforcement uses exact origins.
+    : ['#^https?://(localhost|127\\.0\\.0\\.1):(?:517[0-9]|8081|19006)$#'];
 
 return [
 
-    'paths' => ['api/*', 'sanctum/csrf-cookie'],
+    'paths' => ['api/*', 'sanctum/csrf-cookie', 'up'],
 
     'allowed_methods' => ['*'],
 

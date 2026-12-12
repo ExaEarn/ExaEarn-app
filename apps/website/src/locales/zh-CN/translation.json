@@ -445,5 +445,17 @@
   "Withdrawal safeguards and wallet-security architecture.": "提现保护与钱包安全架构。",
   "Your ExaEarn account, wherever you go.": "无论身在何处，皆可使用您的 ExaEarn 账户。",
   "YOUR SHORTCUTS": "您的快捷方式",
-  "Not yet available": "暂未提供"
+  "Not yet available": "暂未提供",
+  "24h volume": "24h volume",
+  "All": "All",
+  "Connecting": "Connecting",
+  "ExaEarn live markets": "ExaEarn live markets",
+  "No markets found. Try clearing filters.": "No markets found. Try clearing filters.",
+  "Quote": "Quote",
+  "Reference": "Reference",
+  "Reference only": "Reference only",
+  "Refresh": "Refresh",
+  "Search markets": "Search markets",
+  "Toggle sort direction": "Toggle sort direction",
+  "Updated": "Updated"
 }

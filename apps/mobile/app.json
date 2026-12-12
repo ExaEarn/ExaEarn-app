@@ -4,6 +4,11 @@
     "slug": "exaearn",
     "scheme": "exaearn",
     "version": "0.1.0",
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "assetBundlePatterns": [
@@ -57,6 +62,9 @@
         "backgroundColor": "#07050f"
       },
       "edgeToEdgeEnabled": true
+    },
+    "web": {
+      "bundler": "metro"
     },
     "runtimeVersion": {
       "policy": "fingerprint"

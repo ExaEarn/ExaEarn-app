@@ -2,27 +2,34 @@ import { memo, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   ArrowDownLeft,
+  ArrowLeftRight,
   ArrowUpRight,
   Bell,
+  BrainCircuit,
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Copy,
+  CreditCard,
   Eye,
   EyeOff,
+  LayoutGrid,
+  ScanLine,
   MoreHorizontal,
-  RefreshCw,
+  QrCode,
   Search,
+  Send,
   Settings,
   ShieldCheck,
+  Sparkles,
+  TrendingUp,
+  UsersRound,
   Wallet,
   X,
 } from "lucide-react";
 import ProfileIdentity from "../../components/profile/ProfileIdentity";
-import aiTradingImage from "../../assets/images/traderAi.jpeg";
-import copyTradingImage from "../../assets/images/copytrading.jpeg";
-import exaCardImage from "../../assets/images/exacard.jpeg";
-import exaPayImage from "../../assets/images/exapay.jpeg";
-import qrScannerImage from "../../assets/images/qrscanner.jpeg";
+import ExperienceSwitcher from "../money/ExperienceSwitcher";
+import DashboardComposer from "../dashboard/DashboardComposer";
 import {
   addHomeMarketPair,
   homeMarketPreferenceKey,
@@ -30,8 +37,6 @@ import {
   normalizeHomeMarkets,
   selectRankedHomeMarkets,
 } from "./homeDashboardModel.js";
-import earnImage from "../../assets/images/earnOnline.jpeg";
-import moreImage from "../../assets/images/domore.jpeg";
 import { SERVICE_HUB_ROUTE } from "../../pages/More/serviceHubRoute.js";
 import "./universalHome.css";
 
@@ -55,10 +60,16 @@ function formatPrice(value) {
 function readWatchlist(key) {
   if (!key) return [];
   try {
-    const parsed = JSON.parse(window.localStorage.getItem(key) || "[]");
-    return Array.isArray(parsed)
-      ? [...new Set(parsed.filter((pair) => typeof pair === "string" && /^[A-Z0-9._-]+\/[A-Z0-9._-]+$/.test(pair)))]
+    const saved = window.localStorage.getItem(key);
+    const legacyKey = key.replace(".v1.", ".");
+    const legacySaved = saved === null && legacyKey !== key ? window.localStorage.getItem(legacyKey) : null;
+    const source = saved ?? legacySaved;
+    const parsed = JSON.parse(source || "[]");
+    const pairs = Array.isArray(parsed)
+      ? [...new Set(parsed.filter((pair) => typeof pair === "string" && /^[A-Z0-9]{2,24}\/[A-Z0-9]{2,24}$/.test(pair)))]
       : [];
+    if (saved === null && legacySaved !== null) window.localStorage.setItem(key, JSON.stringify(pairs));
+    return pairs;
   } catch {
     return [];
   }
@@ -172,16 +183,23 @@ function Watchlist({ pairs, markets, expanded, onToggleExpanded, onMove, onRemov
   );
 }
 
-function FeatureTile({ title, image, onClick, disabled = false }) {
+function FeatureTile({ title, subtitle, icon: Icon, detailIcon: DetailIcon, tone, onClick, disabled = false }) {
   return (
     <button
       type="button"
-      className={`uh-feature-tile${disabled ? " is-disabled" : ""}`}
+      className={`uh-feature-tile ${tone}${disabled ? " is-disabled" : ""}`}
       onClick={onClick}
       disabled={disabled}
       aria-label={disabled ? `${title} is unavailable; eligibility and availability restrictions apply` : `Open ${title}`}
     >
-      <img src={image} alt="" />
+      <span className="uh-feature-icon" aria-hidden="true">
+        <Icon size={27} strokeWidth={1.8} />
+        <DetailIcon size={14} strokeWidth={2} />
+      </span>
+      <span className="uh-feature-copy">
+        <strong>{title}</strong>
+        <small>{subtitle}</small>
+      </span>
       {disabled ? <span className="uh-feature-unavailable">Unavailable</span> : null}
     </button>
   );
@@ -246,6 +264,12 @@ export default function UniversalHome({
   onCloseNotifications,
   onOpenNotification,
   onNavigate,
+  onOpenScan,
+  onOpenPersonalization,
+  homeMode,
+  onHomeModeChange,
+  dashboardPreferences,
+  dashboardState,
   personalizedContent = [],
   personalizedContentLoading,
   personalizedContentError,
@@ -334,7 +358,7 @@ export default function UniversalHome({
           ) : null}
         </form>
         <div className="uh-header-actions">
-          <button type="button" onClick={() => onNavigate("exapay")} aria-label="QR Scanner: open ExaPay QR tools; camera scanning is unavailable in this web build" title="QR Scanner · ExaPay QR tools"><img src={qrScannerImage} alt="" /></button>
+          <button type="button" onClick={onOpenScan} aria-label="Scan QR code" title="Scan QR code"><ScanLine size={19} strokeWidth={1.8} aria-hidden="true" /></button>
           <button type="button" onClick={() => onNavigate("settings")} aria-label="Open settings"><Settings size={18} aria-hidden="true" /></button>
           <div className="uh-notification-wrap">
             <button type="button" onClick={onToggleNotifications} aria-label="Open notifications" aria-expanded={notificationOpen}>
@@ -352,6 +376,9 @@ export default function UniversalHome({
           </div>
         </div>
       </header>
+      <div className="uh-mode-row">
+        <ExperienceSwitcher mode={homeMode} onChange={onHomeModeChange} />
+      </div>
 
       <section className="uh-portfolio" aria-label="Portfolio overview">
         <div className="uh-portfolio-heading">
@@ -384,8 +411,8 @@ export default function UniversalHome({
       <nav className="uh-actions" aria-label="Financial actions">
         <QuickAction icon={ArrowDownLeft} label="Deposit" onClick={() => onNavigate("addFunds")} />
         <QuickAction icon={ArrowUpRight} label="Withdraw" onClick={() => onNavigate("withdraw")} />
-        <QuickAction icon={RefreshCw} label="Convert" onClick={() => onNavigate("swap")} />
-        <QuickAction icon={Wallet} label="Transfer" onClick={() => onNavigate("send")} />
+        <QuickAction icon={ArrowLeftRight} label="Convert" onClick={() => onNavigate("swap")} />
+        <QuickAction icon={Send} label="Transfer" onClick={() => onNavigate("send")} />
       </nav>
 
       <section className="uh-module uh-markets">
@@ -443,8 +470,8 @@ export default function UniversalHome({
       <section className="uh-module uh-smart">
         <div className="uh-module-head"><h2>Smart Trading</h2></div>
         <div className="uh-feature-grid">
-          <FeatureTile title="AI Trading" image={aiTradingImage} onClick={() => onNavigate("aiAssistant")} />
-          <FeatureTile title="Copy Trading" image={copyTradingImage} disabled />
+          <FeatureTile title="AI Trading" subtitle="Intelligent market insights" icon={BrainCircuit} detailIcon={Sparkles} tone="ai" onClick={() => onNavigate("aiAssistant")} />
+          <FeatureTile title="Copy Trading" subtitle="Follow verified strategies" icon={UsersRound} detailIcon={Copy} tone="copy" onClick={() => onNavigate("copyTrading")} />
         </div>
       </section>
 
@@ -452,20 +479,27 @@ export default function UniversalHome({
         <div className="uh-module-head"><h2>Earn &amp; More</h2><button type="button" onClick={() => onNavigate(SERVICE_HUB_ROUTE)}>All Services <ChevronRight size={14} /></button></div>
         <div className="uh-service-grid">
           <button type="button" onClick={() => onNavigate("staking")} aria-label="Open Earn">
-            <img src={earnImage} alt="" /><strong>Earn</strong>
+            <span className="uh-service-icon earn" aria-hidden="true"><TrendingUp size={20} strokeWidth={1.9} /></span><strong>Earn</strong>
             {earnApy != null ? <small>Up to {earnApy}% APY</small> : null}
           </button>
           <button type="button" onClick={() => onNavigate("exapay")} aria-label="Open ExaPay">
-            <img className="uh-exapay-image" src={exaPayImage} alt="ExaPay" />
+            <span className="uh-service-icon exapay" aria-hidden="true"><Wallet size={20} strokeWidth={1.9} /></span><strong>ExaPay</strong>
           </button>
           <button type="button" onClick={() => onNavigate("exacard")} aria-label="Open ExaCard">
-            <img src={exaCardImage} alt="" /><strong>ExaCard</strong>
+            <span className="uh-service-icon exacard" aria-hidden="true"><CreditCard size={20} strokeWidth={1.9} /></span><strong>ExaCard</strong>
           </button>
           <button type="button" onClick={() => onNavigate(SERVICE_HUB_ROUTE)} aria-label="Open More services">
-            <img src={moreImage} alt="" /><strong>More</strong>
+            <span className="uh-service-icon more" aria-hidden="true"><LayoutGrid size={20} strokeWidth={1.9} /></span><strong>More</strong>
           </button>
         </div>
       </section>
+
+      <DashboardComposer
+        preferences={dashboardPreferences}
+        state={dashboardState}
+        onOpen={onNavigate}
+        onPersonalize={onOpenPersonalization}
+      />
 
       <ContentCampaign items={personalizedContent} loading={personalizedContentLoading} error={personalizedContentError} onNavigate={onNavigate} onInteract={onContentInteraction} onOpenFeed={() => onNavigate("forYou")} />
     </main>

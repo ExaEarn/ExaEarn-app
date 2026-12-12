@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Admin\ExaPayOfflineOperationsController;
+use App\Http\Controllers\Admin\ExaPayReadinessController;
 use App\Http\Controllers\ExaPayOfflineController;
 use Illuminate\Support\Facades\Route;
 
@@ -49,6 +50,21 @@ Route::prefix('admin/exapay/offline')->middleware(['auth:sanctum', 'admin.securi
     Route::post('device-families/restrict', [ExaPayOfflineOperationsController::class, 'restrictDeviceFamily'])->middleware(['check.permission:exapay.offline.manage', 'recent.auth', 'rate.limit']);
     Route::get('exposure', [ExaPayOfflineOperationsController::class, 'exposure'])->middleware('check.permission:exapay.offline.view');
     Route::get('issuer-keys', [ExaPayOfflineOperationsController::class, 'issuerKeys'])->middleware('check.permission:exapay.offline.view');
+    Route::get('offline-merchants', [ExaPayOfflineOperationsController::class, 'offlineMerchants'])->middleware('check.permission:exapay.offline.view');
+    Route::post('offline-merchants', [ExaPayOfflineOperationsController::class, 'updateOfflineMerchant'])->middleware(['check.permission:exapay.offline.manage', 'recent.auth', 'rate.limit']);
+    Route::post('offline-merchants/{offlineMerchantUuid}/approve', [ExaPayOfflineOperationsController::class, 'approveOfflineMerchant'])->middleware(['check.permission:exapay.offline.manage', 'recent.auth', 'rate.limit']);
+    Route::post('offline-merchants/{offlineMerchantUuid}/suspend', [ExaPayOfflineOperationsController::class, 'suspendOfflineMerchant'])->middleware(['check.permission:exapay.offline.manage', 'recent.auth', 'rate.limit']);
+    Route::post('offline-merchants/{offlineMerchantUuid}/accept-receipt', [ExaPayOfflineOperationsController::class, 'acceptOfflineMerchantReceipt'])->middleware(['check.permission:exapay.offline.manage', 'recent.auth', 'rate.limit']);
+    Route::get('offline-disputes', [ExaPayOfflineOperationsController::class, 'offlineDisputes'])->middleware('check.permission:exapay.offline.view');
+    Route::post('offline-disputes', [ExaPayOfflineOperationsController::class, 'createOfflineDispute'])->middleware(['check.permission:exapay.offline.manage', 'recent.auth', 'rate.limit']);
+    Route::post('offline-disputes/{disputeUuid}', [ExaPayOfflineOperationsController::class, 'updateOfflineDispute'])->middleware(['check.permission:exapay.offline.manage', 'recent.auth', 'rate.limit']);
+    Route::get('readiness', [ExaPayReadinessController::class, 'overview'])->middleware('check.permission:exapay.offline.view');
+    Route::post('readiness/issuers', [ExaPayReadinessController::class, 'createIssuer'])->middleware(['check.permission:exapay.offline.manage', 'recent.auth', 'rate.limit']);
+    Route::post('readiness/reserves', [ExaPayReadinessController::class, 'createReserve'])->middleware(['check.permission:exapay.offline.manage', 'recent.auth', 'rate.limit']);
+    Route::post('readiness/hardware', [ExaPayReadinessController::class, 'setHardware'])->middleware(['check.permission:exapay.offline.manage', 'recent.auth', 'rate.limit']);
+    Route::post('readiness/compliance', [ExaPayReadinessController::class, 'setCompliance'])->middleware(['check.permission:exapay.offline.manage', 'recent.auth', 'rate.limit']);
+    Route::post('readiness/pilots', [ExaPayReadinessController::class, 'proposePilot'])->middleware(['check.permission:exapay.offline.manage', 'recent.auth', 'rate.limit']);
+    Route::post('readiness/pilots/{pilotUuid}/approve', [ExaPayReadinessController::class, 'approvePilot'])->middleware(['check.permission:exapay.offline.manage', 'recent.auth', 'rate.limit']);
     Route::get('fraud-cases', [ExaPayOfflineOperationsController::class, 'fraudCases'])->middleware('check.permission:exapay.offline.view');
     Route::post('fraud-cases/{caseId}/investigate', [ExaPayOfflineOperationsController::class, 'investigateFraudCase'])->middleware(['check.permission:exapay.offline.manage', 'recent.auth', 'rate.limit']);
     Route::post('issuer-keys/{keyId}/compromise', [ExaPayOfflineOperationsController::class, 'compromiseIssuerKey'])->where('keyId', '[A-Fa-f0-9]{32}')->middleware(['check.permission:exapay.offline.manage', 'recent.auth', 'rate.limit']);

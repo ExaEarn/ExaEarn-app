@@ -12,7 +12,7 @@ function toNullableNumber(value) {
 }
 
 function isTickerMissing(item) {
-  const last = Number(item?.last ?? item?.last_price ?? 0);
+  const last = Number(item?.last ?? item?.last_price ?? item?.last_trade_price ?? item?.reference_price ?? item?.price ?? 0);
   const volume = Number(item?.volume ?? 0);
   const high = Number(item?.high24h ?? item?.high_24h ?? 0);
   const low = Number(item?.low24h ?? item?.low_24h ?? 0);
@@ -64,35 +64,50 @@ function mergeMarkets(previous, incoming) {
   });
 }
 
-export function useMarketData() {
+export function useMarketData({ enabled = true, includeReference = false } = {}) {
   const { request } = useAuth();
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
   const [offline, setOffline] = useState(!navigator.onLine);
+  const [error, setError] = useState("");
   const [pairs, setPairs] = useState([]);
 
   const loadMarkets = useCallback(async () => {
-    try {
-      const nextMarkets = await marketDataService.getMarkets(request);
-      setPairs((previous) => mergeMarkets(previous, nextMarkets));
-      setOffline(false);
-    } catch (error) {
-      console.warn("Failed to load live market tickers.", error);
+    if (!enabled) return;
+    setLoading(true);
+    const results = await Promise.allSettled(includeReference
+      ? [marketDataService.getMarkets(request), marketDataService.getReferenceMarkets(request)]
+      : [marketDataService.getMarkets(request)]);
+    const [activeResult] = results;
+    const referenceResult = includeReference ? results[1] : { status: "fulfilled", value: [] };
+    const activeMarkets = activeResult.status === "fulfilled" ? activeResult.value : [];
+    const referenceMarkets = referenceResult.status === "fulfilled" ? referenceResult.value : [];
+    const combined = new Map(referenceMarkets.map((item) => [item.pair, item]));
+    activeMarkets.forEach((item) => combined.set(item.pair, item));
+    const nextMarkets = [...combined.values()];
+    const unavailable = nextMarkets.length === 0
+      && (activeResult.status === "rejected" || referenceResult.status === "rejected");
+
+    if (activeResult.status === "rejected") console.warn("Failed to load active market tickers.", activeResult.reason);
+    if (referenceResult.status === "rejected") console.warn("Failed to load reference market tickers.", referenceResult.reason);
+
+    if (unavailable) {
       setPairs((previous) => previous.map((item) => ({ ...item, stale: true })));
-      setOffline(true);
+      setError("Market data could not be loaded. Try again.");
+    } else {
+      setPairs((previous) => mergeMarkets(previous, nextMarkets));
+      setError("");
     }
-  }, [request]);
+    setOffline(unavailable);
+    setLoading(false);
+  }, [enabled, includeReference, request]);
 
   useEffect(() => {
+    if (!enabled) return undefined;
+
     let ignore = false;
 
     async function runLoad() {
-      try {
-        await loadMarkets();
-      } finally {
-        if (!ignore) {
-          setLoading(false);
-        }
-      }
+      if (!ignore) await loadMarkets();
     }
 
     runLoad();
@@ -102,9 +117,11 @@ export function useMarketData() {
       ignore = true;
       window.clearInterval(timer);
     };
-  }, [loadMarkets]);
+  }, [enabled, loadMarkets]);
 
   useEffect(() => {
+    if (!enabled) return undefined;
+
     const unsubscribe = onEvent("market:stream", (payload) => {
       const streamPair = marketDataService.normalizePair(String(payload?.pair || payload?.data?.pair || ""));
       if (!streamPair || payload?.type !== "trade" || !payload?.data) return;
@@ -124,9 +141,11 @@ export function useMarketData() {
     });
 
     return unsubscribe;
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
+    if (!enabled) return undefined;
+
     const timer = window.setInterval(() => {
       const threshold = Date.now() - STALE_AFTER_MS;
       setPairs((current) =>
@@ -141,7 +160,7 @@ export function useMarketData() {
     }, 5000);
 
     return () => window.clearInterval(timer);
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
     const handleOnline = () => setOffline(false);
@@ -169,6 +188,7 @@ export function useMarketData() {
   return {
     loading,
     offline,
+    error,
     pairs: enrichedPairs,
     setPairs,
     refresh: loadMarkets,

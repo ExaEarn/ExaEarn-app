@@ -445,5 +445,17 @@
   "the App Store": "το App Store",
   "Not yet available": "Δεν είναι ακόμη διαθέσιμο",
   "Use analytical context and supported earning products without moving between disconnected platforms.": "Αξιοποιήστε αναλυτικά δεδομένα και υποστηριζόμενα προϊόντα απόδοσης χωρίς να μετακινείστε μεταξύ ασύνδετων πλατφορμών.",
-  "No services match ?{{query}}?. Try another name or keyword.": "Δεν βρέθηκαν υπηρεσίες που να αντιστοιχούν στο «{{query}}». Δοκιμάστε άλλο όνομα ή λέξη-κλειδί."
+  "No services match ?{{query}}?. Try another name or keyword.": "Δεν βρέθηκαν υπηρεσίες που να αντιστοιχούν στο «{{query}}». Δοκιμάστε άλλο όνομα ή λέξη-κλειδί.",
+  "24h volume": "24h volume",
+  "All": "All",
+  "Connecting": "Connecting",
+  "ExaEarn live markets": "ExaEarn live markets",
+  "No markets found. Try clearing filters.": "No markets found. Try clearing filters.",
+  "Quote": "Quote",
+  "Reference": "Reference",
+  "Reference only": "Reference only",
+  "Refresh": "Refresh",
+  "Search markets": "Search markets",
+  "Toggle sort direction": "Toggle sort direction",
+  "Updated": "Updated"
 }

@@ -21,6 +21,7 @@ use App\Jobs\DetectSlashingEvents;
 use App\Jobs\DistributeNativeStakingRewards;
 use App\Jobs\EvaluateExaAiSessionsJob;
 use App\Jobs\EvaluateExaTokenBonusEligibility;
+use App\Jobs\VerifyExaLaunchDistributionJob;
 use App\Jobs\FetchNativeStakingRewards;
 use App\Jobs\MarketMakerLoopJob;
 use App\Jobs\MonitorDelegationConfirmation;
@@ -46,6 +47,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
+        then: static function (): void {
+            require __DIR__.'/../routes/p2p_settings.php';
+        },
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
@@ -172,6 +176,18 @@ return Application::configure(basePath: dirname(__DIR__))
             ->everyTenMinutes()
             ->withoutOverlapping();
 
+        $schedule->call(function (): void {
+            if (!(bool) config('exalaunch.distribution.auto_sync_enabled', false)) {
+                return;
+            }
+            \App\Models\ExaLaunchDistributionRecord::query()
+                ->whereHas('provider', fn ($query) => $query->whereIn('integration_status', ['CONFIGURED', 'CONNECTION_VERIFIED']))
+                ->where(fn ($query) => $query->whereNull('last_checked_at')->orWhere('last_checked_at', '<=', now()->subMinutes(15)))
+                ->limit(100)
+                ->pluck('id')
+                ->each(fn (int $recordId) => VerifyExaLaunchDistributionJob::dispatch($recordId));
+        })->name('exalaunch-distribution-verification')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+
         $schedule->command(TickFlightGameRounds::class)
             ->everySecond()
             ->withoutOverlapping();
@@ -179,6 +195,28 @@ return Application::configure(basePath: dirname(__DIR__))
         if ((bool) config('exapay_offline.enabled')
             && \App\Services\ExaPay\Offline\OfflineEnvironmentGuard::allowsSimulation()) {
             $schedule->command('exapay:offline-reconcile-pending --limit=100')
+                ->everyMinute()
+                ->withoutOverlapping()
+                ->onOneServer();
+            $schedule->command('exapay:financial-invariant-check')
+                ->everyMinute()
+                ->withoutOverlapping()
+                ->onOneServer();
+            $schedule->job(\App\Jobs\ProcessExaPayOperationalOutbox::class)
+                ->everyMinute()
+                ->withoutOverlapping()
+                ->onOneServer();
+        }
+
+        if ((bool) config('p2p_express.enabled')) {
+            $schedule->command('p2p-express:expire-quotes --limit=500')
+                ->everyMinute()
+                ->withoutOverlapping()
+                ->onOneServer();
+        }
+
+        if ((bool) config('block_trade.enabled')) {
+            $schedule->command('block-trade:expire-quotes --limit=500')
                 ->everyMinute()
                 ->withoutOverlapping()
                 ->onOneServer();

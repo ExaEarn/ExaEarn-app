@@ -25,30 +25,66 @@ class P2PEscrowService
     ) {
     }
 
-    public function reserveForTrade(P2PTrade $trade, int $sellerId, string $asset, string $amount): Reservation
+    public function reserveForTrade(
+        P2PTrade $trade,
+        int $sellerId,
+        string $asset,
+        string $amount,
+        ?string $existingReservationId = null,
+    ): Reservation
     {
-        return DB::transaction(function () use ($amount, $asset, $sellerId, $trade): Reservation {
+        return DB::transaction(function () use ($amount, $asset, $existingReservationId, $sellerId, $trade): Reservation {
             if ($trade->escrow_reservation_id) {
                 return Reservation::query()->where('reservation_id', $trade->escrow_reservation_id)->lockForUpdate()->firstOrFail();
             }
 
             $sellerFunding = $this->ledger->getOrCreateAccount($sellerId, 'funding', $asset);
-            $reservation = $this->reservations->reserve(
-                $sellerFunding->id,
-                $asset,
-                $amount,
-                'p2p_escrow',
-                'p2p_trade',
-                (string) $trade->trade_uuid,
-                'p2p:escrow:' . $trade->trade_uuid,
-                [
+            if ($existingReservationId !== null) {
+                $reservation = Reservation::query()
+                    ->where('reservation_id', $existingReservationId)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($reservation->status !== Reservation::STATUS_ACTIVE
+                    || (int) $reservation->user_id !== $sellerId
+                    || (int) $reservation->account_id !== (int) $sellerFunding->id
+                    || strtoupper((string) $reservation->asset) !== strtoupper($asset)
+                    || FinancialDecimal::compare((string) $reservation->remaining_amount, $amount) !== 0
+                    || ($reservation->expires_at !== null && $reservation->expires_at->isPast())) {
+                    throw new RuntimeException('Express wallet reservation is no longer valid for this escrow.');
+                }
+
+                $reservation->purpose = 'p2p_escrow';
+                $reservation->reference_type = 'p2p_trade';
+                $reservation->reference_id = (string) $trade->trade_uuid;
+                $reservation->idempotency_key = 'p2p:escrow:' . $trade->trade_uuid;
+                $reservation->expires_at = $trade->payment_deadline;
+                $reservation->metadata = array_merge($reservation->metadata ?? [], [
                     'trade_id' => $trade->id,
                     'trade_uuid' => $trade->trade_uuid,
                     'buyer_id' => $trade->buyer_id,
                     'seller_id' => $sellerId,
-                ],
-                $trade->payment_deadline,
-            );
+                    'converted_from_express_quote' => true,
+                ]);
+                $reservation->save();
+            } else {
+                $reservation = $this->reservations->reserve(
+                    $sellerFunding->id,
+                    $asset,
+                    $amount,
+                    'p2p_escrow',
+                    'p2p_trade',
+                    (string) $trade->trade_uuid,
+                    'p2p:escrow:' . $trade->trade_uuid,
+                    [
+                        'trade_id' => $trade->id,
+                        'trade_uuid' => $trade->trade_uuid,
+                        'buyer_id' => $trade->buyer_id,
+                        'seller_id' => $sellerId,
+                    ],
+                    $trade->payment_deadline,
+                );
+            }
 
             DB::table('p2p_escrows')->updateOrInsert(
                 ['trade_id' => $trade->id],
@@ -58,7 +94,10 @@ class P2PEscrowService
                     'asset' => strtoupper($asset),
                     'amount' => FinancialDecimal::normalize($amount),
                     'status' => 'reserved',
-                    'metadata' => json_encode(['source' => 'canonical_reservation'], JSON_THROW_ON_ERROR),
+                    'metadata' => json_encode([
+                        'source' => $existingReservationId === null ? 'canonical_reservation' : 'express_quote_reservation',
+                        'express_quote_reservation_id' => $existingReservationId,
+                    ], JSON_THROW_ON_ERROR),
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]
@@ -87,7 +126,22 @@ class P2PEscrowService
                 throw new RuntimeException('Trade does not have a canonical escrow reservation.');
             }
 
-            $fee = $this->fees->quote((string) $trade->asset, (string) $trade->crypto_amount);
+            $feeSnapshot = data_get($trade->metadata, 'block_trade_execution.fee_snapshot')
+                ?? data_get($trade->metadata, 'express_execution.fee_snapshot');
+            if (is_array($feeSnapshot)) {
+                $feeAmount = FinancialDecimal::normalize((string) ($feeSnapshot['fee_amount'] ?? ''));
+                $netAmount = FinancialDecimal::normalize((string) ($feeSnapshot['net_amount'] ?? ''));
+                if (FinancialDecimal::compare(FinancialDecimal::add($feeAmount, $netAmount), (string) $trade->crypto_amount) !== 0) {
+                    throw new RuntimeException('Express fee snapshot does not match the reserved trade amount.');
+                }
+                $fee = [
+                    'fee_amount' => $feeAmount,
+                    'net_amount' => $netAmount,
+                    'fee_rate' => FinancialDecimal::normalize((string) ($feeSnapshot['fee_rate'] ?? '0')),
+                ];
+            } else {
+                $fee = $this->fees->quote((string) $trade->asset, (string) $trade->crypto_amount);
+            }
             $reference = 'p2p:release:' . $trade->trade_uuid;
             $tx = $this->settlements->p2pEscrowRelease(
                 (string) $trade->escrow_reservation_id,

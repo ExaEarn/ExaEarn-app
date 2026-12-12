@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import PairRow from "./PairRow";
 
-const ROW_HEIGHT = 110;
+const ROW_HEIGHT = 100;
 const OVERSCAN = 4;
 
 function PairList({
@@ -9,9 +9,7 @@ function PairList({
   favoritesMap,
   onOpenDetails,
   onToggleFavorite,
-  onOpenChart,
-  onCopyPair,
-  fiat,
+  favoritesReady,
   viewportHeight = 460,
 }) {
   const [scrollTop, setScrollTop] = useState(0);
@@ -30,10 +28,9 @@ function PairList({
   }, [items, startIndex, endIndex]);
 
   return (
-    <section className="relative">
+    <section className="relative h-full min-h-0">
       <div
-        className="overflow-auto"
-        style={{ height: viewportHeight }}
+        className="h-full overflow-auto"
         onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
       >
         <div style={{ height: totalHeight, position: "relative" }}>
@@ -43,12 +40,10 @@ function PairList({
               <PairRow
                 key={item.pair}
                 item={item}
-                fiat={fiat}
                 isFavorite={Boolean(favoritesMap[item.pair])}
+                favoriteDisabled={!favoritesReady}
                 onOpenDetails={onOpenDetails}
                 onToggleFavorite={onToggleFavorite}
-                onOpenChart={onOpenChart}
-                onCopyPair={onCopyPair}
                 style={{
                   position: "absolute",
                   top: index * ROW_HEIGHT,

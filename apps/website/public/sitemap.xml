@@ -81,6 +81,11 @@
       <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/earn" />
   </url>
   <url>
+    <loc>https://exaearn.com/rewards</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/rewards" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/rewards" />
+  </url>
+  <url>
     <loc>https://exaearn.com/staking</loc>
       <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/staking" />
       <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/staking" />
@@ -111,9 +116,24 @@
       <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/exaskills" />
   </url>
   <url>
+    <loc>https://exaearn.com/exaskills</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/exaskills" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/exaskills" />
+  </url>
+  <url>
     <loc>https://exaearn.com/nft</loc>
       <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/nft" />
       <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/nft" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/gaming</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/gaming" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/gaming" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/gaming</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/gaming" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/gaming" />
   </url>
   <url>
     <loc>https://exaearn.com/agriculture</loc>
@@ -129,6 +149,21 @@
     <loc>https://exaearn.com/gift-cards</loc>
       <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/gift-cards" />
       <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/gift-cards" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/copy-trading</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/copy-trading" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/copy-trading" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/bill-payment</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/bill-payment" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/bill-payment" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/affiliate</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/affiliate" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/affiliate" />
   </url>
   <url>
     <loc>https://exaearn.com/security</loc>

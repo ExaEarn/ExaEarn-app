@@ -34,6 +34,7 @@ type Props = {
   onBack: () => void;
   onOpenExaPay: () => void;
   onOpenExaCard: () => void;
+  initialPage?: SecurityPage;
 };
 
 type Session = {
@@ -71,7 +72,7 @@ type SecurityPayload = {
   devices?: LoginDevice[];
 };
 
-type SecurityPage = "center" | "sessions" | "history";
+type SecurityPage = "center" | "sessions" | "history" | "password";
 type SensitiveAction =
   | { kind: "revoke-session"; session: Session }
   | { kind: "revoke-others" }
@@ -160,7 +161,13 @@ function Row({
   );
 }
 
-export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay, onOpenExaCard }: Props) {
+export default function SecurityCenterScreen({
+  fontsReady,
+  onBack,
+  onOpenExaPay,
+  onOpenExaCard,
+  initialPage = "center",
+}: Props) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const shellWidth = Math.min(width - 28, 620);
@@ -177,7 +184,7 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
     toggleSensitiveReveal,
     dismissScreenshotNotice,
   } = useSecurityPreferences();
-  const [page, setPage] = useState<SecurityPage>("center");
+  const [page, setPage] = useState<SecurityPage>(initialPage);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [devices, setDevices] = useState<LoginDevice[]>([]);
   const [events, setEvents] = useState<SecurityEvent[]>([]);
@@ -191,6 +198,11 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
   const [reauthOpen, setReauthOpen] = useState(false);
   const [reauthPassword, setReauthPassword] = useState("");
   const [reauthCode, setReauthCode] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordTwoFactorCode, setPasswordTwoFactorCode] = useState("");
+  const [passwordSaving, setPasswordSaving] = useState(false);
   const [pendingSensitiveAction, setPendingSensitiveAction] = useState<SensitiveAction | null>(null);
   const [passcodeModalOpen, setPasscodeModalOpen] = useState(false);
   const [passcodeCurrent, setPasscodeCurrent] = useState("");
@@ -506,7 +518,87 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
     }
   }
 
-  const headerTitle = page === "sessions" ? "Devices & sessions" : page === "history" ? "Security activity" : "Security";
+  const clearPasswordFields = () => {
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setPasswordTwoFactorCode("");
+  };
+
+  const submitPasswordChange = async () => {
+    setError("");
+    setSuccess("");
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      setError("Enter your current password and complete both new-password fields.");
+      return;
+    }
+    if (
+      newPassword.length < 10
+      || !/[a-z]/.test(newPassword)
+      || !/[A-Z]/.test(newPassword)
+      || !/\d/.test(newPassword)
+      || !/[^\w\s]/.test(newPassword)
+    ) {
+      setError("Use at least 10 characters with an uppercase letter, a lowercase letter, a number, and a special character.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError("The new password and confirmation do not match.");
+      return;
+    }
+    if (currentPassword === newPassword) {
+      setError("The new password must be different from your current password.");
+      return;
+    }
+    if (twoFactorEnabled && !/^\d{6}$/.test(passwordTwoFactorCode)) {
+      setError("Enter the current 6-digit authenticator code.");
+      return;
+    }
+
+    setPasswordSaving(true);
+    try {
+      const response = await request<{ success?: boolean; message?: string }>("/api/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({
+          current_password: currentPassword,
+          password: newPassword,
+          password_confirmation: confirmPassword,
+          two_factor_code: twoFactorEnabled ? passwordTwoFactorCode : undefined,
+        }),
+      });
+      if (response.success !== true) {
+        throw new Error(response.message || "The password change was not confirmed by the account API.");
+      }
+      clearPasswordFields();
+      setPage("center");
+      setSuccess(response.message || "Password changed successfully. Other active sessions were signed out.");
+    } catch (requestError) {
+      setError(messageFrom(requestError, "Password could not be changed."));
+    } finally {
+      setPasswordSaving(false);
+    }
+  };
+
+  const headerTitle = page === "sessions"
+    ? initialPage === "sessions" ? "Login Devices" : "Devices & sessions"
+    : page === "history" ? "Security activity" : page === "password" ? "Change password" : "Security";
+  const handleBack = () => {
+    if (page === "center") {
+      onBack();
+    } else if (page === "history" && initialPage === "sessions") {
+      setPage("sessions");
+    } else if (page === "sessions" && initialPage === "sessions") {
+      onBack();
+    } else if (page === "password" && initialPage === "password") {
+      clearPasswordFields();
+      onBack();
+    } else {
+      if (page === "password") clearPasswordFields();
+      setPage("center");
+    }
+  };
+  const currentSession = sessions.find((session) => session.is_current);
+  const otherSessions = sessions.filter((session) => !session.is_current);
 
   return (
     <View style={styles.fill}>
@@ -518,12 +610,18 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <Pressable onPress={page === "center" ? onBack : () => setPage("center")} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back">
+          <Pressable onPress={handleBack} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back">
             <Ionicons name="arrow-back" size={18} color="#dce4ec" />
           </Pressable>
           <View style={styles.headerCopy}>
             <Text style={[styles.title, !fontsReady ? styles.systemFont : null]}>{headerTitle}</Text>
-            <Text style={styles.subtitle}>Protect your ExaEarn account and device.</Text>
+            <Text style={styles.subtitle}>
+              {page === "password"
+                ? "Update your account password securely."
+                : initialPage === "sessions"
+                  ? "Review active sessions and login-device records."
+                  : "Protect your ExaEarn account and device."}
+            </Text>
           </View>
           <View style={styles.headerShield}><Ionicons name="shield-checkmark-outline" size={19} color="#72d3a0" /></View>
         </View>
@@ -692,8 +790,13 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
               <Row
                 icon="key-outline"
                 title="Change password"
-                detail="Password changes require an authenticated backend endpoint; none is exposed to this mobile client."
-                status={{ label: "Unavailable", tone: "amber" }}
+                detail="Change your account password. Other active sessions are signed out after a successful update."
+                actionLabel="Change"
+                onPress={() => {
+                  setError("");
+                  setSuccess("");
+                  setPage("password");
+                }}
               />
               <Row
                 icon="shield-outline"
@@ -808,20 +911,33 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
           </>
         ) : page === "sessions" ? (
           <>
-            <Section title="Active API sessions">
+            <Section title="Current Device">
               {loading ? <ActivityIndicator style={styles.loading} color="#a6afbc" /> : null}
-              {!loading && !sessions.length ? <Text style={styles.emptyText}>No session records returned by the account API.</Text> : null}
-              {sessions.map((session, index) => (
+              {!loading && !currentSession ? <Text style={styles.emptyText}>The account API did not identify this device session.</Text> : null}
+              {currentSession ? (
+                <Row
+                  icon="phone-portrait-outline"
+                  title={currentSession.name || "This device"}
+                  detail={`Last active ${formatWhen(currentSession.last_used_at || currentSession.created_at)}`}
+                  status={{ label: currentSession.risk_state || "Status not reported", tone: currentSession.risk_state === "NORMAL" ? "green" : "muted" }}
+                  last
+                />
+              ) : null}
+              <Text style={styles.footnote}>This device cannot be removed from its current session.</Text>
+            </Section>
+            <Section title="Other Active Devices">
+              {loading ? <ActivityIndicator style={styles.loading} color="#a6afbc" /> : null}
+              {!loading && !otherSessions.length ? <Text style={styles.emptyText}>No other active sessions found.</Text> : null}
+              {otherSessions.map((session, index) => (
                 <Row
                   key={String(session.id)}
-                  icon={session.is_current ? "phone-portrait-outline" : "desktop-outline"}
+                  icon="desktop-outline"
                   title={session.name || "ExaEarn session"}
-                  detail={`${session.is_current ? "This device · " : ""}Last active ${formatWhen(session.last_used_at || session.created_at)}`}
+                  detail={`Last active ${formatWhen(session.last_used_at || session.created_at)}`}
                   status={{ label: session.risk_state || "Status not reported", tone: session.risk_state === "NORMAL" ? "green" : "muted" }}
-                  actionLabel={session.is_current ? "This device" : "Revoke"}
-                  disabled={Boolean(session.is_current)}
+                  actionLabel="Revoke"
                   onPress={() => beginSensitiveAction({ kind: "revoke-session", session })}
-                  last={index === sessions.length - 1 && !devices.length}
+                  last={index === otherSessions.length - 1}
                 />
               ))}
             </Section>
@@ -841,7 +957,78 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
               <Ionicons name="log-out-outline" size={17} color="#f08c8c" />
               <Text style={styles.dangerActionText}>Sign out other sessions</Text>
             </Pressable>
-            <Text style={styles.footnote}>Session revocation and recent-auth checks are enforced by the account API. Device records cannot be revoked independently yet.</Text>
+            <Text style={styles.footnote}>If you see an unknown session, revoke it. Session revocation and recent-auth checks are enforced by the account API.</Text>
+            <Pressable onPress={() => setPage("history")} style={styles.refreshButton} accessibilityRole="button">
+              <Ionicons name="document-text-outline" size={16} color="#dce4ec" />
+              <Text style={styles.refreshText}>View Full Security Activity Log</Text>
+            </Pressable>
+          </>
+        ) : page === "password" ? (
+          <>
+            <Section title="Update account password">
+              <View style={styles.passwordFormBody}>
+                <Text style={styles.passwordHint}>Use at least 10 characters with uppercase and lowercase letters, a number, and a special character. Your other active sessions will be revoked after the change.</Text>
+                <TextInput
+                  value={currentPassword}
+                  onChangeText={setCurrentPassword}
+                  placeholder="Current password"
+                  placeholderTextColor="#768293"
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="current-password"
+                  textContentType="password"
+                  style={[styles.modalInput, styles.passwordInput]}
+                  accessibilityLabel="Current password"
+                />
+                <TextInput
+                  value={newPassword}
+                  onChangeText={setNewPassword}
+                  placeholder="New password"
+                  placeholderTextColor="#768293"
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="new-password"
+                  textContentType="newPassword"
+                  style={[styles.modalInput, styles.passwordInput]}
+                  accessibilityLabel="New password"
+                />
+                <TextInput
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  placeholder="Confirm new password"
+                  placeholderTextColor="#768293"
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="new-password"
+                  textContentType="newPassword"
+                  style={[styles.modalInput, styles.passwordInput]}
+                  accessibilityLabel="Confirm new password"
+                />
+                {twoFactorEnabled ? (
+                  <TextInput
+                    value={passwordTwoFactorCode}
+                    onChangeText={(value) => setPasswordTwoFactorCode(value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="6-digit authenticator code"
+                    placeholderTextColor="#768293"
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    style={[styles.modalInput, styles.passwordInput]}
+                    accessibilityLabel="6-digit authenticator code"
+                  />
+                ) : null}
+              </View>
+            </Section>
+            <Pressable
+              onPress={() => void submitPasswordChange()}
+              disabled={passwordSaving}
+              style={[styles.modalPrimary, styles.passwordSubmit]}
+              accessibilityRole="button"
+            >
+              {passwordSaving ? <ActivityIndicator size="small" color="#101820" /> : <Text style={styles.modalPrimaryText}>Update password</Text>}
+            </Pressable>
           </>
         ) : (
           <Section title="Recent security events">
@@ -860,7 +1047,7 @@ export default function SecurityCenterScreen({ fontsReady, onBack, onOpenExaPay,
           </Section>
         )}
 
-        {page !== "center" ? (
+        {page === "sessions" || page === "history" ? (
           <Pressable onPress={page === "sessions" ? () => void loadSessions() : () => void loadHistory()} style={styles.refreshButton} disabled={loading}>
             {loading ? <ActivityIndicator size="small" color="#dce4ec" /> : <Ionicons name="refresh-outline" size={16} color="#dce4ec" />}
             <Text style={styles.refreshText}>Refresh</Text>
@@ -1034,6 +1221,10 @@ const styles = StyleSheet.create({
   modalTitle: { color: "#eef2f7", fontFamily: fonts.display, fontSize: 19 },
   modalCopy: { marginTop: 9, color: "#a6afbc", fontFamily: fonts.body, fontSize: 12, lineHeight: 18 },
   modalInput: { minHeight: 46, marginTop: 12, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)", borderRadius: 10, paddingHorizontal: 12, color: "#eef2f7", fontFamily: fonts.body, fontSize: 13 },
+  passwordFormBody: { padding: 14 },
+  passwordHint: { color: "#929dad", fontFamily: fonts.body, fontSize: 10, lineHeight: 15 },
+  passwordInput: { marginHorizontal: 0 },
+  passwordSubmit: { flex: 0, minHeight: 48, marginTop: 14 },
   modalError: { marginTop: 9, color: "#f08c8c", fontFamily: fonts.body, fontSize: 11, lineHeight: 16 },
   modalActions: { flexDirection: "row", gap: 9, marginTop: 16 },
   modalCancel: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.10)", borderRadius: 11 },

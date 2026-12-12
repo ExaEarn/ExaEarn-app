@@ -1,4 +1,4 @@
-import React, { StrictMode, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import React, { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider, useTranslation } from "react-i18next";
@@ -6,7 +6,7 @@ import {
   ArrowDown, ArrowRight, ArrowUp, BarChart3, Bot, Building2, Check, ChevronDown, CircleDollarSign,
   Coins, Code2, CreditCard, Globe2, GraduationCap, Landmark, Leaf, LockKeyhole,
   Gem, Handshake, House, Menu, Play, Search, ShieldCheck, Sparkles, Store,
-  TrendingUp, Users, Wallet, X, Zap, ArrowDownLeft, ArrowUpRight, RefreshCw, Send,
+  TrendingUp, Users, Wallet, X, Zap, ArrowDownLeft, ArrowUpRight, RefreshCw, Send, Star,
 } from "lucide-react";
 import logo from "./assets/exaearn-logo.png";
 import siteMetadata from "./siteMetadata.json";
@@ -17,6 +17,24 @@ import telegramIcon from "./assets/telegram.jpeg";
 import twitterIcon from "./assets/twitter.jpeg";
 import facebookIcon from "./assets/facebook.jpeg";
 import UniversalHome from "../../web/src/features/home/UniversalHome.jsx";
+import PublicConvertPage from "./PublicConvertPage";
+import PublicEarnPage from "./PublicEarnPage";
+import PublicExaAiPage from "./PublicExaAiPage";
+import PublicExaCardPage from "./PublicExaCardPage";
+import PublicExaPayPage from "./PublicExaPayPage";
+import PublicRewardsPage from "./PublicRewardsPage";
+import PublicGiftCardsPage from "./PublicGiftCardsPage";
+import PublicCopyTradingPage from "./PublicCopyTradingPage";
+import PublicP2PPage from "./PublicP2PPage";
+import PublicBillPaymentsPage from "./PublicBillPaymentsPage";
+import PublicAffiliatePage from "./PublicAffiliatePage";
+import PublicExaTokenPage from "./PublicExaTokenPage";
+import PublicExaSkillsPage from "./PublicExaSkillsPage";
+import PublicAgriculturePage from "./PublicAgriculturePage";
+import PublicCrowdfundingPage from "./PublicCrowdfundingPage";
+import PublicNFTPage from "./PublicNFTPage";
+import PublicGamingPage from "./PublicGamingPage";
+import PublicBuyCryptoPage from "./PublicBuyCryptoPage";
 import { SiteHelpCenter, SiteSupportWidget } from "./SupportExperience";
 import LanguageSelector from "./components/LanguageSelector";
 import { completeLanguages, getIntlLocale, initializeI18n, i18n, localizedPath, localeFromPath, normalizeLanguage, routeFromPath, tx } from "./i18n";
@@ -25,13 +43,29 @@ import "./styles/index.css";
 type Status = "LIVE" | "BETA" | "IN DEVELOPMENT" | "COMING SOON";
 type Ticker = {
   symbol: string;
-  last_price?: string | null;
-  reference_price?: string | null;
-  price_change_percent?: string | null;
-  quote_volume_24h?: string | null;
+  pair?: string;
+  base?: string;
+  quote?: string;
+  last?: number | string | null;
+  last_price?: number | string | null;
+  last_trade_price?: number | string | null;
+  reference_price?: number | string | null;
+  price_change_percent?: number | string | null;
+  change24h?: number | string | null;
+  change_24h?: number | string | null;
+  quote_volume_24h?: number | string | null;
+  volume?: number | string | null;
+  quoteVolume?: number | string | null;
+  timestamp?: string;
   source?: string;
+  can_trade?: boolean;
 };
-type MarketState = { loading: boolean; error: boolean; stale: boolean; tickers: Ticker[]; updatedAt?: number };
+type MarketStreamEvent = {
+  pair?: string;
+  type?: string;
+  data?: { pair?: string; price?: number | string | null; timestamp?: string };
+};
+type MarketState = { loading: boolean; error: boolean; stale: boolean; tickers: Ticker[]; updatedAt?: number; refresh?: () => void };
 type Product = {
   title: string;
   copy: string;
@@ -68,6 +102,7 @@ const DEVELOPERS = String(import.meta.env.VITE_DEVELOPER_PORTAL_URL || "https://
 const LISTING = String(import.meta.env.VITE_LISTING_PORTAL_URL || "https://listing.exaearn.com").trim();
 const ANDROID_STORE = resolveStoreUrl(import.meta.env.VITE_ANDROID_STORE_URL, "play.google.com");
 const IOS_STORE = resolveStoreUrl(import.meta.env.VITE_IOS_STORE_URL, "apps.apple.com");
+const MARKET_STREAM_ENABLED = String(import.meta.env.VITE_ENABLE_LARAVEL_SSE || "").toLowerCase() === "true";
 const appUrl = (path: string) => `${WEB_APP}${path.startsWith("/") ? path : `/${path}`}`;
 const apiUrl = (path: string) => `${API_BASE}${path}`;
 function siteHref(path: string) {
@@ -146,10 +181,13 @@ const productPages: Record<string, { eyebrow: string; title: string; copy: strin
   "/gift-cards": { eyebrow: "GIFT CARDS", title: "Digital commerce through supported providers.", copy: "Buy, submit and track eligible gift-card activity with provider-aware status.", status: "BETA", action: "Explore Gift Cards", href: appUrl("/giftcards"), points: ["Live product catalogues", "Order tracking", "Refund state"] },
 };
 
-function useMarkets(): MarketState {
+function useMarkets({ includeReference = false }: { includeReference?: boolean } = {}): MarketState {
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const refresh = useCallback(() => setRefreshVersion((version) => version + 1), []);
+  const cacheKey = includeReference ? "exaearn.public-markets-with-reference" : "exaearn.public-markets";
   const [state, setState] = useState<MarketState>(() => {
     try {
-      const cached = JSON.parse(sessionStorage.getItem("exaearn.public-markets") || "null");
+      const cached = JSON.parse(sessionStorage.getItem(cacheKey) || "null");
       if (Array.isArray(cached?.tickers)) return { loading: true, error: false, stale: true, tickers: cached.tickers, updatedAt: cached.updatedAt };
     } catch { /* use empty loading state */ }
     return { loading: true, error: false, stale: false, tickers: [] };
@@ -158,27 +196,144 @@ function useMarkets(): MarketState {
     let active = true;
     const load = async () => {
       try {
-        const response = await fetch(apiUrl("/api/v1/market/tickers"), { headers: { Accept: "application/json" } });
-        if (!response.ok) throw new Error("market request failed");
-        const payload = await response.json();
-        const rows = payload?.data ?? payload;
+        const requests = [
+          fetch(apiUrl("/api/v1/market/tickers"), { headers: { Accept: "application/json" } }),
+          ...(includeReference ? [fetch(apiUrl("/api/v1/market/reference-tickers"), { headers: { Accept: "application/json" } })] : []),
+        ];
+        const results = await Promise.allSettled(requests);
+        const activeResult = results[0];
+        const referenceResult = includeReference ? results[1] : null;
+        const activeRows = activeResult.status === "fulfilled" && activeResult.value.ok
+          ? extractMarketRows(await activeResult.value.json())
+          : [];
+        const referenceRows = referenceResult?.status === "fulfilled" && referenceResult.value.ok
+          ? extractMarketRows(await referenceResult.value.json())
+          : [];
+        const combined = new Map<string, Ticker>();
+        referenceRows.forEach((row) => {
+          const symbol = normalizeMarketPair(row.pair || row.symbol || "");
+          if (symbol) combined.set(symbol, normalizeTicker(row, false));
+        });
+        activeRows.forEach((row) => {
+          const symbol = normalizeMarketPair(row.pair || row.symbol || "");
+          if (symbol) combined.set(symbol, normalizeTicker(row, true));
+        });
+        const tickers = [...combined.values()];
+        const activeFailed = activeResult.status === "rejected"
+          || (activeResult.status === "fulfilled" && !activeResult.value.ok);
+        const referenceFailed = referenceResult?.status === "rejected"
+          || (referenceResult?.status === "fulfilled" && !referenceResult.value.ok);
+        const unavailable = tickers.length === 0 && (activeFailed || referenceFailed);
         if (active) {
-          const next = { loading: false, error: false, stale: false, tickers: Array.isArray(rows) ? rows : [], updatedAt: Date.now() };
+          if (unavailable) {
+            setState(current => ({
+              ...current,
+              loading: false,
+              error: current.tickers.length === 0,
+              stale: current.tickers.length > 0,
+            }));
+            return;
+          }
+          const next = {
+            loading: false,
+            error: false,
+            stale: false,
+            tickers,
+            updatedAt: Date.now(),
+          };
           setState(next);
-          sessionStorage.setItem("exaearn.public-markets", JSON.stringify({ tickers: next.tickers, updatedAt: next.updatedAt }));
+          sessionStorage.setItem(cacheKey, JSON.stringify({ tickers: next.tickers, updatedAt: next.updatedAt }));
         }
-      } catch {
+      } catch (error) {
+        console.warn("Website market tickers are unavailable.", error);
         if (active) setState(current => ({ ...current, loading: false, error: current.tickers.length === 0, stale: current.tickers.length > 0 }));
       }
     };
     void load();
     const timer = window.setInterval(load, 30000);
-    return () => { active = false; window.clearInterval(timer); };
-  }, []);
-  return state;
+    let stream: EventSource | null = null;
+    if (MARKET_STREAM_ENABLED) {
+      stream = new EventSource(apiUrl("/api/events/subscribe"), { withCredentials: true });
+      stream.addEventListener("market:stream", (event) => {
+        let payload: unknown;
+        try {
+          payload = JSON.parse((event as MessageEvent).data);
+        } catch (error) {
+          console.warn("Website market stream event could not be parsed.", error);
+          return;
+        }
+
+        if (!payload || typeof payload !== "object") return;
+        const marketEvent = payload as MarketStreamEvent;
+        const pair = normalizeMarketPair(marketEvent.pair || marketEvent.data?.pair || "");
+        const price = Number(marketEvent.data?.price);
+        if (!pair || marketEvent.type !== "trade" || !marketEvent.data || !Number.isFinite(price)) return;
+
+        setState(current => {
+          let updated = false;
+          const tickers = current.tickers.map((ticker) => {
+            if (normalizeMarketPair(ticker.pair || ticker.symbol) !== pair) return ticker;
+            updated = true;
+            return {
+              ...ticker,
+              last_price: price,
+              last_trade_price: String(price),
+              timestamp: marketEvent.data?.timestamp || new Date().toISOString(),
+            };
+          });
+          return updated ? { ...current, tickers, stale: false, updatedAt: Date.now() } : current;
+        });
+      });
+    }
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      stream?.close();
+    };
+  }, [cacheKey, includeReference, refreshVersion]);
+  return { ...state, refresh };
 }
 
-function formatNumber(value?: string | null, options: Intl.NumberFormatOptions = {}) {
+function extractMarketRows(payload: unknown): Ticker[] {
+  if (!payload || typeof payload !== "object") return [];
+  const data = (payload as { data?: unknown }).data;
+  if (Array.isArray(data)) return data as Ticker[];
+  if (data && typeof data === "object" && Array.isArray((data as { data?: unknown }).data)) {
+    return (data as { data: Ticker[] }).data;
+  }
+  return Array.isArray(payload) ? payload as Ticker[] : [];
+}
+
+function normalizeTicker(row: Ticker, active: boolean): Ticker {
+  const symbol = normalizeMarketPair(row.pair || row.symbol || "");
+  const [base = "", quote = "USDT"] = symbol.split("/");
+  return {
+    ...row,
+    symbol,
+    pair: symbol,
+    base: String(row.base || base).toUpperCase(),
+    quote: String(row.quote || quote).toUpperCase(),
+    last_price: row.last ?? row.last_price ?? row.last_trade_price ?? row.reference_price ?? null,
+    price_change_percent: row.price_change_percent ?? row.change24h ?? row.change_24h ?? null,
+    quote_volume_24h: row.quote_volume_24h ?? row.volume ?? row.quoteVolume ?? null,
+    can_trade: active ? row.can_trade === true : false,
+    source: active ? row.source || "api" : row.source || "EXTERNAL_REFERENCE",
+  };
+}
+
+function normalizeMarketPair(value: unknown) {
+  const clean = String(value || "").trim().toUpperCase();
+  if (clean.includes("/")) return clean;
+  if (clean.includes("-")) return clean.replace("-", "/");
+  for (const quote of ["USDT", "USDC", "BTC", "ETH", "EXA"]) {
+    if (clean.endsWith(quote) && clean.length > quote.length) {
+      return `${clean.slice(0, -quote.length)}/${quote}`;
+    }
+  }
+  return clean;
+}
+
+function formatNumber(value?: string | number | null, options: Intl.NumberFormatOptions = {}) {
   if (value === null || value === undefined || value === "") return "--";
   const number = Number(value);
   return Number.isFinite(number) ? number.toLocaleString(getIntlLocale(), options) : "--";
@@ -200,7 +355,7 @@ const serviceRegistry: Service[] = [
   { id: "p2p", name: "P2P", icon: Users, href: appUrl("/p2p"), category: "Money & Payments", keywords: ["peer", "buy", "sell"], status: "LIVE" },
   { id: "gift-cards", name: "Gift Cards", icon: Store, href: appUrl("/gift-cards"), category: "Money & Payments", keywords: ["voucher", "gift"], status: "BETA" },
   { id: "exaskills", name: "ExaSkills", icon: GraduationCap, href: "/exaskills", category: "Explore", keywords: ["learn", "education", "courses"], status: "BETA" },
-  { id: "games", name: "Games", icon: Play, category: "Explore", keywords: ["play", "gaming"], status: "COMING SOON" },
+  { id: "games", name: "Games", icon: Play, href: "/gaming", category: "Explore", keywords: ["play", "gaming"], status: "COMING SOON" },
   { id: "nft-market", name: "NFT Market", icon: Sparkles, href: "/nft", category: "Explore", keywords: ["nft", "collectibles", "marketplace"], status: "BETA" },
   { id: "agritech", name: "AgriTech", icon: Leaf, href: "/agriculture", category: "Explore", keywords: ["agriculture", "farms"], status: "BETA" },
   { id: "crowdfunding", name: "Crowdfunding", icon: Users, href: "/crowdfunding", category: "Explore", keywords: ["funding", "campaigns"], status: "BETA" },
@@ -416,6 +571,12 @@ function HeroDevice({ rows, loading, marketOffline }: { rows: Ticker[]; loading:
               onCloseNotifications={noAction}
               onOpenNotification={noAction}
               onNavigate={noAction}
+              onOpenScan={noAction}
+              onOpenPersonalization={noAction}
+              homeMode="exchange"
+              onHomeModeChange={noAction}
+              dashboardPreferences={{}}
+              dashboardState={{}}
               personalizedContent={[]}
               personalizedContentLoading={false}
               personalizedContentError={null}
@@ -451,7 +612,7 @@ function ProductDemo({ onClose }: { onClose: () => void }) {
   return <div className="demo-backdrop" role="presentation" onMouseDown={onClose}><section className="demo-modal" role="dialog" aria-modal="true" aria-labelledby="demo-title" onMouseDown={event => event.stopPropagation()}><header><div><small>{tx("PRODUCT WALKTHROUGH")}</small><h2 id="demo-title">{tx("See ExaEarn in action")}</h2></div><button ref={closeRef} type="button" onClick={onClose} aria-label={tx("Close product demo")}><X/></button></header><div className="demo-journey"><article><span>01</span><ArrowDownLeft/><strong>{tx("Fund")}</strong><p>{tx("Choose an eligible deposit or payment route.")}</p></article><article><span>02</span><RefreshCw/><strong>{tx("Convert")}</strong><p>{tx("Review a server-calculated quote before confirmation.")}</p></article><article><span>03</span><BarChart3/><strong>{tx("Trade")}</strong><p>{tx("Access Spot or eligible advanced markets.")}</p></article><article><span>04</span><Bot/><strong>{tx("Understand")}</strong><p>{tx("Use ExaAI for governed market and risk context.")}</p></article></div><p className="demo-disclosure">{tx("Interactive product preview. Account values and financial results are not simulated.")}</p><a className="button button-primary" href={appUrl("/register")}>{tx("Create your account")}<ArrowRight size={16}/></a></section></div>;
 }
 
-function formatPercent(value?: string | null) {
+function formatPercent(value?: string | number | null) {
   const number = Number(value || 0);
   return `${new Intl.NumberFormat(getIntlLocale(), { signDisplay: "always", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(number)}%`;
 }
@@ -506,6 +667,186 @@ function MarketsSection({ state }: { state: MarketState }) {
   return <section className="section markets" id="markets"><div className="markets-heading"><SectionHead eyebrow="MARKETS" title={tx("Markets moving now.")} copy="Explore supported digital assets and trading opportunities across ExaEarn."/><a href={siteHref("/markets")}>{tx("View all markets")}<ArrowRight size={15}/></a></div><div className="market-tabs" role="tablist">{["Popular","Top Gainers","Top Volume","New Listings"].map(item => <button type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)} key={item}>{tx(item)}</button>)}</div><div className="market-table"><div className="market-row market-head"><span>{tx("Pair")}</span><span>{tx("Price")}</span><span>{tx("24h")}</span><span>{tx("Volume")}</span><span>{tx("Trend")}</span><span/></div>{state.loading ? <MarketSkeleton/> : state.error ? <div className="market-message">{tx("Market data is temporarily unavailable.")}</div> : rows.length ? rows.map(row => { const change = Number(row.price_change_percent || 0); return <a className="market-row" href={siteHref(`/markets/${row.symbol.replace("/", "-")}`)} key={row.symbol}><strong>{row.symbol}</strong><span>{formatNumber(row.last_price ?? row.reference_price, { maximumFractionDigits: 8 })}</span><em className={change >= 0 ? "positive" : "negative"}>{formatPercent(row.price_change_percent)}</em><span>{formatNumber(row.quote_volume_24h, { notation: "compact", maximumFractionDigits: 2 })}</span><i className={change >= 0 ? "trend-up" : "trend-down"}/><b>{tx("Trade")}<ArrowRight size={14}/></b></a>}) : <div className="market-message">{tx("Market data is temporarily unavailable.")}</div>}</div></section>;
 }
 
+function MarketExplorer({ state }: { state: MarketState }) {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [quoteFilter, setQuoteFilter] = useState("ALL");
+  const [topTab, setTopTab] = useState("Market");
+  const [subTab, setSubTab] = useState("Crypto");
+  const [activeFilter, setActiveFilter] = useState("All");
+  const [sortBy, setSortBy] = useState("last");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
+  const [favoritePairs, setFavoritePairs] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem("exaearn.public-market-favorites") || "[]");
+      if (Array.isArray(saved)) return saved.filter((pair) => typeof pair === "string");
+    } catch {
+      // Favorites are optional when browser storage is unavailable.
+    }
+    return [];
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("exaearn.public-market-favorites", JSON.stringify(favoritePairs));
+    } catch {
+      // Favorites are optional when browser storage is unavailable.
+    }
+  }, [favoritePairs]);
+
+  const marketPairs = useMemo(
+    () => state.tickers.map((item) => ({ ...item, favorite: favoritePairs.includes(item.symbol) })),
+    [favoritePairs, state.tickers]
+  );
+  const quoteAssets = useMemo(
+    () => [...new Set(marketPairs.map((item) => item.quote).filter(Boolean))].sort(),
+    [marketPairs]
+  );
+  const filteredPairs = useMemo(() => {
+    const search = searchTerm.trim().toLowerCase();
+    return [...marketPairs]
+      .filter((item) => {
+        if (topTab === "Favorites" && !item.favorite) return false;
+        if (subTab === "Spot" && item.can_trade !== true) return false;
+        if (quoteFilter !== "ALL" && item.quote !== quoteFilter) return false;
+        if (activeFilter === "Gainers" && Number(item.price_change_percent || 0) < 0) return false;
+        if (activeFilter === "Losers" && Number(item.price_change_percent || 0) >= 0) return false;
+        if (!search) return true;
+        return item.symbol.toLowerCase().includes(search)
+          || String(item.base || "").toLowerCase().includes(search)
+          || String(item.quote || "").toLowerCase().includes(search);
+      })
+      .sort((left, right) => {
+        const value = (item: Ticker) => {
+          const raw = sortBy === "volume"
+            ? item.quote_volume_24h
+            : sortBy === "change24h"
+              ? item.price_change_percent
+              : item.last_price;
+          const number = Number(raw);
+          return Number.isFinite(number) ? number : null;
+        };
+        const leftValue = value(left);
+        const rightValue = value(right);
+        if (leftValue === null) return rightValue === null ? 0 : 1;
+        if (rightValue === null) return -1;
+        return (leftValue - rightValue) * (sortDirection === "asc" ? 1 : -1);
+      });
+  }, [activeFilter, marketPairs, quoteFilter, searchTerm, sortBy, sortDirection, subTab, topTab]);
+
+  const selectFilter = (filter: string) => {
+    setActiveFilter(filter);
+    if (filter === "Gainers") {
+      setSortBy("change24h");
+      setSortDirection("desc");
+    } else if (filter === "Losers") {
+      setSortBy("change24h");
+      setSortDirection("asc");
+    } else if (filter === "Top Volume") {
+      setSortBy("volume");
+      setSortDirection("desc");
+    } else {
+      setSortBy("last");
+      setSortDirection("desc");
+    }
+  };
+
+  const toggleFavorite = (pair: string) => {
+    setFavoritePairs((current) => current.includes(pair)
+      ? current.filter((item) => item !== pair)
+      : [...current, pair]);
+  };
+
+  const status = state.stale ? "Last known" : "Live markets";
+  const updated = state.updatedAt
+    ? new Intl.DateTimeFormat(getIntlLocale(), { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(state.updatedAt)
+    : "";
+
+  return (
+    <section className="market-explorer" aria-label={tx("ExaEarn live markets")}>
+      <div className="market-explorer-status">
+        <span className={state.stale ? "is-stale" : ""}><i />{tx(status)}</span>
+        <small>{updated ? `${tx("Updated")} ${updated}` : tx("Connecting")}</small>
+        <button type="button" onClick={state.refresh} disabled={!state.refresh}>
+          <RefreshCw size={14} />{tx("Refresh")}
+        </button>
+      </div>
+      <div className="market-explorer-tabs" role="tablist">
+        {["Market", "Favorites", "Discover"].map((tab) => (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={topTab === tab}
+            onClick={() => {
+              setTopTab(tab);
+              if (tab === "Discover") selectFilter("Gainers");
+            }}
+            key={tab}
+          >
+            {tx(tab)}
+          </button>
+        ))}
+      </div>
+      <div className="market-explorer-controls">
+        <label className="market-search">
+          <Search size={14} />
+          <input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder={tx("Search markets")} />
+        </label>
+        <label className="market-quote-filter">
+          <span>{tx("Quote")}</span>
+          <select value={quoteFilter} onChange={(event) => setQuoteFilter(event.target.value)}>
+            <option value="ALL">{tx("All")}</option>
+            {quoteAssets.map((quote) => <option value={quote} key={quote}>{quote}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="market-explorer-subtabs">
+        {["Crypto", "Spot"].map((tab) => (
+          <button type="button" aria-selected={subTab === tab} onClick={() => setSubTab(tab)} key={tab}>{tx(tab)}</button>
+        ))}
+        <a href={appUrl("/trade/futures")}>{tx("Futures")}</a>
+        <a href={appUrl("/p2p")}>{tx("P2P")}</a>
+      </div>
+      <div className="market-explorer-filters">
+        {["All", "Gainers", "Losers", "Top Volume"].map((filter) => (
+          <button type="button" className={activeFilter === filter ? "active" : ""} onClick={() => selectFilter(filter)} key={filter}>
+            {tx(filter)}
+          </button>
+        ))}
+        <button type="button" className="market-sort-direction" onClick={() => setSortDirection((direction) => direction === "asc" ? "desc" : "asc")} aria-label={tx("Toggle sort direction")}>
+          {sortDirection === "asc" ? "↑" : "↓"}
+        </button>
+      </div>
+      {state.loading && !marketPairs.length ? (
+        <MarketSkeleton />
+      ) : state.error && !marketPairs.length ? (
+        <div className="market-explorer-empty">{tx("Market data is temporarily unavailable.")}</div>
+      ) : filteredPairs.length ? (
+        filteredPairs.map((item) => {
+          const change = Number(item.price_change_percent || 0);
+          const base = item.base || item.symbol.split("/")[0] || item.symbol;
+          return (
+            <div className="market-explorer-row" key={item.symbol}>
+              <button type="button" className={`market-favorite ${item.favorite ? "active" : ""}`} onClick={() => toggleFavorite(item.symbol)} aria-label={tx(item.favorite ? "Remove favorite" : "Add favorite")}>
+                <Star size={15} />
+              </button>
+              <span className="market-asset-icon">{base.slice(0, 2)}</span>
+              <span className="market-asset-name"><strong>{item.symbol}</strong><small>{item.quote || "USDT"}</small></span>
+              <span className="market-asset-price"><strong>{formatNumber(item.last_price, { maximumFractionDigits: 8 })}</strong><small>{tx("24h volume")} {formatNumber(item.quote_volume_24h, { notation: "compact", maximumFractionDigits: 2 })}</small></span>
+              <span className={`market-asset-change ${change >= 0 ? "positive" : "negative"}`}>{formatPercent(item.price_change_percent)}</span>
+              {item.can_trade !== true ? <span className="market-reference-badge">{tx("Reference")}</span> : <span />}
+              {item.can_trade === true
+                ? <a className="market-trade-link" href={appUrl("/trade/spot")}>{tx("Trade")}<ArrowRight size={13} /></a>
+                : <span className="market-trade-link">{tx("Reference only")}</span>}
+            </div>
+          );
+        })
+      ) : (
+        <div className="market-explorer-empty">{tx("No markets found. Try clearing filters.")}</div>
+      )}
+    </section>
+  );
+}
+
 function MarketSkeleton() { return <div className="market-skeleton" aria-label={tx("Loading markets")}><i/><i/><i/><i/></div>; }
 function FeatureList({ items }: { items: string[] }) { return <div className="feature-list">{items.map(item => <span key={item}><Check size={14}/>{tx(item)}</span>)}</div>; }
 function ProductCard({ product }: { product: Product }) { const Icon = product.icon; return <article className="product-card"><div className="product-card-top"><span><Icon size={21}/></span><StatusBadge status={product.status}/></div><h3>{tx(product.title)}</h3><p>{tx(product.copy)}</p><a href={siteHref(product.href)}>{tx("Explore")}<ArrowRight size={15}/></a></article>; }
@@ -540,7 +881,167 @@ const footerGroups: Record<string, string[][]> = {
 };
 function Footer() { return <footer><div className="footer-main"><div className="footer-intro"><Logo/><p>{tx("A digital-asset exchange and financial platform for markets, money and more.")}</p><div className="social-row" aria-label={tx("ExaEarn social profiles")}>{socialProfiles.map(profile => profile.href ? <a key={profile.name} href={profile.href} rel="noreferrer" target="_blank" aria-label={tx("ExaEarn on {{name}}", { name: profile.name })} title={profile.name}><img src={profile.image} alt=""/></a> : <span key={profile.name} aria-label={tx("{{name}} profile link not configured", { name: profile.name })} title={tx("{{name}} profile link not configured", { name: profile.name })}><img src={profile.image} alt=""/></span>)}</div></div><div className="footer-groups">{Object.entries(footerGroups).map(([group,links]) => <div key={group}><strong>{tx(group)}</strong>{links.map(([label,href]) => <a key={label} href={siteHref(href)}>{tx(label)}</a>)}</div>)}</div></div><div className="footer-bottom"><span>© {new Intl.DateTimeFormat(getIntlLocale(), { year: "numeric" }).format(new Date())}{" "}{tx("ExaEarn. Product availability varies by jurisdiction.")}</span><span>{tx("Digital assets involve risk.")}</span></div></footer>; }
 
-function MarketsPage() { const state = useMarkets(); return <StandardShell><section className="page-hero"><span>{tx("EXAEARN MARKETS")}</span><h1>{tx("Explore digital-asset markets.")}</h1><p>{tx("Public market information comes from the ExaEarn Market Data API and identifies internally operated and reference sources.")}</p><a className="button button-primary" href={appUrl("/trade/spot")}>{tx("Start Trading")}<ArrowRight size={16}/></a></section><MarketsSection state={state}/></StandardShell>; }
+function MarketsPage() {
+  const state = useMarkets({ includeReference: true });
+  return (
+    <StandardShell>
+      <section className="page-hero">
+        <span>{tx("EXAEARN MARKETS")}</span>
+        <h1>{tx("Explore digital-asset markets.")}</h1>
+        <p>{tx("Public market information comes from the ExaEarn Market Data API and identifies internally operated and reference sources.")}</p>
+        <a className="button button-primary" href={appUrl("/trade/spot")}>{tx("Start Trading")}<ArrowRight size={16}/></a>
+      </section>
+      <MarketExplorer state={state}/>
+    </StandardShell>
+  );
+}
+
+function PublicConvertPageRoute() {
+  return (
+    <StandardShell>
+      <PublicConvertPage apiBaseUrl={API_BASE} appUrl={appUrl}/>
+    </StandardShell>
+  );
+}
+
+function PublicEarnPageRoute({ routePath = "/earn" }: { routePath?: string }) {
+  return (
+    <StandardShell>
+      <PublicEarnPage apiBaseUrl={API_BASE} appUrl={appUrl} siteHref={siteHref} routePath={routePath}/>
+    </StandardShell>
+  );
+}
+
+function PublicExaAiPageRoute({ routePath = "/exaai" }: { routePath?: string }) {
+  return (
+    <StandardShell>
+      <PublicExaAiPage apiBaseUrl={API_BASE} appUrl={appUrl} siteHref={siteHref} routePath={routePath}/>
+    </StandardShell>
+  );
+}
+
+function PublicExaCardPageRoute() {
+  return (
+    <StandardShell>
+      <PublicExaCardPage apiBaseUrl={API_BASE} appUrl={appUrl} siteHref={siteHref}/>
+    </StandardShell>
+  );
+}
+
+function PublicExaPayPageRoute({ routePath = "/exapay" }: { routePath?: string }) {
+  return (
+    <StandardShell>
+      <PublicExaPayPage apiBaseUrl={API_BASE} appUrl={appUrl} siteHref={siteHref} routePath={routePath}/>
+    </StandardShell>
+  );
+}
+
+function PublicRewardsPageRoute() {
+  return (
+    <StandardShell>
+      <PublicRewardsPage apiBaseUrl={API_BASE} appUrl={appUrl}/>
+    </StandardShell>
+  );
+}
+
+function PublicGiftCardsPageRoute() {
+  return (
+    <StandardShell>
+      <PublicGiftCardsPage apiBaseUrl={API_BASE} appUrl={appUrl}/>
+    </StandardShell>
+  );
+}
+
+function PublicCopyTradingPageRoute({ routePath }: { routePath?: string }) {
+  const traderId = routePath?.startsWith("/copy-trading/traders/")
+    ? routePath.slice("/copy-trading/traders/".length).split("/")[0]
+    : new URLSearchParams(window.location.search).get("traderId") || undefined;
+  return (
+    <StandardShell>
+      <PublicCopyTradingPage apiBaseUrl={API_BASE} appUrl={appUrl} traderId={traderId}/>
+    </StandardShell>
+  );
+}
+
+function PublicP2PPageRoute() {
+  return (
+    <StandardShell>
+      <PublicP2PPage apiBaseUrl={API_BASE} appUrl={appUrl}/>
+    </StandardShell>
+  );
+}
+
+function PublicBillPaymentsPageRoute() {
+  return (
+    <StandardShell>
+      <PublicBillPaymentsPage />
+    </StandardShell>
+  );
+}
+
+function PublicAffiliatePageRoute() {
+  return (
+    <StandardShell>
+      <PublicAffiliatePage appUrl={appUrl}/>
+    </StandardShell>
+  );
+}
+
+function PublicExaTokenPageRoute() {
+  return (
+    <StandardShell>
+      <PublicExaTokenPage appUrl={appUrl}/>
+    </StandardShell>
+  );
+}
+
+function PublicExaSkillsPageRoute({ routePath }: { routePath: string }) {
+  return (
+    <StandardShell>
+      <PublicExaSkillsPage apiBaseUrl={API_BASE} appUrl={appUrl} routePath={routePath}/>
+    </StandardShell>
+  );
+}
+
+function PublicAgriculturePageRoute({ routePath }: { routePath: string }) {
+  return (
+    <StandardShell>
+      <PublicAgriculturePage apiBaseUrl={API_BASE} appUrl={appUrl} routePath={routePath}/>
+    </StandardShell>
+  );
+}
+
+function PublicCrowdfundingPageRoute({ routePath }: { routePath: string }) {
+  return (
+    <StandardShell>
+      <PublicCrowdfundingPage apiBaseUrl={API_BASE} appUrl={appUrl} routePath={routePath}/>
+    </StandardShell>
+  );
+}
+
+function PublicNFTPageRoute({ routePath }: { routePath: string }) {
+  return (
+    <StandardShell>
+      <PublicNFTPage apiBaseUrl={API_BASE} appUrl={appUrl} routePath={routePath}/>
+    </StandardShell>
+  );
+}
+
+function PublicGamingPageRoute() {
+  return (
+    <StandardShell>
+      <PublicGamingPage appUrl={appUrl}/>
+    </StandardShell>
+  );
+}
+
+function PublicBuyCryptoPageRoute() {
+  return (
+    <StandardShell>
+      <PublicBuyCryptoPage apiBaseUrl={API_BASE} appUrl={appUrl} siteHref={siteHref}/>
+    </StandardShell>
+  );
+}
 
 function ProductPage({ data }: { data: (typeof productPages)[string] }) { return <StandardShell><section className="page-hero product-page-hero"><StatusBadge status={data.status}/><span>{tx(data.eyebrow)}</span><h1>{tx(data.title)}</h1><p>{tx(data.copy)}</p><a className="button button-primary" href={siteHref(data.href)}>{tx(data.action)}<ArrowRight size={16}/></a></section><section className="page-points">{data.points.map(item => <div key={item}><Check size={18}/><strong>{tx(item)}</strong></div>)}</section><section className="page-disclosure"><ShieldCheck size={21}/><div><strong>{tx("Availability and risk")}</strong><p>{tx("Features are enabled server-side based on product status, account eligibility, jurisdiction, providers and operational controls. Nothing on this page guarantees availability or financial performance.")}</p></div></section></StandardShell>; }
 
@@ -582,13 +1083,85 @@ function StandardShell({ children }: { children: ReactNode }) { return <><Header
 
 function setPageMetadata(path: string) {
   const language = normalizeLanguage(i18n.resolvedLanguage) || "en";
-  const metadataPath = path.startsWith("/markets/") ? "/markets" : path;
+  const metadataPath = path.startsWith("/markets/")
+    ? "/markets"
+    : path.startsWith("/earn/")
+      ? "/earn"
+      : path.startsWith("/exaai/")
+        ? "/exaai"
+        : path.startsWith("/exapay/")
+          ? "/exapay"
+          : path;
   const page = siteMetadata.pages.find((entry) => entry.path === metadataPath);
-  const title = page
-    ? page.path === "/" ? tx(page.title) : `${tx(page.title)} | ExaEarn`
-    : `${tx("Page not found.")} | ExaEarn`;
+  const title = path === "/p2p"
+    ? "ExaEarn P2P — Buy and Sell Crypto"
+    : path === "/gaming" || path === "/games"
+      ? "ExaEarn Web3 Gaming — Discover Blockchain Games & Digital Assets"
+    : path === "/nft" || path.startsWith("/nft/")
+      ? "ExaEarn NFT Marketplace — Discover, Collect & Create"
+    : path === "/crowdfunding" || path.startsWith("/crowdfunding/")
+      ? "ExaEarn Crowdfunding — Discover Projects & Support Ideas"
+    : path === "/agriculture" || path.startsWith("/agriculture/")
+      ? "ExaEarn AgriTech — Agriculture & Real-World Asset Tokenization"
+    : path === "/exaskills" || path.startsWith("/exaskills/")
+      ? "ExaSkills — Learn, Build & Grow | ExaEarn"
+    : path === "/exatoken"
+      ? "ExaToken (EXA) — The Native Token of ExaEarn"
+    : path === "/affiliate"
+      ? "ExaEarn Affiliate Programme | Partners & Commissions"
+    : path === "/bill-payment"
+      ? "Pay Bills, Buy Airtime & Mobile Data | ExaEarn"
+    : path === "/buy-crypto"
+      ? "Buy & Sell Cryptocurrency | ExaEarn"
+    : path === "/convert"
+      ? "Convert Cryptocurrency | ExaEarn"
+      : path.startsWith("/earn")
+        ? "Earn Crypto Rewards & Staking | ExaEarn"
+        : path.startsWith("/exaai")
+          ? "ExaAI — Intelligent Crypto Trading & Automation | ExaEarn"
+          : path === "/exacard"
+              ? "ExaCard — Virtual & Physical Crypto Cards | ExaEarn"
+              : path.startsWith("/exapay")
+                ? "ExaPay — Digital Payments & Money Transfers | ExaEarn"
+                : path === "/rewards"
+                  ? "ExaEarn Rewards Hub — Campaigns, Tasks & Rewards"
+                : page
+            ? page.path === "/" ? tx(page.title) : `${tx(page.title)} | ExaEarn`
+            : `${tx("Page not found.")} | ExaEarn`;
   document.title = title;
-  const description = tx(page?.description || "Explore supported ExaEarn products and services.");
+  const description = path === "/p2p"
+    ? "Compare live peer-to-peer cryptocurrency advertisements from eligible ExaEarn merchants using available local payment methods."
+    : path === "/gaming" || path === "/games"
+      ? "Explore ExaEarn Web3 Gaming status, gaming assets, rewards and authenticated gaming access."
+    : path === "/nft" || path.startsWith("/nft/")
+      ? "Explore confirmed ExaEarn NFT collections and moderated active listings through the public NFT marketplace."
+    : path === "/crowdfunding" || path.startsWith("/crowdfunding/")
+      ? "Discover published ExaEarn crowdfunding campaigns, review funding terms and explore responsible project support."
+    : path === "/agriculture" || path.startsWith("/agriculture/")
+      ? "Explore verified agricultural projects, evidence-led participation controls and ExaEarn AgriTech transparency."
+    : path === "/exaskills" || path.startsWith("/exaskills/")
+      ? "Explore published ExaSkills courses, learning categories, course details and certificate verification through ExaEarn."
+    : path === "/exatoken"
+      ? "Explore ExaToken's pre-launch status, proposed tokenomics and verified contract source information."
+    : path === "/affiliate"
+      ? "Explore the ExaEarn Affiliate Programme, verified commission arrangements, partnership benefits and authenticated application flow."
+    : path === "/bill-payment"
+      ? "Explore ExaEarn bill-payment services, check live provider availability and review secure payment steps for supported everyday bills."
+    : path === "/buy-crypto"
+      ? "Buy or sell supported cryptocurrency through ExaEarn's clear, capability-driven purchase experience."
+    : path === "/convert"
+      ? "Exchange supported digital assets through ExaEarn's clear, protected Convert experience."
+      : path.startsWith("/earn")
+        ? "Explore supported cryptocurrency earning and staking products through ExaEarn."
+        : path.startsWith("/exaai")
+          ? "Explore governed AI-assisted trading strategies and automation through ExaEarn."
+          : path === "/exacard"
+            ? "Explore ExaCard virtual and physical card products, eligibility and supported controls."
+            : path.startsWith("/exapay")
+              ? "Explore ExaPay digital payments, money transfers, merchant services, bills and supported payment experiences."
+              : path === "/rewards"
+                ? "Explore verified ExaEarn reward activities, programme terms and authenticated reward experiences."
+              : tx(page?.description || "Explore supported ExaEarn products and services.");
   document.querySelector('meta[name="description"]')?.setAttribute("content", description);
   document.querySelector('meta[property="og:title"]')?.setAttribute("content", title);
   document.querySelector('meta[property="og:description"]')?.setAttribute("content", description);
@@ -627,6 +1200,24 @@ function App() {
   if (path === "/") return <HomePage/>;
   if (path === "/more") return <MorePage/>;
   if (path === "/markets" || path.startsWith("/markets/")) return <MarketsPage/>;
+  if (path === "/convert") return <PublicConvertPageRoute/>;
+  if (path === "/buy-crypto") return <PublicBuyCryptoPageRoute/>;
+  if (path === "/earn" || path.startsWith("/earn/")) return <PublicEarnPageRoute routePath={path}/>;
+  if (path === "/exaai" || path.startsWith("/exaai/")) return <PublicExaAiPageRoute routePath={path}/>;
+  if (path === "/exacard") return <PublicExaCardPageRoute/>;
+  if (path === "/exapay" || path.startsWith("/exapay/")) return <PublicExaPayPageRoute routePath={path}/>;
+  if (path === "/rewards") return <PublicRewardsPageRoute/>;
+  if (path === "/gift-cards") return <PublicGiftCardsPageRoute />;
+  if (path === "/copy-trading" || path.startsWith("/copy-trading/")) return <PublicCopyTradingPageRoute routePath={path}/>;
+  if (path === "/p2p") return <PublicP2PPageRoute/>;
+  if (path === "/bill-payment") return <PublicBillPaymentsPageRoute />;
+  if (path === "/affiliate") return <PublicAffiliatePageRoute />;
+  if (path === "/exatoken") return <PublicExaTokenPageRoute />;
+  if (path === "/exaskills" || path.startsWith("/exaskills/")) return <PublicExaSkillsPageRoute routePath={path}/>;
+  if (path === "/agriculture" || path.startsWith("/agriculture/")) return <PublicAgriculturePageRoute routePath={path}/>;
+  if (path === "/crowdfunding" || path.startsWith("/crowdfunding/")) return <PublicCrowdfundingPageRoute routePath={path}/>;
+  if (path === "/nft" || path.startsWith("/nft/")) return <PublicNFTPageRoute routePath={path}/>;
+  if (path === "/gaming" || path === "/games") return <PublicGamingPageRoute />;
   if (path === "/products") return <ProductsPage/>;
   if (path === "/roadmap") return <RoadmapPage/>;
   if (path === "/institutional") return <InstitutionalPage/>;

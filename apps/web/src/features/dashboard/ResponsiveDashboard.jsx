@@ -350,7 +350,7 @@ function ResponsiveDashboard({
           <header className="rd-section-head"><div><span>Trade Smarter</span><h2>Intelligence and automation</h2></div></header>
           <div className="rd-card-grid three">
             <button type="button" onClick={onAiAssistantOpen || (() => go("aiAssistant"))}><Bot size={20} /><strong>ExaAI</strong><small>Market intelligence and strategy assistance.</small><ArrowRight size={15} /></button>
-            <button type="button" onClick={() => go("more")}><Copy size={20} /><strong>Copy Trading</strong><small>Discover eligible trading strategies.</small><ArrowRight size={15} /></button>
+            <button type="button" onClick={() => go("copyTrading")}><Copy size={20} /><strong>Copy Trading</strong><small>Discover eligible trading strategies.</small><ArrowRight size={15} /></button>
             <button type="button" onClick={() => go("trade")}><BarChart3 size={20} /><strong>Spot & Futures</strong><small>Open the professional trading workspace.</small><ArrowRight size={15} /></button>
           </div>
         </section>

@@ -16,6 +16,9 @@ export type NearbyHistoryItem = {
 };
 export type NearbyConnectionState = "disconnected" | "connecting" | "connected" | "failed";
 export type NearbyDeviceAdapter = {
+  getCapabilities: () => Promise<Record<string, unknown>>;
+  startAdvertising: () => Promise<boolean>;
+  stopAdvertising: () => boolean;
   discoverDevices: () => Promise<NearbyDevice[]>;
   requestBluetoothPermission: () => Promise<{ granted: boolean; status: "granted" | "denied" | "unsupported"; message: string }>;
   connectToDevice: (deviceId: string) => Promise<NearbyConnectionState>;
@@ -37,6 +40,18 @@ export function createNearbyDeviceAdapter(): NearbyDeviceAdapter {
     onVerifiedEnvelope: () => undefined,
   });
   return {
+    async getCapabilities() {
+      try { return await getTransport().capabilities(); }
+      catch { return { platform: Platform.OS, bleAvailable: false, centralAvailable: false, peripheralAvailable: false }; }
+    },
+    async startAdvertising() {
+      try { await getTransport().advertise(); return true; }
+      catch { return false; }
+    },
+    stopAdvertising() {
+      try { return getTransport().stopAdvertising(); }
+      catch { return false; }
+    },
     async discoverDevices() {
       let found;
       try { found = await getTransport().discover(6000); } catch { return []; }

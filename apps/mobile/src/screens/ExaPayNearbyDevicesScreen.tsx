@@ -218,6 +218,8 @@ export default function ExaPayNearbyDevicesScreen({
   const [isConnecting, setIsConnecting] = useState(false);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isAdvertising, setIsAdvertising] = useState(false);
+  const [advertisingStatus, setAdvertisingStatus] = useState("");
   const [authenticatedReference, setAuthenticatedReference] = useState("");
   const [discoveryError, setDiscoveryError] = useState("");
   const [permissionNote, setPermissionNote] = useState("");
@@ -291,10 +293,33 @@ export default function ExaPayNearbyDevicesScreen({
   }
 
   function disconnect() {
+    if (isAdvertising) {
+      nearby.stopAdvertising();
+      setIsAdvertising(false);
+      setAdvertisingStatus("");
+    }
     setConnectionState(nearby.disconnect());
     setConnectedDeviceId("");
     setAuthenticatedReference("");
     setActionError("");
+  }
+
+  async function toggleAdvertising() {
+    if (isAdvertising) {
+      nearby.stopAdvertising();
+      setIsAdvertising(false);
+      setAdvertisingStatus("BLE advertising stopped.");
+      return;
+    }
+    setIsAdvertising(true);
+    setAdvertisingStatus("Starting native BLE advertising...");
+    const started = await nearby.startAdvertising();
+    if (!started) {
+      setIsAdvertising(false);
+      setAdvertisingStatus("This device cannot advertise a compatible BLE peripheral, or the native development build is unavailable.");
+    } else {
+      setAdvertisingStatus("Advertising as an ExaPay BLE peripheral. Signed protocol verification is still required.");
+    }
   }
 
   function openIncomingConfirmation() {
@@ -421,6 +446,21 @@ export default function ExaPayNearbyDevicesScreen({
               SIMUSDT simulation only. Nearby discovery uses native Bluetooth in a development build; discovered devices remain unverified until signed payment evidence is validated.
             </Text>
           </View>
+
+          <AnimatedPressable
+            style={styles.qrFallback}
+            onPress={() => void toggleAdvertising()}
+            disabled={isAdvertising && isDiscovering}
+            accessibilityLabel={isAdvertising ? "Stop receive advertising" : "Receive by native Bluetooth"}
+          >
+            {isAdvertising
+              ? <Ionicons name="stop-circle-outline" size={16} color="#bda9ef" />
+              : <Ionicons name="bluetooth-outline" size={16} color="#bda9ef" />}
+            <Text style={styles.qrFallbackText}>
+              {isAdvertising ? "Stop BLE advertising" : "Receive by Bluetooth"}
+            </Text>
+          </AnimatedPressable>
+          {advertisingStatus ? <Text style={styles.permissionNote}>{advertisingStatus}</Text> : null}
 
           <View style={styles.sectionHeader}>
             <View>

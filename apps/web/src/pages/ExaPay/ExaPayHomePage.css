@@ -25,6 +25,7 @@
 }
 
 .exapay-home__header,
+.exapay-home__back,
 .exapay-home__brand,
 .exapay-home__title-line,
 .exapay-home__balance-top,
@@ -41,7 +42,21 @@
 
 .exapay-home__header {
   justify-content: space-between;
+  gap: 12px;
   margin-bottom: 34px;
+}
+
+.exapay-home__back {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--exa-pay-border);
+  border-radius: 13px;
+  background: var(--exa-pay-surface);
+  color: #c3ccd7;
+  cursor: pointer;
 }
 
 .exapay-home__brand {
@@ -318,8 +333,8 @@
   margin: 8px 0 0;
   color: #f3f5f8;
   font-family: "Sora", sans-serif;
-  font-size: 25px;
-  font-weight: 600;
+  font-size: 21px;
+  font-weight: 500;
   letter-spacing: -0.04em;
 }
 
@@ -724,7 +739,7 @@
 
   .exapay-home__balance-amount {
     gap: 4px;
-    font-size: 22px;
+    font-size: 19px;
   }
 
   .exapay-home__balance-amount span {

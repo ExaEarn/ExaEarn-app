@@ -111,6 +111,7 @@ function AuthProvider({ children }) {
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState("");
   const [authReady, setAuthReady] = useState(false);
+  const [supportWidgetHidden, setSupportWidgetHidden] = useState(true);
 
   const apiBaseUrl = getApiBaseUrl();
   const demoAuthEnabled = isDemoAuthEnabled();
@@ -151,7 +152,7 @@ function AuthProvider({ children }) {
       }
       const requestUrl = `${normalizedBase}${normalizedPath}`;
 
-      const { headers: optionHeaders, timeoutMs = localApiPreview ? 5000 : (apiBaseUrl.includes("127.0.0.1") || apiBaseUrl.includes("localhost") ? 60000 : 15000), signal: externalSignal, ...restOptions } = options || {};
+      const { headers: optionHeaders, timeoutMs = localApiPreview ? 30000 : (apiBaseUrl.includes("127.0.0.1") || apiBaseUrl.includes("localhost") ? 60000 : 15000), signal: externalSignal, ...restOptions } = options || {};
       const method = String(restOptions.method || "GET").toUpperCase();
 
       const headers = {
@@ -274,7 +275,7 @@ function AuthProvider({ children }) {
         const payload = await request("/api/login", {
           method: "POST",
           body: JSON.stringify({ email, password, two_factor_code: twoFactorCode || undefined }),
-          timeoutMs: localApiPreview ? 4000 : 45000,
+          timeoutMs: localApiPreview ? 30000 : 45000,
         });
 
         const succeeded = payload.success === true || payload.status === "success";
@@ -342,7 +343,7 @@ function AuthProvider({ children }) {
                 }
               : {}),
           }),
-          timeoutMs: localApiPreview ? 4000 : 45000,
+          timeoutMs: localApiPreview ? 30000 : 45000,
         });
 
         return {
@@ -404,7 +405,7 @@ function AuthProvider({ children }) {
             referral_code: referralCode || undefined,
             dashboard_preferences: dashboardPreferences || undefined,
           }),
-          timeoutMs: localApiPreview ? 4000 : 45000,
+          timeoutMs: localApiPreview ? 30000 : 45000,
         });
 
         const succeeded = payload.success === true || payload.status === "success";
@@ -446,6 +447,67 @@ function AuthProvider({ children }) {
     [apiBaseUrl, demoAuthEnabled, localApiPreview, request]
   );
 
+  const forgotPassword = useCallback(
+    async (email) => {
+      setAuthError("");
+      setAuthLoading(true);
+      try {
+        const payload = await request("/api/forgot-password", {
+          method: "POST",
+          body: JSON.stringify({ email: email.trim().toLowerCase() }),
+          timeoutMs: localApiPreview ? 15000 : 45000,
+        });
+        const succeeded = payload.status === "ok" || payload.status === "success" || payload.success === true;
+        if (!succeeded) {
+          const message = payload.message || "Unable to send reset instructions.";
+          setAuthError(message);
+          return { success: false, message };
+        }
+        return { success: true };
+      } catch (error) {
+        const message = error.message || "Unable to send reset instructions.";
+        setAuthError(message);
+        return { success: false, message };
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [localApiPreview, request]
+  );
+
+  const resetPassword = useCallback(
+    async ({ email, token: resetToken, password, passwordConfirmation }) => {
+      setAuthError("");
+      setAuthLoading(true);
+      try {
+        const payload = await request("/api/reset-password", {
+          method: "POST",
+          body: JSON.stringify({
+            email: email.trim().toLowerCase(),
+            token: resetToken.trim(),
+            password,
+            password_confirmation: passwordConfirmation,
+          }),
+          timeoutMs: localApiPreview ? 15000 : 45000,
+        });
+        const succeeded = payload.status === "ok" || payload.status === "success" || payload.success === true;
+        if (!succeeded) {
+          const message = payload.message || "Unable to reset your password.";
+          setAuthError(message);
+          return { success: false, message };
+        }
+        return { success: true };
+      } catch (error) {
+        const message = error.message || "Unable to reset your password.";
+        setAuthError(message);
+        return { success: false, message };
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [localApiPreview, request]
+  );
+
   const logout = useCallback(async () => {
     try {
       await request("/api/logout", { method: "POST" });
@@ -464,6 +526,7 @@ function AuthProvider({ children }) {
       setUser,
       token,
       setToken,
+      setAuthReady,
       authReady,
       authLoading,
       authError,
@@ -473,11 +536,14 @@ function AuthProvider({ children }) {
       login,
       checkAccountAvailability,
       register,
+      forgotPassword,
+      resetPassword,
       logout,
       isGoogleAuthLoading,
       googleAuthError,
       isGoogleConfigured,
       startGoogleLogin,
+      setSupportWidgetHidden,
     }),
     [
       user,
@@ -491,15 +557,18 @@ function AuthProvider({ children }) {
       login,
       checkAccountAvailability,
       register,
+      forgotPassword,
+      resetPassword,
       logout,
       isGoogleAuthLoading,
       googleAuthError,
       isGoogleConfigured,
       startGoogleLogin,
+      setSupportWidgetHidden,
     ]
   );
 
-  return <AuthContext.Provider value={value}>{children}<SupportWidget request={request} user={user} /></AuthContext.Provider>;
+  return <AuthContext.Provider value={value}>{children}<SupportWidget request={request} user={user} hidden={supportWidgetHidden} /></AuthContext.Provider>;
 }
 
 function useAuth() {

@@ -1,4 +1,11 @@
 {
+    "typescript.tsdk": "node_modules/typescript/lib",
+    "typescript.enablePromptUseWorkspaceTsdk": true,
+    "tailwindCSS.lint.suggestCanonicalClasses": "ignore",
+    "tailwindCSS.experimental.configFile": {
+        "apps/web/src/styles/index.css": "apps/web/src/**",
+        "apps/admin/src/styles/index.css": "apps/admin/src/**"
+    },
     "files.watcherExclude": {
         "**/.git/objects/**": true,
         "**/.git/subtree-cache/**": true,

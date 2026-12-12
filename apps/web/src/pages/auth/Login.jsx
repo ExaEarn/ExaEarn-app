@@ -5,13 +5,13 @@ import { useLanguage } from "../../context/LanguageContext.jsx";
 import { ExaAuthShell, ExaButton, ExaField } from "../../components/ui";
 import SmartAccessLogin from "./SmartAccessLogin.jsx";
 
-function Login({ onSuccess, onCreateAccount, onForgotPassword, onNeedHelp }) {
+function Login({ onSuccess, onCreateAccount, onForgotPassword, onOfflinePay }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginMessage, setLoginMessage] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
-  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [showPasswordForm, setShowPasswordForm] = useState(true);
   const [requiresTwoFactor, setRequiresTwoFactor] = useState(false);
   const [twoFactorCode, setTwoFactorCode] = useState("");
   const googleLoginStarted = useRef(false);
@@ -53,15 +53,13 @@ function Login({ onSuccess, onCreateAccount, onForgotPassword, onNeedHelp }) {
         onPassword={() => setShowPasswordForm(true)}
         onCreateAccount={onCreateAccount}
         onForgotPassword={onForgotPassword}
+        onOfflinePay={onOfflinePay}
       />
     );
   }
 
   return (
     <ExaAuthShell title={t("auth.loginTitle")} subtitle={t("auth.loginSubtitle")}>
-      <button type="button" onClick={() => setShowPasswordForm(false)} className="exa-focusable mb-4 inline-flex min-h-9 items-center gap-1 text-xs font-medium text-emerald-300 hover:text-emerald-200">
-        <span aria-hidden="true">←</span> Back to Smart Access
-      </button>
       <form onSubmit={handleSubmit} className="space-y-4">
         {requiresTwoFactor ? (
           <>
@@ -143,6 +141,15 @@ function Login({ onSuccess, onCreateAccount, onForgotPassword, onNeedHelp }) {
       {loginMessage ? <p className="mt-3 text-xs text-[var(--exa-text-muted)]">{loginMessage}</p> : null}
       {authError ? <p className="mt-3 rounded-2xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{authError}</p> : null}
 
+      <div className="mt-5 border-t border-[var(--exa-border-subtle)] pt-4">
+        <button type="button" onClick={() => setShowPasswordForm(false)} aria-label="Open Smart Access and Offline ExaPay" className="exa-focusable flex min-h-[76px] w-full items-center gap-3 rounded-2xl border border-[var(--exa-border-active)] bg-[var(--exa-gold-surface)] px-4 py-3 text-left transition hover:bg-[var(--exa-surface-hover)]">
+          <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[var(--exa-border-active)] text-[var(--exa-gold)]">◈</span>
+          <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-[var(--exa-gold)]">Smart Access <span className="text-[var(--exa-text-muted)]">·</span> Offline ExaPay</span><span className="mt-1 block text-xs leading-5 text-[var(--exa-text-muted)]">Use your enrolled passcode or open offline ExaPay tools.</span></span>
+          <span aria-hidden="true" className="text-lg text-[var(--exa-text-muted)]">›</span>
+        </button>
+      </div>
+
+
       <div className="my-6 flex items-center gap-3 text-xs text-[var(--exa-text-disabled)]">
         <div className="h-px flex-1 bg-[var(--exa-border-subtle)]" />
         {t("common.or")}
@@ -174,15 +181,6 @@ function Login({ onSuccess, onCreateAccount, onForgotPassword, onNeedHelp }) {
         <ExaButton type="button" variant="secondary" onClick={onCreateAccount} className="w-full">
           {t("auth.createAccount")}
         </ExaButton>
-        <p className="text-center text-xs text-[var(--exa-text-muted)]">
-          <button
-            type="button"
-            onClick={onNeedHelp}
-            className="font-semibold text-[var(--exa-gold-light)] underline decoration-[var(--exa-gold)]/40 underline-offset-4 transition hover:text-white exa-focusable"
-          >
-            {t("auth.needHelp")}
-          </button>
-        </p>
       </div>
     </ExaAuthShell>
   );

@@ -29,6 +29,21 @@ class BlockchainService
         return $this->getOrFail('/health');
     }
 
+    public function previewExaLaunch(array $payload): array
+    {
+        return $this->postOrFail('/launchpad/preview', $payload);
+    }
+
+    public function exaLaunchProtocols(): array
+    {
+        return $this->getOrFail('/launchpad/protocols');
+    }
+
+    public function previewExaLaunchToken(array $payload): array
+    {
+        return $this->postOrFail('/launchpad/token-factory/preview', $payload);
+    }
+
     public function generateDepositAddress(int $userId, string $currency, string $network): array
     {
         return $this->postOrFail('/addresses/generate', [

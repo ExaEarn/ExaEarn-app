@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'enabled' => (bool) env('MERCHANT_APPLICATION_ENABLED', false),
+    'self_service_enabled' => (bool) env('MERCHANT_SELF_SERVICE_ENABLED', false),
+    'express_upgrades_enabled' => (bool) env('MERCHANT_EXPRESS_UPGRADES_ENABLED', false),
+    'block_trade_upgrades_enabled' => (bool) env('MERCHANT_BLOCK_TRADE_UPGRADES_ENABLED', false),
+    'institutional_applications_enabled' => (bool) env('MERCHANT_INSTITUTIONAL_APPLICATIONS_ENABLED', false),
+    'collateral_enabled' => (bool) env('MERCHANT_COLLATERAL_ENABLED', false),
+    'automated_eligibility_enabled' => (bool) env('MERCHANT_AUTOMATED_ELIGIBILITY_ENABLED', false),
+    'continuous_monitoring_enabled' => (bool) env('MERCHANT_CONTINUOUS_MONITORING_ENABLED', false),
+    'enhanced_due_diligence_enabled' => (bool) env('MERCHANT_ENHANCED_DUE_DILIGENCE_ENABLED', false),
+    'external_provider_enabled' => (bool) env('MERCHANT_EXTERNAL_PROVIDER_ENABLED', false),
+    'policies' => [
+        'P2P' => [
+            'minimum_account_age_days' => max(0, (int) env('MERCHANT_P2P_MIN_ACCOUNT_AGE_DAYS', 0)),
+            'minimum_completed_orders' => max(0, (int) env('MERCHANT_P2P_MIN_COMPLETED_ORDERS', 0)),
+            'minimum_completion_rate' => max(0, min(100, (int) env('MERCHANT_P2P_MIN_COMPLETION_RATE', 0))),
+            'maximum_cancellation_rate' => max(0, min(100, (int) env('MERCHANT_P2P_MAX_CANCELLATION_RATE', 100))),
+            'maximum_dispute_rate' => max(0, min(100, (int) env('MERCHANT_P2P_MAX_DISPUTE_RATE', 100))),
+            'minimum_kyc_level' => max(0, (int) env('MERCHANT_P2P_MIN_KYC_LEVEL', 1)),
+            'requires_kyb' => false,
+            'approved_capabilities' => ['P2P_AD_CREATE', 'P2P_AD_EDIT', 'P2P_AD_PUBLISH', 'P2P_BUY_ORDERS', 'P2P_SELL_ORDERS'],
+        ],
+        'EXPRESS' => [
+            'minimum_account_age_days' => max(0, (int) env('MERCHANT_EXPRESS_MIN_ACCOUNT_AGE_DAYS', 0)),
+            'minimum_completed_orders' => max(0, (int) env('MERCHANT_EXPRESS_MIN_COMPLETED_ORDERS', 0)),
+            'minimum_completion_rate' => max(0, min(100, (int) env('MERCHANT_EXPRESS_MIN_COMPLETION_RATE', 0))),
+            'maximum_cancellation_rate' => max(0, min(100, (int) env('MERCHANT_EXPRESS_MAX_CANCELLATION_RATE', 100))),
+            'maximum_dispute_rate' => max(0, min(100, (int) env('MERCHANT_EXPRESS_MAX_DISPUTE_RATE', 100))),
+            'minimum_kyc_level' => max(0, (int) env('MERCHANT_EXPRESS_MIN_KYC_LEVEL', 1)),
+            'requires_kyb' => false,
+            'approved_capabilities' => ['EXPRESS_PARTICIPATION', 'EXPRESS_AUTO_MATCHING'],
+        ],
+        'BLOCK_TRADE' => [
+            'minimum_account_age_days' => max(0, (int) env('MERCHANT_BLOCK_TRADE_MIN_ACCOUNT_AGE_DAYS', 0)),
+            'minimum_completed_orders' => max(0, (int) env('MERCHANT_BLOCK_TRADE_MIN_COMPLETED_ORDERS', 0)),
+            'minimum_completion_rate' => max(0, min(100, (int) env('MERCHANT_BLOCK_TRADE_MIN_COMPLETION_RATE', 0))),
+            'maximum_cancellation_rate' => max(0, min(100, (int) env('MERCHANT_BLOCK_TRADE_MAX_CANCELLATION_RATE', 100))),
+            'maximum_dispute_rate' => max(0, min(100, (int) env('MERCHANT_BLOCK_TRADE_MAX_DISPUTE_RATE', 100))),
+            'minimum_kyc_level' => max(0, (int) env('MERCHANT_BLOCK_TRADE_MIN_KYC_LEVEL', 1)),
+            'requires_kyb' => false,
+            'approved_capabilities' => ['BLOCK_TRADE_AD_CREATE', 'BLOCK_TRADE_EXECUTION', 'BLOCK_TRADE_RFQ_RESPONSE'],
+        ],
+        'INSTITUTIONAL' => [
+            'minimum_account_age_days' => max(0, (int) env('MERCHANT_INSTITUTIONAL_MIN_ACCOUNT_AGE_DAYS', 0)),
+            'minimum_completed_orders' => max(0, (int) env('MERCHANT_INSTITUTIONAL_MIN_COMPLETED_ORDERS', 0)),
+            'minimum_completion_rate' => max(0, min(100, (int) env('MERCHANT_INSTITUTIONAL_MIN_COMPLETION_RATE', 0))),
+            'maximum_cancellation_rate' => max(0, min(100, (int) env('MERCHANT_INSTITUTIONAL_MAX_CANCELLATION_RATE', 100))),
+            'maximum_dispute_rate' => max(0, min(100, (int) env('MERCHANT_INSTITUTIONAL_MAX_DISPUTE_RATE', 100))),
+            'minimum_kyc_level' => max(0, (int) env('MERCHANT_INSTITUTIONAL_MIN_KYC_LEVEL', 1)),
+            'requires_kyb' => true,
+            'approved_capabilities' => ['INSTITUTIONAL_SETTLEMENT', 'BLOCK_TRADE_EXECUTION', 'BLOCK_TRADE_RFQ_RESPONSE'],
+        ],
+        'EXTERNAL_PROVIDER' => [
+            'minimum_account_age_days' => max(0, (int) env('MERCHANT_EXTERNAL_PROVIDER_MIN_ACCOUNT_AGE_DAYS', 0)),
+            'minimum_completed_orders' => max(0, (int) env('MERCHANT_EXTERNAL_PROVIDER_MIN_COMPLETED_ORDERS', 0)),
+            'minimum_completion_rate' => max(0, min(100, (int) env('MERCHANT_EXTERNAL_PROVIDER_MIN_COMPLETION_RATE', 0))),
+            'maximum_cancellation_rate' => max(0, min(100, (int) env('MERCHANT_EXTERNAL_PROVIDER_MAX_CANCELLATION_RATE', 100))),
+            'maximum_dispute_rate' => max(0, min(100, (int) env('MERCHANT_EXTERNAL_PROVIDER_MAX_DISPUTE_RATE', 100))),
+            'minimum_kyc_level' => max(0, (int) env('MERCHANT_EXTERNAL_PROVIDER_MIN_KYC_LEVEL', 1)),
+            'requires_kyb' => true,
+            'approved_capabilities' => ['EXTERNAL_LIQUIDITY_PROVIDER', 'INSTITUTIONAL_SETTLEMENT'],
+        ],
+    ],
+];

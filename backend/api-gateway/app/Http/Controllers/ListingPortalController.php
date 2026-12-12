@@ -161,7 +161,7 @@ class ListingPortalController extends Controller
     {
         $application = $this->accessibleApplication($request, $reference);
         $payload = $request->validate([
-            'document_type' => ['required', 'string', 'in:WHITEPAPER,LEGAL_OPINION,INCORPORATION,CONTRACT_AUDIT,TOKENOMICS,VESTING,TEAM_VERIFICATION,TECHNICAL_DOCUMENTATION,LIQUIDITY_AGREEMENT,OTHER'],
+            'document_type' => ['required', 'string', 'in:TOKEN_LOGO,WHITEPAPER,LEGAL_OPINION,INCORPORATION,CONTRACT_AUDIT,TOKENOMICS,VESTING,TEAM_VERIFICATION,TECHNICAL_DOCUMENTATION,LIQUIDITY_AGREEMENT,OTHER'],
             'file' => ['required', 'file', 'max:'.config('listing.documents.max_size_kb'), 'mimes:pdf,png,jpg,jpeg'],
         ]);
 

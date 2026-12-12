@@ -41,12 +41,28 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(\App\Services\ExaPay\Offline\OfflineIssuerSigningProvider::class, \App\Services\ExaPay\Offline\ConfiguredOpenSslIssuerSigningProvider::class);
+        $this->app->bind(\App\Services\ExaPay\Offline\ExaPayKmsSigningInterface::class, \App\Services\ExaPay\Offline\UnsupportedExaPayKmsSigningProvider::class);
+        $this->app->bind(\App\Services\ExaPay\Offline\OfflineValueIssuer::class, \App\Services\ExaPay\Offline\MockOfflineValueIssuer::class);
         $this->app->bind(\App\Services\ExaPay\Offline\OfflineDeviceAttestationVerifier::class, \App\Services\ExaPay\Offline\KeyBoundOfflineDeviceAttestationVerifier::class);
         $this->app->bind(\App\Services\ExaPay\Offline\OfflineSecureDeviceAdapter::class, \App\Services\ExaPay\Offline\UnsupportedOfflineSecureDeviceAdapter::class);
         $this->app->bind(SecureSignerInterface::class, HttpSecureSigner::class);
         $this->app->bind(ExternalSpotVenue::class, BinanceSpotVenueAdapter::class);
         $this->app->bind(NftMediaStorageProviderInterface::class, NftLocalMediaStorageProvider::class);
         $this->app->bind(MalwareScannerInterface::class, NotConnectedMalwareScanner::class);
+        $this->app->bind(\App\Services\P2PService::class, function ($app) {
+            require_once app_path('Services/P2PService.php');
+            return new \App\Services\P2PService(
+                $app->make(\App\Services\BlockchainService::class),
+                $app->make(\App\Services\LedgerService::class),
+                $app->make(\App\Services\BalanceProjectionService::class),
+                $app->make(\App\Domain\P2P\Services\P2PEscrowService::class),
+                $app->make(\App\Domain\P2P\Services\P2PRiskEngine::class),
+                $app->make(\App\Domain\P2P\Services\P2PReputationService::class),
+                $app->make(\App\Domain\P2P\Services\P2POrderEventService::class),
+                $app->make(\App\Domain\P2P\Services\CounterpartyRestrictionService::class),
+                $app->make(\App\Services\PaymentMethodRegistryService::class),
+            );
+        });
     }
 
     /**
@@ -54,6 +70,28 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $realMoney = (array) config('exapay_offline.real_money_pilot', []);
+        if (($realMoney['activated'] ?? false) === true) {
+            $required = [
+                'independent_hardware_security_assessment',
+                'audited_financial_integration',
+                'approved_issuer_safeguarding',
+                'regulatory_authorization',
+                'consumer_protection_approved',
+                'dr_tested',
+                'restricted_pilot_approved',
+            ];
+            foreach ($required as $requirement) {
+                if (($realMoney[$requirement] ?? false) !== true) {
+                    throw new \RuntimeException('ExaPay real-money pilot activation blocked: the independently authorized release checklist is incomplete.');
+                }
+            }
+            if (!in_array(strtolower((string) env('APP_ENV')), ['production'], true)
+                || !in_array(strtolower((string) env('EXAPAY_REAL_MONEY_RELEASE_APPROVAL_ENV')), ['production'], true)) {
+                throw new \RuntimeException('ExaPay real-money pilot activation requires an independently approved production release.');
+            }
+            throw new \RuntimeException('ExaPay real-money offline payments remain implementation-blocked and cannot be activated.');
+        }
         $deploymentEnv = strtolower((string) env('VERCEL_ENV', env('APP_DEPLOYMENT_ENV', '')));
         if (in_array($deploymentEnv, ['production', 'prod'], true) && app()->environment('local', 'development', 'testing')) {
             throw new \RuntimeException('Unsafe production deployment configuration: development authentication environment is enabled. Set APP_ENV=production before deploying.');

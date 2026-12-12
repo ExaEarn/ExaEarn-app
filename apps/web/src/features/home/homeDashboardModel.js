@@ -46,7 +46,7 @@ export function selectRankedHomeMarkets(markets, filter) {
 
 export function homeMarketPreferenceKey(user) {
   const accountId = user?.id ?? user?.user_id ?? user?.uid ?? user?.unique_user_id;
-  return accountId == null ? null : `exaearn.dashboard.marketPairs.${encodeURIComponent(String(accountId))}`;
+  return accountId == null ? null : `exaearn.dashboard.marketPairs.v1.${encodeURIComponent(String(accountId))}`;
 }
 
 export function addHomeMarketPair(pairs, pair) {

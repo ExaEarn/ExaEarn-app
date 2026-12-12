@@ -46,6 +46,13 @@
   font-weight: 750;
 }
 
+.personalized-empty {
+  margin: 0;
+  color: var(--exa-text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.48;
+}
+
 .personalized-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.9fr);

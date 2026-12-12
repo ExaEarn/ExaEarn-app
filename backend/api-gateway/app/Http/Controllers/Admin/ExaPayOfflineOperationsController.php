@@ -18,6 +18,8 @@ use App\Models\ExaPayOfflineSecurityControl;
 use App\Models\ExaPayOfflineIssuerKey;
 use App\Models\ExaPayOfflineFraudCase;
 use App\Models\ExaPayOfflineAdminChangeApproval;
+use App\Models\ExaPayOfflineMerchant;
+use App\Models\ExaPayOfflineDispute;
 use App\Models\User;
 use App\Domain\ExaPay\Offline\OfflineRiskPolicyContract;
 use App\Services\AdminAuditService;
@@ -28,10 +30,12 @@ use App\Services\ExaPay\Offline\OfflineRedemptionService;
 use App\Services\ExaPay\Offline\OfflineDeviceTrustService;
 use App\Services\ExaPay\Offline\OfflineExposureService;
 use App\Services\ExaPay\Offline\OfflineEnvironmentGuard;
+use App\Services\ExaPay\Offline\ExaPayOfflineOperationsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 final class ExaPayOfflineOperationsController extends Controller
 {
@@ -44,6 +48,7 @@ final class ExaPayOfflineOperationsController extends Controller
 
         return response()->json(['data' => [
             'asset' => 'SIMUSDT', 'simulation_only' => true,
+            'as_of' => now()->toIso8601String(),
             'reserved_minor' => (int) ($reserve?->reserved_minor ?? 0),
             'outstanding_liability_minor' => (int) ($reserve?->outstanding_liability_minor ?? 0),
             'issued_minor' => (int) ($reserve?->issued_minor ?? 0),
@@ -363,13 +368,21 @@ final class ExaPayOfflineOperationsController extends Controller
     public function investigateFraudCase(Request $request, int $caseId, AdminAuditService $audit): JsonResponse
     {
         $this->assertNonProduction();
-        $payload = $request->validate(['status' => ['required', 'in:INVESTIGATING,RESOLVED'], 'resolution_code' => ['required_if:status,RESOLVED', 'nullable', 'string', 'max:64']]);
+        $payload = $request->validate([
+            'status' => ['required', 'in:OPEN,UNDER_REVIEW,EVIDENCE_REQUIRED,CONFIRMED_FRAUD,FALSE_POSITIVE,RESOLVED,ESCALATED,INVESTIGATING'],
+            'resolution_code' => ['required_if:status,RESOLVED', 'nullable', 'string', 'max:64'],
+            'assigned_admin_id' => ['nullable', 'integer', 'exists:admins,id'],
+            'recommended_action' => ['nullable', 'string', 'max:160'],
+        ]);
         $admin = $this->admin($request);
         $case = DB::transaction(function () use ($caseId, $payload, $admin): ExaPayOfflineFraudCase {
             $case = ExaPayOfflineFraudCase::query()->whereKey($caseId)->lockForUpdate()->firstOrFail();
             abort_unless($case->status !== 'RESOLVED', 409);
             $case->status = $payload['status']; $case->investigated_by_admin_id = $admin->id; $case->investigated_at = now();
             $case->resolution_code = $payload['resolution_code'] ?? null; $case->save();
+            if (isset($payload['assigned_admin_id'])) $case->assigned_admin_id = (int) $payload['assigned_admin_id'];
+            if (isset($payload['recommended_action'])) $case->recommended_action = $payload['recommended_action'];
+            $case->save();
             return $case->fresh();
         }, 3);
         $audit->log($admin, 'exapay.offline.fraud_case.updated', ['case_uuid' => $case->case_uuid, 'status' => $case->status, 'resolution_code' => $case->resolution_code], $request);
@@ -379,7 +392,10 @@ final class ExaPayOfflineOperationsController extends Controller
     public function fraudCases(Request $request): JsonResponse
     {
         $this->assertNonProduction();
-        $payload = $request->validate(['status' => ['nullable', 'in:OPEN,INVESTIGATING,RESOLVED'], 'per_page' => ['nullable', 'integer', 'min:1', 'max:100']]);
+        $payload = $request->validate([
+            'status' => ['nullable', 'in:OPEN,UNDER_REVIEW,EVIDENCE_REQUIRED,CONFIRMED_FRAUD,FALSE_POSITIVE,RESOLVED,ESCALATED,INVESTIGATING'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
         $query = ExaPayOfflineFraudCase::query()->latest('id');
         if (isset($payload['status'])) $query->where('status', $payload['status']);
         return response()->json(['data' => $query->paginate((int) ($payload['per_page'] ?? 50))]);
@@ -407,6 +423,139 @@ final class ExaPayOfflineOperationsController extends Controller
         $this->assertNonProduction();
 
         return response()->json(['data' => AuditLog::query()->where('action', 'like', 'exapay.offline.%')->latest('created_at')->paginate(100)]);
+    }
+
+    public function offlineMerchants(Request $request, ExaPayOfflineOperationsService $service): JsonResponse
+    {
+        $this->assertNonProduction();
+        $payload = $request->validate([
+            'offline_merchant_uuid' => ['nullable', 'uuid'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+        $query = ExaPayOfflineMerchant::query()->with('merchant')->latest('id');
+        if (!empty($payload['offline_merchant_uuid'])) {
+            $query->where('offline_merchant_uuid', $payload['offline_merchant_uuid']);
+        }
+        return response()->json(['data' => $query->paginate((int) ($payload['per_page'] ?? 50))]);
+    }
+
+    public function updateOfflineMerchant(Request $request, ExaPayOfflineOperationsService $service): JsonResponse
+    {
+        $this->assertNonProduction();
+        $payload = $request->validate([
+            'user_id' => ['required', 'integer', 'exists:users,id'],
+            'merchant_record_id' => ['nullable', 'integer', 'exists:merchants,id'],
+            'device_uuid' => ['nullable', 'uuid'],
+            'max_transaction_minor' => ['required', 'integer', 'min:1', 'max:1000000000'],
+            'max_unredeemed_exposure_minor' => ['required', 'integer', 'min:1', 'max:5000000000'],
+            'reconciliation_deadline_hours' => ['required', 'integer', 'min:1', 'max:168'],
+        ]);
+        $admin = $this->admin($request);
+        $user = User::query()->findOrFail((int) $payload['user_id']);
+        $merchant = $service->enrollMerchant($user, isset($payload['merchant_record_id']) ? (int) $payload['merchant_record_id'] : null, $payload);
+        app(AdminAuditService::class)->log($admin, 'exapay.offline.merchant.enrolled', [
+            'offline_merchant_uuid' => $merchant->offline_merchant_uuid,
+            'merchant_record_id' => $merchant->merchant_record_id,
+            'device_uuid' => $merchant->device_uuid,
+            'asset' => 'SIMUSDT',
+        ], $request);
+        return response()->json(['data' => $merchant]);
+    }
+
+    public function approveOfflineMerchant(Request $request, string $offlineMerchantUuid, ExaPayOfflineOperationsService $service, AdminAuditService $audit): JsonResponse
+    {
+        $this->assertNonProduction();
+        $payload = $request->validate(['reason' => ['required', 'string', 'min:8', 'max:160']]);
+        $merchant = ExaPayOfflineMerchant::query()->where('offline_merchant_uuid', $offlineMerchantUuid)->firstOrFail();
+        $merchant->kyb_status = $merchant->merchant?->kyb_status ?? $merchant->kyb_status;
+        $merchant->save();
+        $admin = $this->admin($request);
+        $approved = $service->approveMerchant($merchant, $admin, $payload['reason']);
+        $audit->log($admin, 'exapay.offline.merchant.approved', [
+            'offline_merchant_uuid' => $offlineMerchantUuid,
+            'reason' => $payload['reason'],
+        ], $request);
+        return response()->json(['data' => $approved]);
+    }
+
+    public function suspendOfflineMerchant(Request $request, string $offlineMerchantUuid, ExaPayOfflineOperationsService $service): JsonResponse
+    {
+        $this->assertNonProduction();
+        $payload = $request->validate(['reason' => ['required', 'string', 'min:8', 'max:160']]);
+        $admin = $this->admin($request);
+        $merchant = ExaPayOfflineMerchant::query()->where('offline_merchant_uuid', $offlineMerchantUuid)->firstOrFail();
+        $result = $service->suspendMerchant($merchant, $admin, $payload['reason']);
+        app(AdminAuditService::class)->log($admin, 'exapay.offline.merchant.suspended', [
+            'offline_merchant_uuid' => $offlineMerchantUuid,
+            'reason' => $payload['reason'],
+        ], $request);
+        return response()->json(['data' => $result]);
+    }
+
+    public function acceptOfflineMerchantReceipt(Request $request, string $offlineMerchantUuid, ExaPayOfflineOperationsService $service): JsonResponse
+    {
+        $this->assertNonProduction();
+        $payload = $request->validate(['claim_uuid' => ['required', 'uuid']]);
+        $merchant = ExaPayOfflineMerchant::query()->where('offline_merchant_uuid', $offlineMerchantUuid)->firstOrFail();
+        try {
+            $result = $service->acceptReceipt($merchant, $payload['claim_uuid']);
+        } catch (RuntimeException $exception) {
+            return response()->json(['error_code' => 'offline_merchant_receipt_rejected', 'message' => $exception->getMessage()], 409);
+        }
+        return response()->json(['data' => $result]);
+    }
+
+    public function offlineDisputes(Request $request): JsonResponse
+    {
+        $this->assertNonProduction();
+        $payload = $request->validate([
+            'status' => ['nullable', 'string', 'max:32'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+        $query = ExaPayOfflineDispute::query()->latest('id');
+        if (!empty($payload['status'])) $query->where('status', $payload['status']);
+        return response()->json(['data' => $query->paginate((int) ($payload['per_page'] ?? 50))]);
+    }
+
+    public function createOfflineDispute(Request $request, ExaPayOfflineOperationsService $service): JsonResponse
+    {
+        $this->assertNonProduction();
+        $payload = $request->validate([
+            'offline_merchant_uuid' => ['required', 'uuid'],
+            'claim_uuid' => ['nullable', 'uuid'],
+            'transfer_uuid' => ['nullable', 'uuid'],
+            'dispute_type' => ['required', 'in:WRONG_RECIPIENT,LOST_DEVICE,INTERRUPTED_PAYMENT,MERCHANT_DISPUTE,REJECTED_REDEMPTION,CONFLICTING_OWNERSHIP,CUSTOMER_COMPLAINT'],
+            'severity' => ['nullable', 'in:LOW,MEDIUM,HIGH,CRITICAL'],
+            'exposure_minor' => ['nullable', 'integer', 'min:0', 'max:5000000000'],
+            'evidence' => ['nullable', 'array', 'max:100'],
+        ]);
+        $merchant = ExaPayOfflineMerchant::query()->where('offline_merchant_uuid', $payload['offline_merchant_uuid'])->firstOrFail();
+        $admin = $this->admin($request);
+        $dispute = $service->createDispute($merchant, $payload, $admin);
+        app(AdminAuditService::class)->log($admin, 'exapay.offline.dispute.opened', [
+            'dispute_uuid' => $dispute->dispute_uuid,
+            'offline_merchant_uuid' => $merchant->offline_merchant_uuid,
+            'dispute_type' => $dispute->dispute_type,
+        ], $request);
+        return response()->json(['data' => $dispute], 201);
+    }
+
+    public function updateOfflineDispute(Request $request, string $disputeUuid, ExaPayOfflineOperationsService $service): JsonResponse
+    {
+        $this->assertNonProduction();
+        $payload = $request->validate([
+            'status' => ['required', 'in:OPEN,UNDER_REVIEW,EVIDENCE_REQUIRED,CONFIRMED_FRAUD,FALSE_POSITIVE,RESOLVED,ESCALATED'],
+            'resolution_code' => ['nullable', 'string', 'max:64'],
+        ]);
+        $admin = $this->admin($request);
+        $dispute = ExaPayOfflineDispute::query()->where('dispute_uuid', $disputeUuid)->firstOrFail();
+        $updated = $service->updateDispute($dispute, $admin, $payload);
+        app(AdminAuditService::class)->log($admin, 'exapay.offline.dispute.updated', [
+            'dispute_uuid' => $disputeUuid,
+            'status' => $updated->status,
+            'resolution_code' => $updated->resolution_code,
+        ], $request);
+        return response()->json(['data' => $updated]);
     }
 
     private function assertNonProduction(): void

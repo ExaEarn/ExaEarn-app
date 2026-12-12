@@ -445,5 +445,17 @@
   "Not yet available": "Noch nicht verfügbar",
   "Use analytical context and supported earning products without moving between disconnected platforms.": "Nutzen Sie analytische Einblicke und unterstützte Ertragsprodukte, ohne zwischen voneinander getrennten Plattformen wechseln zu müssen.",
   "No services match ?{{query}}?. Try another name or keyword.": "Keine Dienste entsprechen „{{query}}“. Versuchen Sie einen anderen Namen oder ein anderes Stichwort.",
-  "No services match “{{query}}”. Try another name or keyword.": "Keine Dienste entsprechen „{{query}}“. Versuchen Sie einen anderen Namen oder ein anderes Stichwort."
+  "No services match “{{query}}”. Try another name or keyword.": "Keine Dienste entsprechen „{{query}}“. Versuchen Sie einen anderen Namen oder ein anderes Stichwort.",
+  "24h volume": "24h volume",
+  "All": "All",
+  "Connecting": "Connecting",
+  "ExaEarn live markets": "ExaEarn live markets",
+  "No markets found. Try clearing filters.": "No markets found. Try clearing filters.",
+  "Quote": "Quote",
+  "Reference": "Reference",
+  "Reference only": "Reference only",
+  "Refresh": "Refresh",
+  "Search markets": "Search markets",
+  "Toggle sort direction": "Toggle sort direction",
+  "Updated": "Updated"
 }

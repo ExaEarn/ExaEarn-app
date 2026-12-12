@@ -7,3 +7,14 @@ export function resolveAssetForType(assets, type, currentCode, otherCode) {
     && asset.code !== otherCode
   )) || null;
 }
+
+export function resolveAssetPairForType(assets, type, currentCode, otherCode) {
+  const nextAsset = resolveAssetForType(assets, type, currentCode, otherCode);
+  if (nextAsset) return { currentCode: nextAsset.code, otherCode };
+
+  if (!currentCode || !otherCode) return null;
+  const otherAsset = assets.find((asset) => asset.code === otherCode);
+  if (!otherAsset || (otherAsset.type === "fiat" ? "fiat" : "crypto") !== type) return null;
+
+  return { currentCode: otherCode, otherCode: currentCode };
+}

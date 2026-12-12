@@ -13,6 +13,7 @@ import "./servicesHub.css";
 const availabilityLabels = {
   [SERVICE_AVAILABILITY.AVAILABLE]: "Available",
   [SERVICE_AVAILABILITY.REQUIRES_VERIFICATION]: "Requires verification",
+  [SERVICE_AVAILABILITY.PREVIEW]: "Preview only",
   [SERVICE_AVAILABILITY.RESTRICTED]: "Restricted",
   [SERVICE_AVAILABILITY.COMING_SOON]: "Coming soon",
 };
@@ -101,7 +102,7 @@ export default function ServicesHub({
               <p>{personalized ? "Based on your onboarding interests." : "A balanced starting point across ExaEarn services."}</p>
             </div>
           </div>
-          <div className="services-hub-grid services-hub-grid-featured">
+          <div className="services-hub-grid services-hub-grid-featured" aria-label="Recommended services">
             {recommendations.map((service) => (
               <ServiceCard key={service.id} service={service} onNavigate={onNavigate} />
             ))}
