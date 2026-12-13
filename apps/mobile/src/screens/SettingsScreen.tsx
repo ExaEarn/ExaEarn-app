@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import * as SecureStore from "expo-secure-store";
 import { searchLanguages, supportedLanguages } from "@exaearn/config";
@@ -94,7 +95,7 @@ async function writeLocalValue(key: string, value: string) {
   await SecureStore.setItemAsync(key, value);
 }
 
-function SettingSection({ title, children }: { title: string; children: React.ReactNode }) {
+function SettingSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
