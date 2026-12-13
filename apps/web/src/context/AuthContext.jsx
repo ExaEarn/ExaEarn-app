@@ -3,46 +3,12 @@ import { useWebSocketConnection } from "../services/webSocketService";
 import { getApiBaseUrl, isDemoAuthEnabled, isLocalApiPreview } from "../config/apiConfig";
 import { primeCsrfCookie, readXsrfHeader } from "../../../../packages/auth/src/csrf.js";
 import SupportWidget from "../components/support/SupportWidget.jsx";
+import { readDemoUsers, writeDemoUsers } from "../services/previewDemoAccounts.js";
 
 const AuthContext = createContext(null);
-const AUTH_USER_KEY = "exaearn_auth_user";
-const DEMO_USERS_KEY = "exaearn_demo_users";
 const API_UNREACHABLE_MESSAGE = "Unable to reach the API. Check that the backend is running.";
 const API_NOT_CONFIGURED_MESSAGE = "API URL is not configured. Set VITE_API_URL or /env.js to your deployed Laravel backend URL.";
 const API_TIMEOUT_MESSAGE = "The request took too long. Please try again.";
-
-function readStoredUser() {
-  try {
-    const storedUser = localStorage.getItem(AUTH_USER_KEY);
-    return storedUser ? JSON.parse(storedUser) : null;
-  } catch {
-    return null;
-  }
-}
-
-function readDemoUsers() {
-  try {
-    const users = JSON.parse(localStorage.getItem(DEMO_USERS_KEY) || "[]");
-    if (!Array.isArray(users)) return [];
-    return users.filter((item) =>
-      item
-      && typeof item === "object"
-      && typeof item.email === "string"
-      && typeof item.passwordSalt === "string"
-      && typeof item.passwordHash === "string"
-    ).map(({ password: _plaintextPassword, ...safeUser }) => safeUser);
-  } catch {
-    return [];
-  }
-}
-
-function writeDemoUsers(users) {
-  try {
-    localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(users));
-  } catch {
-    // ignore localStorage failures
-  }
-}
 
 async function hashDemoPassword(password, salt) {
   if (!globalThis.crypto?.subtle) {
@@ -123,25 +89,13 @@ function AuthProvider({ children }) {
 
   useEffect(() => {
     try {
-      if (user) {
-        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
-      } else {
-        localStorage.removeItem(AUTH_USER_KEY);
-      }
-    } catch {
-      // ignore localStorage failures
-    }
-  }, [user]);
-
-  useEffect(() => {
-    try {
       localStorage.removeItem("exaearn_auth_token");
     } catch {
       // ignore localStorage failures
     }
   }, []);
 
-  useWebSocketConnection(apiBaseUrl);
+  useWebSocketConnection(apiBaseUrl, user?.id);
 
   const request = useCallback(
     async (path, options = {}) => {
@@ -220,7 +174,6 @@ function AuthProvider({ children }) {
 
   const fetchMe = useCallback(async () => {
     if (demoAuthEnabled && token.startsWith("demo-local-")) {
-      setUser(readStoredUser());
       setAuthReady(true);
       return;
     }

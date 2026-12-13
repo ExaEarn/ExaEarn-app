@@ -33,6 +33,27 @@ function normalizeArgs(params) {
   return Array.isArray(params) ? params : [];
 }
 
+function resolveContractMethod(instance, method) {
+  if (typeof method !== 'string' || method.trim() === '') {
+    throw new Error('Contract method must be a non-empty ABI function name or signature');
+  }
+
+  let fragment;
+  try {
+    fragment = instance.interface.getFunction(method.trim());
+  } catch {
+    throw new Error(`Unknown contract method: ${method}`);
+  }
+
+  if (!fragment || fragment.type !== 'function') {
+    throw new Error(`Unknown contract method: ${method}`);
+  }
+
+  // Resolve by the ABI's canonical signature so user input cannot dispatch to
+  // inherited properties or methods outside the selected contract interface.
+  return instance.getFunction(fragment.format('sighash'));
+}
+
 class BlockchainService {
   resolveContract(contract, abi = null, address = null) {
     if (Array.isArray(abi) && address) {
@@ -65,12 +86,13 @@ class BlockchainService {
 
   async sendTransaction({ contract, method, params = [], network = 'base', value = null, abi = null, address = null }) {
     const instance = this.getContract({ contract, network, abi, address, signer: true });
+    const contractMethod = resolveContractMethod(instance, method);
     const overrides = {};
     if (value !== null && value !== undefined && value !== '') {
       overrides.value = ethers.parseEther(String(value));
     }
 
-    const tx = await instance[method](...normalizeArgs(params), overrides);
+    const tx = await contractMethod(...normalizeArgs(params), overrides);
 
     return {
       txHash: tx.hash,
@@ -83,7 +105,8 @@ class BlockchainService {
 
   async callContract({ contract, method, params = [], network = 'base', abi = null, address = null }) {
     const instance = this.getContract({ contract, network, abi, address, signer: false });
-    const result = await instance[method](...normalizeArgs(params));
+    const contractMethod = resolveContractMethod(instance, method);
+    const result = await contractMethod(...normalizeArgs(params));
 
     return {
       data: serialize(result),
@@ -120,3 +143,4 @@ class BlockchainService {
 }
 
 module.exports = new BlockchainService();
+module.exports.resolveContractMethod = resolveContractMethod;
