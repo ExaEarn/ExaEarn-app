@@ -6,9 +6,7 @@
 **Latest source under comparison:** `origin/publish/exaearn-user-work` (`a2a1470`)<br>
 **Decision:** **NO-GO for production deployment or real-money operations.**
 
-This report consolidates the pre-integration audit and the post-integration
-validation. No push, merge to `main`, AWS/Vercel deployment, credential
-inspection, or real-money activation was performed.
+This report consolidates the pre-integration audit and the current candidate validation. CI repair commits are on the PR branch; no merge to `main`, AWS/Vercel deployment, credential inspection, or real-money activation has been performed.
 
 ## Integration and repository integrity
 
@@ -349,9 +347,7 @@ independent policy/approval, reconciliation, recovery, AWS identity/network,
 security and financial validation blockers are closed and separately approved.
 
 **Final decision:** This is a review candidate, not a production-ready
-release. Production deployment and real-money operations remain blocked pending
-real-money operations until the blockers are resolved and explicit approval is
-given.
+release. Production deployment and real-money operations remain blocked pending CI, reviewer approval, and explicit release approval.
 
 ## Previous validation update (historical)
 
