@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import * as SecureStore from "expo-secure-store";
 import Svg, { Line, Path, Rect } from "react-native-svg";
@@ -895,7 +896,7 @@ export function TradeConvertPanel() {
   );
 }
 
-function ConvertAssetSection({ title, children }: { title: string; children: React.ReactNode }) {
+function ConvertAssetSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={styles.convertAssetSection}>
       <Text style={styles.convertSectionTitle}>{title}</Text>
