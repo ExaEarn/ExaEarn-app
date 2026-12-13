@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -55,7 +56,7 @@ function messageFrom(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
-function ExaCard({ children, style }: { children: React.ReactNode; style?: object }) {
+function ExaCard({ children, style }: { children: ReactNode; style?: object }) {
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
@@ -674,7 +675,7 @@ function KeyValue({ label, value, last }: { label: string; value: string; last?:
   );
 }
 
-function SetupStep({ number, title, complete, children }: { number: string; title: string; complete: boolean; children: React.ReactNode }) {
+function SetupStep({ number, title, complete, children }: { number: string; title: string; complete: boolean; children: ReactNode }) {
   return (
     <View style={styles.setupStep}>
       <View style={styles.setupHeading}>
