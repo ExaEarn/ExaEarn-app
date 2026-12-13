@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import * as Crypto from "expo-crypto";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -122,7 +123,7 @@ function Banner({ text: value, tone = "error" }: { text: string; tone?: "error" 
   return <View style={[styles.banner, tone === "success" ? styles.bannerSuccess : styles.bannerError]} accessibilityRole="alert"><Text style={styles.bannerText}>{value}</Text></View>;
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return <View style={styles.field}><Text style={styles.label}>{label}</Text>{children}</View>;
 }
 
