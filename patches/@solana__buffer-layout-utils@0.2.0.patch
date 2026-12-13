@@ -18,13 +18,13 @@ index 0462e8af7ae5fe2db34e4593d107dd04705dd858..58951d161370f654e56f0cb7cced97cb
 +};
 +const toBufferLE = (value, width) => {
 +    const hex = value.toString(16);
-+    const buffer = Buffer.from(hex.padStart(width * 2, '0').slice(0, width * 2), 'hex');
++    const buffer = Buffer.from(hex.padStart(width * 2, '0').slice(-width * 2), 'hex');
 +    buffer.reverse();
 +    return buffer;
 +};
 +const toBufferBE = (value, width) => {
 +    const hex = value.toString(16);
-+    return Buffer.from(hex.padStart(width * 2, '0').slice(0, width * 2), 'hex');
++    return Buffer.from(hex.padStart(width * 2, '0').slice(-width * 2), 'hex');
 +};
  const bigInt = (length) => (property) => {
      const layout = (0, buffer_layout_1.blob)(length, property);
@@ -72,13 +72,13 @@ index 802bcc2e66d10cbf1e4a43ae600585d2cd966ed1..4dff440b3f663bfab1bf748e58133b05
 +};
 +const toBufferLE = (value, width) => {
 +    const hex = value.toString(16);
-+    const buffer = Buffer.from(hex.padStart(width * 2, '0').slice(0, width * 2), 'hex');
++    const buffer = Buffer.from(hex.padStart(width * 2, '0').slice(-width * 2), 'hex');
 +    buffer.reverse();
 +    return buffer;
 +};
 +const toBufferBE = (value, width) => {
 +    const hex = value.toString(16);
-+    return Buffer.from(hex.padStart(width * 2, '0').slice(0, width * 2), 'hex');
++    return Buffer.from(hex.padStart(width * 2, '0').slice(-width * 2), 'hex');
 +};
  export const bigInt = (length) => (property) => {
      const layout = blob(length, property);
@@ -95,36 +95,3 @@ index b91cc43799f36eeedcbd26fdb4862c21cc399883..47d579406e2cda1698f6974df1c89715
          "bignumber.js": "^9.0.1"
      },
      "devDependencies": {
-diff --git a/src/bigint.ts b/src/bigint.ts
-index 6308babbd1036dfe5abc1adfbf692e7f83b95d90..ca36f24453d7bf3081818f2e4028dc0305e96f87 100644
---- a/src/bigint.ts
-+++ b/src/bigint.ts
-@@ -1,6 +1,27 @@
- import { blob, Layout } from '@solana/buffer-layout';
--import { toBigIntBE, toBigIntLE, toBufferBE, toBufferLE } from 'bigint-buffer';
- import { encodeDecode } from './base';
-+const toBigIntLE = (buffer: Buffer): bigint => {
-+    const hex = Buffer.from(buffer).reverse().toString('hex');
-+    return hex === '' ? BigInt(0) : BigInt(`0x${hex}`);
-+};
-+
-+const toBigIntBE = (buffer: Buffer): bigint => {
-+    const hex = buffer.toString('hex');
-+    return hex === '' ? BigInt(0) : BigInt(`0x${hex}`);
-+};
-+
-+const toBufferLE = (value: bigint, width: number): Buffer => {
-+    const hex = value.toString(16);
-+    const buffer = Buffer.from(hex.padStart(width * 2, '0').slice(0, width * 2), 'hex');
-+    buffer.reverse();
-+    return buffer;
-+};
-+
-+const toBufferBE = (value: bigint, width: number): Buffer => {
-+    const hex = value.toString(16);
-+    return Buffer.from(hex.padStart(width * 2, '0').slice(0, width * 2), 'hex');
-+};
-+
- export const bigInt =
-     (length: number) =>
-     (property?: string): Layout<bigint> => {
