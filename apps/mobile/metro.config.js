@@ -26,7 +26,7 @@ config.watchFolders = [
   path.resolve(__dirname, "../../node_modules/.pnpm"),
   ...new Set(dependencyFolders),
   ...reactNativeWebDependencyFolders,
-];
+].filter((watchFolder) => fs.existsSync(watchFolder));
 // Metro can miss imports when pnpm's virtual-store links cross workspace
 // package roots. Retry unresolved imports with Node's resolver and watch the
 // virtual stores so Metro can hash the resolved files.
