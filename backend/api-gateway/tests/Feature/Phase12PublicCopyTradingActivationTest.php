@@ -22,6 +22,7 @@ class Phase12PublicCopyTradingActivationTest extends TestCase
     {
         parent::setUp();
 
+        $this->withHeader('X-Frontend-Initialized', 'true');
         Config::set('copy_trading.public.require_2fa', true);
         Config::set('copy_trading.public.compliance_status', 'PENDING');
         Config::set('copy_trading.public.legal_approval_status', 'PENDING');
@@ -178,7 +179,7 @@ class Phase12PublicCopyTradingActivationTest extends TestCase
             '2fa_code' => $this->totp((string) $follower->two_factor_secret),
         ])->assertUnprocessable()->assertJsonPath('code', 'COPY_PRODUCT_NOT_SUPPORTED');
 
-        $leverageResponse = $this->actingAs($follower)->postJson('/api/v1/copy-trading/follow', [
+        $this->actingAs($follower)->postJson('/api/v1/copy-trading/follow', [
             'trader_id' => $trader->id,
             'amount_allocated' => '100',
             'product_scope' => 'futures',
@@ -187,11 +188,7 @@ class Phase12PublicCopyTradingActivationTest extends TestCase
             'allowed_symbols' => ['BTCUSDT'],
             'max_leverage' => 6,
             '2fa_code' => $this->totp((string) $follower->two_factor_secret),
-        ]);
-        if ($leverageResponse->status() !== 422) {
-            fwrite(STDERR, json_encode($leverageResponse->json(), JSON_PRETTY_PRINT) . PHP_EOL);
-        }
-        $leverageResponse->assertUnprocessable()->assertJsonPath('code', 'COPY_MAX_LEVERAGE_EXCEEDS_JURISDICTION_LIMIT');
+        ])->assertUnprocessable()->assertJsonPath('code', 'COPY_MAX_LEVERAGE_EXCEEDS_JURISDICTION_LIMIT');
     }
 
     public function test_public_complaints_user_stop_and_admin_activation_controls_are_auditable(): void

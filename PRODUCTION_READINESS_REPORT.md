@@ -1,7 +1,7 @@
 # ExaEarn Production Readiness Report
 
-**Assessment date:** 2026-12-12<br>
-**Candidate branch:** `release/production-integration-2026-12-12` (local only)<br>
+**Assessment date:** 2026-12-13<br>
+**Candidate branch:** `release/production-integration-2026-12-12`<br>
 **Base:** `origin/main` at `9f23822`<br>
 **Latest source under comparison:** `origin/publish/exaearn-user-work` (`a2a1470`)<br>
 **Decision:** **NO-GO for production deployment or real-money operations.**
@@ -24,6 +24,14 @@ inspection, or real-money activation was performed.
 - The `DeveloperRealtimeAuthorityController` method collision was resolved
   without removing its authenticated routes. A production-authentication
   bypass regression test is present and passes in the Laravel unit suite.
+- Missing Laravel API bindings for public ExaAI/ExaCard catalogs, buy-crypto
+  quotes, reference tickers, options market data, Solana smart-money activity,
+  KYC status, password changes, Copy Trading terms, and Trading Guidelines are
+  restored with scoped throttling and the required user/admin authorization.
+  Options order routes remain explicitly disabled.
+- ExaLaunch capability reporting and sandbox previews now work locally when
+  the blockchain service is unconfigured. The preview remains local-only with
+  null mint/signature values; configured-service failures are not swallowed.
 - The source-corruption scanner detects NUL bytes. `.gitignore` excludes local
   AppData, AWS/SSH credentials, Terraform state/plans, and AWS SAM data.
 - Local safety refs remain available:
@@ -53,28 +61,30 @@ pin is the fix. Keep that pin aligned with the Expo SDK.
 
 | Check | Result |
 |---|---|
-| Frozen pnpm install | Passed; lockfile is up to date. Dependency install scripts were intentionally ignored. |
-| Workspace lint | Passed: 4 of 4 tasks. |
-| Workspace typecheck | Passed: 11 of 11 tasks. See the failure investigation above. |
-| Workspace production build | Passed with `pnpm exec turbo build --concurrency=1`: 10 tasks. An initial parallel run hit a pnpm workspace-state JSON parsing error; frozen reinstall and serial rerun passed. |
-| Workspace tests | Passed: 5 tasks, 50 test cases across auth (3), launchpad (5), blockchain preview/contract tests (11), and blockchain service (31). |
+| Frozen pnpm install | Lockfile resolution passes (`Lockfile is up to date`), but local package linking stalled on Windows before completion. Do not claim full install/build validation. |
+| Workspace lint/typecheck/build/tests | Not rerun on this candidate because the local pnpm install did not complete linking. Previous branch results are historical only. |
+
+
+
 | Mobile-specific validation | Earlier branch validation recorded Android Expo JS export and focused security/error tests passing. Native EAS signing/store validation remains outstanding. |
 | Laravel unit suite | Passed: 32 tests, 131 assertions, including the production-auth bypass regression test. |
-| Laravel route registry | Passed: `php artisan route:list --json` resolved 1,511 routes. Webhook signature/throttle middleware and login/registration throttles remain in place. |
-| ExaPay and other PostgreSQL-backed feature tests | Blocked: PostgreSQL at `127.0.0.1:5432` refused connections. This includes the financial/auth feature tests; SQLite is not claimed as equivalent. |
-| Full Laravel suite | Blocked by unavailable PostgreSQL. |
-| Composer | `composer validate --strict` and `composer audit` passed. `web-auth/webauthn-lib` is locked. |
+| Laravel route registry | Passed: `php artisan route:list` resolves 1,551 routes, including the restored feature routes. Webhook signature/throttle middleware and login/registration throttles remain in place. |
+| Copy Trading feature suite | Blocked locally: existing PostgreSQL service on `127.0.0.1:5432` reported startup in progress. The suite did not reach assertions. |
+| Full Laravel suite | Not rerun after the focused fixes. The preceding full run was 796 passed, 19 failed, 3 skipped; most failures were missing routes or unavailable blockchain-service configuration. Do not claim a full-suite pass. |
+| Composer security audits | Passed after updating the API gateway and reward service dependency locks; both report no advisories. |
 | Production configuration and safety fixtures | Passed; financial controls fail closed by default. |
-| Migration classification | Passed: 22 data migrations, 3 requiring PostgreSQL rehearsal, 168 review-required, and 2 safe-automated. Live migration/rollback rehearsal remains outstanding. |
+| Migration classification | Passed: 22 data migrations, 3 requiring PostgreSQL rehearsal, 169 review-required, and 2 safe-automated. No unclassified migration remains. Live migration/rollback rehearsal remains outstanding. |
 | PHP bootstrap syntax | Passed (`php -l`). |
 | Source-corruption check | Passed. |
 | Git whitespace check | Warning: trailing spaces remain in five imported Markdown reports; no source-code whitespace warnings remain. |
-| Production pnpm dependency audit | **Failed:** one high-severity `bigint-buffer@1.1.5` advisory (GHSA-3gc7-fjrx-p6mg), reached through Solana dependencies. The registry reports no patched version. Do not suppress it or force an unverified override. ([GitHub advisory](https://github.com/advisories/GHSA-3gc7-fjrx-p6mg), [OSV](https://osv.dev/vulnerability/GHSA-3gc7-fjrx-p6mg)) |
+| Production pnpm dependency audit | Prior branch audit recorded removal of the `bigint-buffer` high advisory and remaining moderate/low findings. Candidate audit must be rerun in CI after frozen install. |
 | Full secret/container/workflow scans | Not completed: Gitleaks, Trivy, Docker, and actionlint were unavailable. Filename/pattern review is not a substitute for a full secret-history scan. |
 
-The local build and test results do not replace PostgreSQL, Redis, or
-provider-backed staging validation. `pnpm install` also reports peer warnings,
-including NestJS/TypeORM, Solana websocket, and reward-service Vite.
+The disposable PostgreSQL test clusters were bound to loopback and stopped
+after use; a separate pre-existing local PostgreSQL process on port 5432 was
+not used or modified. Redis and provider-backed staging validation remain
+outstanding. `pnpm install` also reports peer warnings, including
+NestJS/TypeORM, Solana websocket, and reward-service Vite.
 
 ## Financial safety defaults
 
@@ -122,8 +132,8 @@ integrate. Do not merge divergent branches wholesale.
   SHAs were not verified in this assessment. The repository's staging plan
   estimates about **$19.81/month** for a small ARM host, storage, public IPv4,
   and snapshot, with variable usage that can exceed the stated **$25/month**
-  budget. A prior audit also records estimates of roughly **$260–$320/month**
-  for a constrained single host and **$1,840–$2,040/month** for high
+  budget. A prior audit also records estimates of roughly **$260â€“$320/month**
+  for a constrained single host and **$1,840â€“$2,040/month** for high
   availability. These are planning figures, not live AWS quotes, current
   forecasts, or approvals.
 - Complete provider-backed staging for payment and RPC providers, webhook
@@ -222,7 +232,7 @@ with exact approved key ARNs and validated in AWS before use.
 | Docker image/Compose runtime validation | Not run: Docker CLI is unavailable in this environment. No container was built or started. |
 | AWS IAM/network/KMS, certificate enrollment, snapshots, monitoring and restore | Not run or provisioned; account/region configuration and cost approval remain outstanding. |
 
-## Release synchronization and deployment follow-up — 2026-12-12
+## Release synchronization and deployment follow-up â€” 2026-12-12
 
 No push, merge to `main`, Vercel/AWS deployment, or real-money activation was
 performed. A local backup reference was created before these changes:
@@ -286,7 +296,7 @@ performed. A local backup reference was created before these changes:
   access is available here. The AWS host-side deployment scripts remain
   separately approved operations.
 
-### Latest verification
+### Previous branch verification (historical; not current candidate evidence)
 
 | Check | Result |
 |---|---|
@@ -296,9 +306,11 @@ performed. A local backup reference was created before these changes:
 | Workspace production builds | Passed: 10/10 tasks. Vercel website embedding and version metadata generation for all six apps also passed. |
 | Deployment metadata/smoke tests | Passed: 5 focused Node tests. |
 | Laravel unit suite | Passed: 38 tests, 162 assertions. |
-| Full PostgreSQL-backed Laravel suite | Blocked: PostgreSQL at `127.0.0.1:5432` is unavailable. The focused feature test failed on connection refusal before assertions; no full-suite pass is claimed. |
+| Targeted PostgreSQL-backed Laravel tests | Passed: 55 tests across the nine route/ExaLaunch-affected feature suites; PostgreSQL 18.3 migrations passed on a fresh, isolated cluster at `127.0.0.1:5433`. |
+| Full PostgreSQL-backed Laravel suite | Not rerun after the route and sandbox fixes; the previous full run had 796 passed, 19 failed, and 3 skipped. No full-suite pass is claimed. |
 | Composer security audits | Passed for the API gateway and reward service. |
-| Node dependency audit | **Failed:** one high-severity `bigint-buffer` advisory (GHSA-3gc7-fjrx-p6mg), plus one moderate and two low findings. No suppression or unverified override was added. |
+| Node dependency audit | The patched lock graph no longer reports `bigint-buffer` GHSA-3gc7-fjrx-p6mg; 0 high/critical, 1 moderate (`ajv`), 2 low (`elliptic`, `diff`) remain. |
+| Solana serialization compatibility | Passed: focused Jest transfer-instruction byte assertion and u64 decode/encode round trip. Full blockchain-service test task still needs a successful run after dependency linking is restored. |
 | Production configuration and fixtures | Passed; financial safety remains fail-closed. |
 | Workflow YAML and Vercel JSON parsing | Passed. Local actionlint/Docker validation was unavailable; CI workflow validation has not run on this unpushed candidate. |
 | Source corruption and whitespace checks | Passed; only existing line-ending normalization warnings were reported. |
@@ -319,14 +331,14 @@ performed. A local backup reference was created before these changes:
 5. Add and test the separately approved AWS production release path only after
    the Lightsail hosts, least-privilege AWS identity, recovery plan and GitHub
    production environment are available.
-6. Run the full PostgreSQL-backed backend suite, migration/rollback rehearsal,
-   candidate security/container scans, and resolve or formally remediate the
-   high-severity Node advisory.
+6. Rerun the full PostgreSQL-backed backend suite and migration/rollback
+   rehearsal; complete candidate security/container scans; resolve or formally
+   disposition the remaining moderate/low Node advisories.
 7. Provision mobile Firebase configuration through protected external files
    and complete EAS native signing/store validation.
 
-**Decision remains NO-GO.** This is an uncommitted local review candidate, not
-a validated production release. Do not push, merge, deploy, or enable
+**Decision remains NO-GO.** This candidate is not
+a validated production release. Do not merge, deploy, or enable
 withdrawals, custody signing or real-money operations until all blockers are
 closed and the required approvals are recorded.
 
@@ -336,14 +348,14 @@ and real-money services disabled until all chain adapters, key enrollment,
 independent policy/approval, reconciliation, recovery, AWS identity/network,
 security and financial validation blockers are closed and separately approved.
 
-**Final decision:** This is a local review candidate, not a production-ready
-release. Do not push, merge to `main`, deploy to AWS/Vercel, or enable
+**Final decision:** This is a review candidate, not a production-ready
+release. Production deployment and real-money operations remain blocked pending
 real-money operations until the blockers are resolved and explicit approval is
 given.
 
-## Final post-merge validation update � 2026-12-12
+## Previous validation update (historical)
 
-This update supersedes earlier statements that PostgreSQL was unavailable and that the mobile waitlist branch was wholly unreviewed. It records checks run in the current workspace. No production deployment, AWS provisioning, production database migration, real-money activation, commit, push, or merge was performed.
+This historical update records checks from the earlier workspace state; current candidate results and blockers are listed above.
 
 ### Merge and source review
 

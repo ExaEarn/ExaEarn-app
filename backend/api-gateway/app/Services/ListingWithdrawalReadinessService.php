@@ -12,7 +12,7 @@ use App\Models\ListingAssetNetworkConfiguration;
 use App\Models\ListingWithdrawalActivationApproval;
 use App\Models\ListingWithdrawalReadinessCheck;
 use App\Services\Custody\BlockchainProviderManager;
-use App\Services\Custody\SigningProviderInterface;
+use App\Services\Custody\DevelopmentSigningProvider;
 use App\Services\FinancialDecimal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -31,7 +31,7 @@ class ListingWithdrawalReadinessService
 
     public function __construct(
         private readonly BlockchainProviderManager $providers,
-        private readonly SigningProviderInterface $signer,
+        private readonly DevelopmentSigningProvider $signer,
     ) {}
 
     public function fingerprint(ListingApplication $application): string

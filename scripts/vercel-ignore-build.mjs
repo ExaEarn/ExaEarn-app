@@ -8,7 +8,6 @@ const sharedPaths = [
   "package.json",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
-  "scripts/write-deployment-version.mjs",
   "scripts/vercel-ignore-build.mjs",
 ];
 

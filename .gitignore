@@ -82,12 +82,6 @@ apps/mobile/dist-money-mode-validation/
 **/.env.*
 !**/.env.example
 
-# Host-local production deployment configuration and trust material
-/infrastructure/production/backend/backend.env
-/infrastructure/production/custody/custody.env
-/infrastructure/production/custody/policy.json
-/infrastructure/production/**/secrets/
-
 # Dependency directories
 /node_modules
 /vendor
@@ -249,5 +243,3 @@ __pycache__/
 *.tfstate
 *.tfstate.*
 *.tfplan
-
-.tmp/

@@ -14,7 +14,6 @@ import {
   Gift,
   Landmark,
   LayoutDashboard,
-  Smartphone,
   Rocket,
   ListChecks,
   Lock,
@@ -33,7 +32,6 @@ import {
 export const adminMenu = [
   { key: "dashboard", label: "Dashboard", icon: LayoutDashboard, permissions: ["dashboard.view"] },
   { key: "launchpad", label: "ExaLaunch", icon: Rocket, permissions: ["exalaunch.view"] },
-  { key: "mobile-app-waitlist", label: "App Waitlist", icon: Smartphone, permissions: ["app_waitlist.view"] },
   { key: "users", label: "Users", icon: Users, permissions: ["users.view"] },
   { key: "wallets", label: "Wallets", icon: Wallet, permissions: ["wallets.view"] },
   { key: "transactions", label: "Transactions", icon: Activity, permissions: ["transactions.view"] },

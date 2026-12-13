@@ -71,7 +71,7 @@
     },
     "updates": {
       "url": "https://u.expo.dev/b26b731a-9072-440a-9d26-a2e827a2d0bb",
-      "checkAutomatically": "NEVER",
+      "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0
     },
     "extra": {

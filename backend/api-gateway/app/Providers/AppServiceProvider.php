@@ -30,9 +30,6 @@ use App\Services\RewardEngineService;
 use App\Services\Spot\BinanceSpotVenueAdapter;
 use App\Services\Spot\ExternalSpotVenue;
 use App\Support\StagingSafety;
-use App\Services\Custody\DevelopmentSigningProvider;
-use App\Services\Custody\RemoteSigningProvider;
-use App\Services\Custody\SigningProviderInterface;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
@@ -44,13 +41,6 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->bind(SigningProviderInterface::class, function ($app): SigningProviderInterface {
-            return match ((string) config('custody.signing.provider', 'development_local')) {
-                'development_local' => $app->make(DevelopmentSigningProvider::class),
-                'external_signer' => $app->make(RemoteSigningProvider::class),
-                default => throw new \RuntimeException('Configured custody signing provider is not implemented.'),
-            };
-        });
         $this->app->bind(\App\Services\ExaPay\Offline\OfflineIssuerSigningProvider::class, \App\Services\ExaPay\Offline\ConfiguredOpenSslIssuerSigningProvider::class);
         $this->app->bind(\App\Services\ExaPay\Offline\ExaPayKmsSigningInterface::class, \App\Services\ExaPay\Offline\UnsupportedExaPayKmsSigningProvider::class);
         $this->app->bind(\App\Services\ExaPay\Offline\OfflineValueIssuer::class, \App\Services\ExaPay\Offline\MockOfflineValueIssuer::class);

@@ -35,4 +35,9 @@ return new class extends Migration
 
         // RBAC permissions are managed by AdminRbacSeeder and are intentionally retained on rollback.
     }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('mobile_app_waitlist');
+    }
 };

@@ -15,7 +15,8 @@ WORKDIR /app
 COPY --from=vendor /app/vendor vendor
 COPY . .
 ENV LOG_CHANNEL=stderr
-RUN mkdir -p storage/logs storage/framework/cache storage/framework/sessions storage/framework/views bootstrap/cache \
+RUN composer dump-autoload --no-dev --classmap-authoritative --no-scripts \
+    && mkdir -p storage/logs storage/framework/cache storage/framework/sessions storage/framework/views bootstrap/cache \
     && php artisan package:discover --ansi \
     && chown -R www-data:www-data storage bootstrap/cache
 USER www-data

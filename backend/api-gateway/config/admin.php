@@ -42,9 +42,6 @@ return [
         'roles.manage',
         'notifications.send',
         'security.manage',
-        'app_waitlist.view',
-        'app_waitlist.export',
-        'app_waitlist.manage',
         'exapay.offline.view',
         'exapay.offline.manage',
         'bill_payments.view',
@@ -114,7 +111,6 @@ return [
             'settings.manage',
             'notifications.send',
             'security.manage',
-
             'exapay.offline.view',
             'exapay.offline.manage',
             'bill_payments.view',

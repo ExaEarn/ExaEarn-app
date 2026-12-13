@@ -12,7 +12,6 @@ class CustodyOperationalReadinessService
         private readonly CustodyRegistryService $registry,
         private readonly BlockchainNetworkHealthService $health,
         private readonly NetworkFeeManagementService $networkFees,
-        private readonly SigningProviderInterface $signer,
     ) {
     }
 
@@ -22,12 +21,7 @@ class CustodyOperationalReadinessService
         $health = $this->health->refresh();
         $signerProvider = (string) config('custody.signing.provider', 'development_local');
         $productionEnabled = (bool) config('custody.production_enabled', false);
-        $signerHealth = $this->signer->healthCheck();
-        $productionSignerOk = !$productionEnabled || (
-            in_array($signerProvider, (array) config('custody.signing.production_allowed_providers', []), true)
-            && ($signerHealth['state'] ?? null) === 'HEALTHY'
-            && ($signerHealth['signing_enabled'] ?? false) === true
-        );
+        $productionSignerOk = !$productionEnabled || in_array($signerProvider, (array) config('custody.signing.production_allowed_providers', []), true);
 
         $networks = [];
         foreach (DB::table('blockchain_networks')->orderBy('network')->get() as $network) {
@@ -52,7 +46,6 @@ class CustodyOperationalReadinessService
             'production_enabled' => $productionEnabled,
             'signer_provider' => $signerProvider,
             'production_signer_ok' => $productionSignerOk,
-            'signer_health' => $signerHealth,
             'network_health' => $health,
             'networks' => $networks,
         ];

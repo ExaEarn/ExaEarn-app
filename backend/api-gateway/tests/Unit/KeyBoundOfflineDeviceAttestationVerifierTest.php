@@ -11,26 +11,33 @@ use Tests\TestCase;
 
 final class KeyBoundOfflineDeviceAttestationVerifierTest extends TestCase
 {
-    public function test_device_key_binding_is_verified_but_untrusted_platform_attestation_stays_software_only(): void
+    /** @return array{OpenSSLAsymmetricKey, string, string} */
+    private function createTestEcKeyPair(): array
     {
-        // Public, deterministic NIST P-256 generator key; private scalar 1 is
-        // test-only and must never be used by the application.
-        $x = '6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296';
-        $y = '4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5';
-        $derHex = '30770201010420'.str_repeat('00', 31).'01a00a06082a8648ce3d030107a14403420004'.$x.$y;
-        $privateDer = hex2bin($derHex);
-        self::assertIsString($privateDer);
-        $privatePem = "-----BEGIN EC PRIVATE KEY-----\n".chunk_split(base64_encode($privateDer), 64, "\n")."-----END EC PRIVATE KEY-----\n";
-        $private = openssl_pkey_get_private($privatePem);
-        self::assertNotFalse($private);
-        $details = openssl_pkey_get_details($private);
+        $privateKey = openssl_pkey_new([
+            'private_key_type' => OPENSSL_KEYTYPE_EC,
+            'curve_name' => 'prime256v1',
+        ]);
+        self::assertNotFalse($privateKey);
+
+        $details = openssl_pkey_get_details($privateKey);
         self::assertIsArray($details);
-        $publicPem = $details['key'];
+        self::assertArrayHasKey('ec', $details);
+        self::assertArrayHasKey('x', $details['ec']);
+        self::assertArrayHasKey('y', $details['ec']);
+
         $rawPublic = '04'.str_pad(bin2hex($details['ec']['x']), 64, '0', STR_PAD_LEFT)
             .str_pad(bin2hex($details['ec']['y']), 64, '0', STR_PAD_LEFT);
+
+        return [$privateKey, $details['key'], $rawPublic];
+    }
+
+    public function test_device_key_binding_is_verified_but_untrusted_platform_attestation_stays_software_only(): void
+    {
+        [$privateKey, $publicPem, $rawPublic] = $this->createTestEcKeyPair();
         $challenge = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
         $binding = 'EXAEARN_EXAPAY_DEVICE_KEY_V1|'.$challenge.'|'.$rawPublic;
-        self::assertTrue(openssl_sign($binding, $signature, $privatePem, OPENSSL_ALGO_SHA256));
+        self::assertTrue(openssl_sign($binding, $signature, $privateKey, OPENSSL_ALGO_SHA256));
         $fingerprint = hash('sha256', preg_replace('/\s+/', '', $publicPem) ?: $publicPem);
         $attestation = [
             'key_binding_message' => $binding,
@@ -57,22 +64,10 @@ final class KeyBoundOfflineDeviceAttestationVerifierTest extends TestCase
 
     public function test_apple_app_attest_never_promotes_a_separate_enrollment_key_as_verified_hardware(): void
     {
-        $x = '6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296';
-        $y = '4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5';
-        $derHex = '30770201010420'.str_repeat('00', 31).'01a00a06082a8648ce3d030107a14403420004'.$x.$y;
-        $privateDer = hex2bin($derHex);
-        self::assertIsString($privateDer);
-        $privatePem = "-----BEGIN EC PRIVATE KEY-----\n".chunk_split(base64_encode($privateDer), 64, "\n")."-----END EC PRIVATE KEY-----\n";
-        $private = openssl_pkey_get_private($privatePem);
-        self::assertNotFalse($private);
-        $details = openssl_pkey_get_details($private);
-        self::assertIsArray($details);
-        $publicPem = $details['key'];
-        $rawPublic = '04'.str_pad(bin2hex($details['ec']['x']), 64, '0', STR_PAD_LEFT)
-            .str_pad(bin2hex($details['ec']['y']), 64, '0', STR_PAD_LEFT);
+        [$privateKey, $publicPem, $rawPublic] = $this->createTestEcKeyPair();
         $challenge = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
         $binding = 'EXAEARN_EXAPAY_DEVICE_KEY_V1|'.$challenge.'|'.$rawPublic;
-        self::assertTrue(openssl_sign($binding, $signature, $privatePem, OPENSSL_ALGO_SHA256));
+        self::assertTrue(openssl_sign($binding, $signature, $privateKey, OPENSSL_ALGO_SHA256));
         $fingerprint = hash('sha256', preg_replace('/\s+/', '', $publicPem) ?: $publicPem);
 
         $result = (new KeyBoundOfflineDeviceAttestationVerifier())->verify(
