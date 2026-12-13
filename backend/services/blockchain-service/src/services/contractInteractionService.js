@@ -2,6 +2,16 @@ const { ethers } = require('ethers');
 const blockchain = require('./blockchain');
 const config = require('../config');
 
+const allowedMethods = new Set([
+  'mint', 'burn', 'tokenizeProject', 'recordInvestment', 'registerLease',
+  'distribute', 'nextRoundId', 'createLotteryRound', 'lotteryRounds',
+  'createBettingPool', 'resolveBettingPool', 'nextTokenId',
+  'mintFinancialNft', 'ownerOf', 'createListing', 'buyListing',
+  'nextListingId', 'createAuction', 'placeBid', 'finalizeAuction',
+  'upgradeFinancialNft', 'nextPoolId', 'enterLottery', 'drawLottery',
+  'getLotteryPlayers', 'tokenURI',
+]);
+
 class ContractInteractionService {
   getKnownContract(name) {
     const address = config.contracts[name];
@@ -13,13 +23,19 @@ class ContractInteractionService {
   }
 
   async read({ address, abi, method, args = [] }) {
+    if (typeof method !== 'string' || !allowedMethods.has(method.trim())) {
+      throw new Error(`Contract method is not allowed: ${String(method)}`);
+    }
     const contract = new ethers.Contract(address, abi, blockchain.getEthersProvider());
-    return await contract[method](...args);
+    return await contract.getFunction(method.trim())(...args);
   }
 
   async write({ address, abi, method, args = [], overrides = {} }) {
+    if (typeof method !== 'string' || !allowedMethods.has(method.trim())) {
+      throw new Error(`Contract method is not allowed: ${String(method)}`);
+    }
     const contract = new ethers.Contract(address, abi, blockchain.getSigner());
-    const tx = await contract[method](...args, overrides);
+    const tx = await contract.getFunction(method.trim())(...args, overrides);
     const receipt = await tx.wait(1);
 
     return {
