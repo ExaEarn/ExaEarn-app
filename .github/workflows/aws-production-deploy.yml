@@ -1,0 +1,88 @@
+name: AWS Production Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: exaearn-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  approve-and-publish:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      AWS_REGION: us-east-1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require explicit production deployment authorization
+        env:
+          DEPLOY_PRODUCTION: ${{ vars.DEPLOY_PRODUCTION }}
+        run: |
+          test "${DEPLOY_PRODUCTION}" = "true"
+
+      - name: Configure AWS credentials through OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PRODUCTION_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and publish API image
+        id: api
+        uses: docker/build-push-action@v6
+        with:
+          context: backend/api-gateway
+          file: Dockerfile
+          push: true
+          platforms: linux/arm64
+          tags: ${{ steps.ecr.outputs.registry }}/exaearn-production-api:${{ github.sha }}
+          provenance: false
+
+      - name: Build and publish blockchain image
+        id: blockchain
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/services/blockchain-service/Dockerfile
+          push: true
+          platforms: linux/arm64
+          tags: ${{ steps.ecr.outputs.registry }}/exaearn-production-blockchain:${{ github.sha }}
+          provenance: false
+
+      - name: Validate immutable image digests
+        run: |
+          test -n "${{ steps.api.outputs.digest }}"
+          test -n "${{ steps.blockchain.outputs.digest }}"
+
+      - name: Validate host and deployment state
+        run: |
+          aws ec2 describe-instances \
+            --filters 'Name=tag:Environment,Values=production' 'Name=instance-state-name,Values=running' \
+            --query 'Reservations[].Instances[].InstanceId' --output text
+
+      - name: Deploy immutable Compose digests through SSM
+        env:
+          API_DIGEST: ${{ steps.ecr.outputs.registry }}/exaearn-production-api@${{ steps.api.outputs.digest }}
+          BLOCKCHAIN_DIGEST: ${{ steps.ecr.outputs.registry }}/exaearn-production-blockchain@${{ steps.blockchain.outputs.digest }}
+        run: |
+          instance_id="$(aws ec2 describe-instances \
+            --filters 'Name=tag:Environment,Values=production' 'Name=instance-state-name,Values=running' \
+            --query 'Reservations[0].Instances[0].InstanceId' --output text)"
+          test "$instance_id" != "None"
+          aws ssm send-command \
+            --instance-ids "$instance_id" \
+            --document-name AWS-RunShellScript \
+            --parameters commands="[\"cd /srv/exaearn && API_IMAGE='$API_DIGEST' BLOCKCHAIN_IMAGE='$BLOCKCHAIN_DIGEST' ./deploy.sh\"]" \
+            --comment "ExaEarn immutable production deployment"

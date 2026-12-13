@@ -1,12 +1,20 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: ExaEarn restricted single-host pilot candidate. No production deployment is approved.
+Description: ExaEarn commercial-launch baseline candidate. No production deployment is approved.
 
 Parameters:
+  InstanceType:
+    Type: String
+    Default: m7g.large
+    AllowedValues:
+      - m7g.large
+      - m7g.xlarge
+      - m7g.2xlarge
+    Description: Initial commercial baseline is m7g.large 8 GiB. Use a larger host only after approval and load tests.
   DataVolumeSizeGiB:
     Type: Number
-    Default: 20
-    MinValue: 20
-    MaxValue: 30
+    Default: 60
+    MinValue: 60
+    MaxValue: 1000
     Description: Encrypted application and database data volume; monitor capacity before any release.
 
 Resources:
@@ -18,7 +26,7 @@ Resources:
       EnableDnsHostnames: true
       Tags:
         - Key: Name
-          Value: exaearn-production-pilot
+          Value: exaearn-production
         - Key: Environment
           Value: production
 
@@ -31,14 +39,14 @@ Resources:
       MapPublicIpOnLaunch: true
       Tags:
         - Key: Name
-          Value: exaearn-production-pilot-public-a
+          Value: exaearn-production-public-a
 
   InternetGateway:
     Type: AWS::EC2::InternetGateway
     Properties:
       Tags:
         - Key: Name
-          Value: exaearn-production-pilot-igw
+          Value: exaearn-production-igw
 
   VpcGatewayAttachment:
     Type: AWS::EC2::VPCGatewayAttachment
@@ -92,12 +100,12 @@ Resources:
           Description: TLS egress for SSM, ECR, backups, package sources, and RPC endpoints.
       Tags:
         - Key: Name
-          Value: exaearn-production-pilot
+          Value: exaearn-production-origin
 
   ProductionLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: /exaearn/production/pilot-host
+      LogGroupName: /exaearn/production/host
       RetentionInDays: 14
 
   BackupBucket:
@@ -147,7 +155,7 @@ Resources:
   ProductionRuntimeExtensionPolicy:
     Type: AWS::IAM::Policy
     Properties:
-      PolicyName: ExaEarnProductionPilotRuntimeExtension
+      PolicyName: ExaEarnProductionHostRuntimeExtension
       Roles:
         - ExaEarnProductionInstanceRole
       PolicyDocument:
@@ -206,9 +214,9 @@ Resources:
       Throughput: 125
       Tags:
         - Key: Name
-          Value: exaearn-production-pilot-data
+          Value: exaearn-production-data
         - Key: Backup
-          Value: exaearn-production-pilot
+          Value: exaearn-production
         - Key: Environment
           Value: production
 
@@ -216,9 +224,7 @@ Resources:
     Type: AWS::EC2::Instance
     Properties:
       ImageId: '{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64}}'
-      InstanceType: t4g.medium
-      CreditSpecification:
-        CpuCredits: standard
+      InstanceType: !Ref InstanceType
       IamInstanceProfile: ExaEarnProductionInstanceProfile
       SubnetId: !Ref ProductionSubnet
       SecurityGroupIds:
@@ -296,7 +302,7 @@ Resources:
           systemctl enable amazon-ssm-agent
       Tags:
         - Key: Name
-          Value: exaearn-production-pilot
+          Value: exaearn-production
         - Key: Environment
           Value: production
 
@@ -310,7 +316,7 @@ Resources:
   ProductionCpuAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmDescription: Production pilot host CPU remains above 80 percent.
+      AlarmDescription: Production host CPU remains above 80 percent.
       Namespace: AWS/EC2
       MetricName: CPUUtilization
       Dimensions:
@@ -328,7 +334,7 @@ Resources:
   ProductionMemoryAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmDescription: Production pilot host memory remains above 85 percent.
+      AlarmDescription: Production host memory remains above 85 percent.
       Namespace: CWAgent
       MetricName: mem_used_percent
       Dimensions:
@@ -346,7 +352,7 @@ Resources:
   ProductionDataDiskAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmDescription: Production pilot data volume remains above 80 percent used.
+      AlarmDescription: Production data volume remains above 80 percent used.
       Namespace: CWAgent
       MetricName: disk_used_percent
       Dimensions:
@@ -368,8 +374,8 @@ Resources:
   AlarmTopic:
     Type: AWS::SNS::Topic
     Properties:
-      DisplayName: ExaEarn production pilot alarms
-      TopicName: exaearn-production-pilot-alarms
+      DisplayName: ExaEarn production alarms
+      TopicName: exaearn-production-alarms
 
   AlarmTopicPolicy:
     Type: AWS::SNS::TopicPolicy
@@ -393,7 +399,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      BackupVaultName: !Sub 'exaearn-production-pilot-${AWS::AccountId}'
+      BackupVaultName: !Sub 'exaearn-production-${AWS::AccountId}'
 
   BackupServiceRole:
     Type: AWS::IAM::Role
@@ -413,29 +419,29 @@ Resources:
     Type: AWS::Backup::BackupPlan
     Properties:
       BackupPlan:
-        BackupPlanName: exaearn-production-pilot-ebs-daily
+        BackupPlanName: exaearn-production-ebs-daily
         BackupPlanRule:
-          - RuleName: daily-seven-day-retention
+          - RuleName: daily-35-day-retention
             TargetBackupVault: !Ref BackupVault
             ScheduleExpression: cron(0 6 * * ? *)
             StartWindowMinutes: 60
             CompletionWindowMinutes: 180
             Lifecycle:
-              DeleteAfterDays: 7
+              DeleteAfterDays: 35
 
   EbsBackupSelection:
     Type: AWS::Backup::BackupSelection
     Properties:
       BackupPlanId: !Ref EbsBackupPlan
       BackupSelection:
-        SelectionName: exaearn-production-pilot-data-volume
+        SelectionName: exaearn-production-data-volume
         IamRoleArn: !GetAtt BackupServiceRole.Arn
         Resources:
           - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:volume/*
         ListOfTags:
           - ConditionType: STRINGEQUALS
             ConditionKey: Backup
-            ConditionValue: exaearn-production-pilot
+            ConditionValue: exaearn-production
 
 Outputs:
   InstanceId:

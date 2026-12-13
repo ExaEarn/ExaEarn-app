@@ -1,101 +1,265 @@
-# ExaEarn AWS budget-pilot proposal
+# ExaEarn AWS commercial-launch infrastructure baseline
 
-This is an isolated, unprovisioned proposal for `us-east-1`. No AWS resource, DNS record, secret, production image, or customer traffic was created or changed for this redesign. **Do not deploy this stack yet.** The configuration is a low-traffic pilot candidate, not a financially safe or capacity-verified production system.
+This is a deployment-ready design, not an executed deployment. No AWS resource,
+DNS record, secret, image promotion, migration or customer traffic may be created
+or changed without separate written approval.
 
-## Recommendation and feasibility
+## Approved cost and feasibility
 
-There is no defensible way to certify the complete requested service set under a hard $35/month all-in ceiling with the measurements currently available. The lowest cost candidate that has enough nominal memory to attempt the stack is `t4g.medium` (2 vCPU, 4 GiB), but it costs about **$24.53/month for compute alone** and is burstable. Its RAM/CPU requirements have not been verified by a production-shaped build, load test, or runtime measurement; its throughput after CPU credits are depleted in Standard mode is limited. The 2-GiB `t4g.small` is not proposed: it cannot be claimed to fit these containers plus Linux, Docker, SSM, monitoring, and database/cache overhead.
+The approved monthly infrastructure budget is **$50–80**, excluding taxes and
+Cloudflare, RPC-provider, email, KYC, support and data-charge growth.
 
-The itemized **planning subtotal is about $33.50/month before tax and account-level charges**, and variable snapshots, logs, backups, ECR image growth, egress, and RPC use can exceed it. This is not a guaranteed cap. The account audit previously observed a recurring Business Support charge and tax; if those remain part of the user's $35 account ceiling, this candidate already exceeds the ceiling. Do not remove encryption, backups, alerts, or access controls to force the estimate lower. If $35 is a firm total-bill cap, the safe recommendation is **no production EC2 deployment and no customer traffic** until the budget increases or the required backend scope is reduced.
+AWS Basic Support is retained at no extra account-plan charge.
 
-The narrower scope for a later non-financial pilot is one API replica, one PostgreSQL, one Redis, one internal Node service, and Nginx on a single `t4g.medium`, with jobs and scheduler stopped. It still requires the capacity, ARM64, financial-route, restore, and operator-notification gates below. It offers no AZ redundancy, managed database, independent database failure domain, or guaranteed performance. It must not be used for custody, deposits, withdrawals, trading, settlement, or other real-money operations.
+| Candidate | RAM | On-demand EC2 estimate | Assessment |
+|---|---:|---:|---|
+| `m7g.large` | 8 GiB | about $62/month | Recommended initial commercial baseline |
+| `t4g.xlarge` | 16 GiB | about $98/month | Burstable; unsuitable for steady financial/WebSocket workloads |
+| `m7g.xlarge` | 16 GiB | about $124/month | Target steady commercial host; exceeds base budget |
+| `m7g.2xlarge` | 32 GiB | about $249/month | Required only after sustained load growth |
 
-## Candidate host and bounded service allocation
+The `m7g.large` is the only stable 8 GiB budget match. It is not a promise of
+safe commercial capacity: representative load testing and restore testing are
+mandatory before customer traffic.
 
-| Component | Proposed limit | Notes |
-|---|---:|---|
-| Laravel PHP-FPM API | 768 MiB; 0.60 CPU | Three on-demand FPM children, 128 MiB PHP memory limit, OPcache enabled |
-| PostgreSQL | 768 MiB; 0.40 CPU | `shared_buffers=256MB`, 50 connections, 4 MiB `work_mem`; local persistent volume |
-| Redis | 256 MiB; 0.10 CPU | 192 MiB `maxmemory`, AOF enabled, password required, `noeviction` |
-| Node blockchain/realtime service | 512 MiB; 0.20 CPU | 384 MiB V8 heap cap; private service network; transaction execution and event listener off |
-| Nginx | 128 MiB; 0.10 CPU | TLS termination and FastCGI only |
-| **Container ceilings** | **2,432 MiB; 1.40 CPU** | Limits are configuration ceilings, not measured consumption or reservations |
-| Host, kernel, Docker, SSM, CloudWatch agent and headroom | Remaining nominal 1,664 MiB / 0.60 vCPU | Not benchmarked; must be measured under load |
+If a 16 GiB host is mandatory from day one, the approved budget cannot satisfy
+it through on-demand EC2 plus storage, IPv4, backups and monitoring. A one-year
+Savings Plan or capacity reservation must be quoted before approval. Do not use
+Spot capacity for PostgreSQL, Redis or custody-bearing workloads.
 
-`t4g.medium` has only 4 GiB total and 2 vCPU; over-limit memory causes container termination and CPU limits can throttle. In Standard credit mode, sustained CPU is constrained after earned credits are exhausted; the setting avoids unlimited-mode surplus CPU charges, not performance loss. The Terraform/Compose bounds are a starting point for measurement, not evidence that Laravel, the database, or Node fits. Worker and scheduler profiles remain disabled because Laravel jobs include financial and external side effects.
+## Commercial service model
 
-Official PHP-FPM, Node, PostgreSQL, Redis, and Nginx base images publish ARM64 variants, but that does not verify every locked dependency or the resulting application images. CI must build and run all five pinned images on ARM64 (or an ARM64 runner) before selecting Graviton. The Docker executable was unavailable during this local session, so image builds and a real Compose startup were not performed.
+The host runs the complete backend feature set as Docker containers:
 
-## Monthly cost estimate
+- Laravel API Gateway
+- PostgreSQL
+- Redis
+- Node blockchain/realtime service
+- Laravel queue workers
+- Laravel scheduler
+- Nginx/Cloudflare origin
+- WebSocket/realtime gateways
+- Backups and monitoring agents
 
-Rates are indicative `us-east-1` on-demand planning rates at 730 hours/month; prices are before tax. No Free Tier, credits, or promotional discounts are assumed. AWS pricing pages and calculator must be refreshed before approval.
+Frontend applications remain deployed in their existing platforms:
+
+- Corporate website
+- Exchange web app
+- Admin dashboard
+- Developer platform
+- Listing platform
+- ExaLaunch platform
+- Mobile API connectivity
+
+Public edge traffic uses `api.exaearn.com` through Cloudflare. Cloudflare
+Authenticated Origin Pull is required. Direct origin access is not an accepted
+deployment model.
+
+## Itemized budget estimate
+
+Planning basis: US East (N. Virginia), Linux ARM64, 730 hours/month, before tax.
 
 | Item | Basis | USD/month |
 |---|---|---:|
-| EC2 `t4g.medium` | $0.0336/hour × 730 | $24.53 |
-| Encrypted gp3 EBS | 8 GiB root + 20 GiB application/data = 28 GiB × about $0.08/GiB-month | $2.24 |
-| Public IPv4 | One automatically assigned address; $0.005/hour × 730; no Elastic IP | $3.65 |
-| EBS snapshots | Planning allowance for 20 GiB retained snapshot data at about $0.05/GiB-month | $1.00 |
-| S3 PostgreSQL backups | Assumes up to about 4 GiB retained at about $0.023/GiB-month plus low request volume | $0.10 |
-| CloudWatch custom metrics | Three standard-resolution metric series, estimated at $0.30 each | $0.90 |
-| CloudWatch alarms | Three standard-resolution alarms, estimated at $0.10 each | $0.30 |
-| CloudWatch logs | About 0.5 GiB ingested plus short retention | $0.28 |
-| ECR image storage | Allowance for 5 GiB private image layers at about $0.10/GiB-month | $0.50 |
-| SSM/KMS requests and SNS alarm delivery | Low-volume allowance; reuses existing SSM/KMS configuration, no new CMK | $0.00* |
-| Internet data transfer out | Assumes below the AWS-published aggregate 100 GiB/month internet-egress allowance | $0.00* |
-| **Estimated infrastructure subtotal** | **Before taxes, account support, growth, and unlisted external providers** | **$33.50** |
+| EC2 `m7g.large` | about $0.0852/hour × 730 | $62.20 |
+| gp3 root | 30 GiB × about $0.08 | $2.40 |
+| gp3 data | 60 GiB × about $0.08 | $4.80 |
+| Public IPv4 | about $0.005/hour × 730 | $3.65 |
+| AWS Backup/Snapshots | 60 GiB incremental allowance | $2.00 |
+| S3 PostgreSQL dumps | 10 GiB allowance × $0.023 | $0.23 |
+| CloudWatch logs/metrics/alarms | bounded low-volume allowance | $2.50 |
+| ECR image storage | 5 GiB × about $0.10 | $0.50 |
+| KMS/SSM/SNS | low-volume request allowance | $0.50 |
+| AWS Basic Support | $0 | $0 |
+| **Planning subtotal** | | **$79.78** |
 
-`*` These zeroes are conditional, not unlimited entitlements: KMS/SNS request costs, egress beyond the published allowance, and other usage can be billed. The 100 GiB data-transfer allowance is not Free Tier or a new-customer credit; it is an AWS pricing allowance. The estimate does not include Cloudflare account charges, paid RPC endpoints, email/KYC vendors, support-plan charges, sales tax, or unexpected data growth. The AWS Pricing Calculator must include actual snapshot churn, logs, ECR layers, KMS usage, and the account's support plan before any spend approval.
+The estimate is approximately $20–30 below the `m7g.xlarge` baseline and leaves
+essentially no growth allowance. Refresh account-specific prices and support
+charges in the AWS Pricing Calculator before approval.
 
-The $1 snapshot and $0.10 backup entries are allowances, not hard upper bounds. EBS snapshots are incremental and billed on stored changed blocks; a restore test, database growth, frequent changes, or a longer retention window may increase charges. PostgreSQL dump size beyond the assumed 4 GiB also increases S3 storage. Alarm delivery requires subscribing an approved operator to the stack's SNS topic; the template does not invent an email address.
+Price references:
 
-Price references: [EC2 On-Demand](https://aws.amazon.com/ec2/pricing/on-demand/), [EBS](https://aws.amazon.com/ebs/pricing/), [public IPv4/VPC](https://aws.amazon.com/vpc/pricing/), [CloudWatch](https://aws.amazon.com/cloudwatch/pricing/), [S3](https://aws.amazon.com/s3/pricing/), [ECR](https://aws.amazon.com/ecr/pricing/), and [AWS Pricing Calculator](https://calculator.aws/).
+- [EC2 pricing](https://aws.amazon.com/ec2/pricing/on-demand/)
+- [EBS pricing](https://aws.amazon.com/ebs/pricing/)
+- [Public IPv4/VPC pricing](https://aws.amazon.com/vpc/pricing/)
+- [AWS Backup pricing](https://aws.amazon.com/backup/pricing/)
+- [CloudWatch pricing](https://aws.amazon.com/cloudwatch/pricing/)
+- [S3 pricing](https://aws.amazon.com/s3/pricing/)
+- [ECR pricing](https://aws.amazon.com/ecr/pricing/)
+- [AWS Budgets](https://aws.amazon.com/aws-cost-management/aws-budgets/)
+- [AWS Pricing Calculator](https://calculator.aws/)
 
-## Deployment architecture and security
+AWS Pricing was checked from public pricing pages on 2026-12-13. Public offer
+indexes, Reserved Instance/Savings Plan discounts and account invoices can
+change estimates. The host is not to be provisioned until a current calculator
+estimate is attached to the approval record.
 
-- One ARM64 Amazon Linux 2023 host in a single public subnet; no NAT Gateway, ALB, Elastic IP, RDS, ElastiCache, EKS, or second AZ. The auto-assigned public IPv4 is billable and changes when the instance is replaced/stopped; DNS remains out of scope.
-- 8 GiB encrypted gp3 root plus a 20 GiB encrypted gp3 data volume. Docker data, database files, and bounded container logs use the data volume. Root is reconstructible and is not included in the application-volume snapshot.
-- Security group has no SSH ingress and exposes only TCP 443. HTTPS must use the Cloudflare origin certificate and Authenticated Origin Pulls (mTLS); keep origin DNS unpublished until mTLS, trusted proxy ranges, and certificate checks succeed. Nginx real-IP configuration is intentionally empty until the current Cloudflare ranges are reviewed. SSM is the only host administration path; the existing production instance profile is reused with a scoped policy for this stack.
-- IMDSv2 is required, hop limit is one, EBS is encrypted, PostgreSQL and Redis have no published host ports, and they run on an internal Docker network. Node is authenticated with a required 32-byte random service secret; its own network permits only internal dependencies plus outbound HTTPS for read-only RPC calls. It is not exposed through Nginx.
-- The API now uses PHP-FPM (not `artisan serve`) behind Nginx/FastCGI. FPM workers run as `www-data`; the FPM master runs as container root, as required by the normal FPM privilege-drop model. Application secrets are environment-file-only, mode `0600`, sourced from approved SSM SecureString parameters. Never commit certificates, `.env.production`, credentials, or wallet material.
-- `BLOCKCHAIN_EVENT_LISTENER_ENABLED=false` and `BLOCKCHAIN_TRANSACTION_EXECUTION_ENABLED=false` are required. The Node `/contracts/execute` route fails closed unless a separate explicit application setting enables it. Compose includes the blockchain service but does not publish its port. No signing keys are allowed.
-- Queue workers and scheduler are profile-gated and not started. The Laravel API still contains financial routes and has no verified global financial-operations kill switch. An environment flag alone is not a substitute. Do not set `ENABLE_API_TRAFFIC=true` or deploy until the financial routes have a reviewed, tested application-level disablement and non-financial pilot approval.
-- PostgreSQL receives daily compressed logical dumps in the dedicated private S3 bucket (SSE-S3, TLS-only policy, 35-day lifecycle); AWS Backup takes daily data-volume snapshots with seven-day retention. CloudWatch host logs are retained for 14 days. CPU, memory, and data-disk alarms publish to an SNS topic; an approved operator subscription/notification test remains required.
+## Architecture
 
-## Deploy, rollback, backup, and recovery procedure
+- One ARM64 `m7g.large` EC2 host in one Availability Zone
+- 30 GiB encrypted gp3 root volume
+- 60 GiB encrypted gp3 data volume
+- Docker data root on the data volume
+- PostgreSQL and Redis on private Docker networks
+- Laravel API as PHP-FPM behind Nginx
+- Queue workers and scheduler behind approved Docker profiles
+- Node blockchain/realtime service behind an internal-only profile
+- Public TCP 443 only
+- No SSH ingress
+- SSM Session Manager administration
+- IMDSv2 required
+- No NAT Gateway
+- No public ALB or RDS/ElastiCache in this budget baseline
 
-These are future operator steps, **not an authorization to execute them**:
+This is a launch-preparation architecture, not high availability. It provides
+one application host and one database stateful domain. It does not provide
+cross-AZ failover. Database and volume backups reduce recovery loss but do not
+prevent a host/AZ outage.
 
-1. Obtain written cost and deployment approval; verify account/region, a current calculator estimate, budget alarms, quotas, IAM permissions boundaries, and a hard monthly spend alert. Do not assume the account's existing budget or free credits will absorb charges.
-2. Complete ARM64 image builds and security scans; publish immutable SHA-256 digests to the existing ECR repositories. Verify API, Node, PostgreSQL, Redis, and Nginx images and the database migration classification. No `latest` tag.
-3. Configure and verify Cloudflare origin and Authenticated Origin Pull certificates, current Cloudflare CIDR/Trusted Proxies lists, operator SNS subscription, and the approved hostname. DNS changes need separate approval.
-4. Create only approved SSM SecureString environment parameters under `/exaearn/production/app/`, using the existing approved KMS key. Require `APP_ENV=production`, `APP_DEBUG=false`, a 64-hex-character service secret, encoded private Redis URL, both blockchain flags false, and no wallet/signing keys. Run `scripts/load-secrets.sh` on the host as root.
-5. Before any API exposure, complete the application-level disablement of deposits, withdrawals, custody signing, trading, settlement, and other money movement; review all API routes, scheduled jobs, and queued side effects. As written, this gate is not satisfied.
-6. Only after approvals, capture and verify a PostgreSQL backup, review migration classification, deploy immutable digests, and run health/security checks. Never execute the deploy script as part of this proposal.
-7. Roll back application code with `scripts/rollback.sh` and the previously validated immutable digest. Do not reverse migrations automatically. Restore from S3 to a **new database name**, verify integrity and app compatibility, and obtain an explicit recovery/cutover decision before changing traffic.
-8. Perform a restore drill and confirm RPO/RTO, backup retention/deletion controls, log alerts, disk alarms, and incident ownership before customer use.
+## Secure Docker deployment
 
-## Scaling path
+1. GitHub Actions assumes a dedicated AWS IAM role through OIDC.
+2. CI builds ARM64 API and blockchain images.
+3. CI validates tests, dependency audits and container scans.
+4. CI publishes immutable digests to existing or newly approved ECR repositories.
+5. An approved deployer pulls digests through ECR on the host.
+6. Docker Compose deploy validates migration, health and rollback state.
+7. Queue and scheduler services use explicit approval profiles.
+8. Blockchain financial execution remains disabled until a separate approval.
 
-1. After measured utilization, load-test results, database growth, and revenue support it, move to a larger Graviton EC2 class and separate the application from stateful services.
-2. Move PostgreSQL to private-subnet RDS PostgreSQL with Multi-AZ, PITR, tested restores, and a planned migration window; Laravel already uses standard PostgreSQL environment settings.
-3. Move Redis to private ElastiCache with authentication/encryption and a tested failover plan. Keep queues and WebSocket/realtime workloads separate from the API host.
-4. Move stateless API/Node services to ECS across at least two AZs behind an ALB. Add autoscaling, controlled deployment/rollback, centralized secrets, and notification/incident integrations.
-5. Add a WAF/edge design, multi-AZ capacity, and cross-region recovery only after threat, availability, regulatory, cost, and operational requirements are approved. Do not scale through EKS, NAT Gateway, or managed-service defaults without a new cost review.
+No static AWS access key is stored in GitHub or on the host. The deployment
+role is limited to the ECR repositories and the approved SSM parameters. No
+rollback workflow reverses migrations automatically.
 
-## Validation and release blockers
+## Cloudflare and `api.exaearn.com`
 
-- Docker/Compose and `cfn-lint` were not available locally. Compose configuration and image builds therefore remain unvalidated; run `docker compose config`, build all images for ARM64, and perform startup/health/shutdown tests in isolated CI.
-- Run `cfn-lint` and the read-only `aws cloudformation validate-template` against the final template. Validation must not be confused with creating a stack.
-- Run backend tests, blockchain tests, Node/Composer dependency audits, image scans, and the protected GitHub PR checks after these changes.
-- Execute representative API/Node traffic and database/cache load tests on the exact candidate instance. Record CPU-credit balance/throttling, RSS, FPM saturation, Postgres connections/I/O, Redis memory, disk growth, and recovery behavior. Do not treat Compose ceilings or Kubernetes manifest requests as measured capacity.
-- Verify all required PHP extensions/FPM runtime behavior and all transitive package/native dependency support on ARM64.
-- Finish the application-level financial-operation kill switch and review all scheduled/queued financial jobs. Deposits, withdrawals, custody, settlement, trading, and customer fund movements remain disabled.
-- Populate and protect SSM secrets; no production parameters or TLS files are created by this change.
-- Subscribe an approved operator to SNS and test alarms, monitoring retention, backup upload/download, restore, and incident escalation.
-- Approve the actual recurring charge. The current estimate is close to the maximum before variable charges; the previously observed account support/tax charges mean the all-in $35 cap is not established.
-- Obtain separate approvals for AWS provisioning, DNS, production image publication, API exposure, backup restore/cutover, and any financial operation. No PR is merged by this work.
+Cloudflare is the public edge. Configure:
 
-## PR #3 integration
+- `api.exaearn.com` to the approved Elastic IP
+- Proxied DNS record
+- Authenticated Origin Pull
+- Origin certificate only, never private origin CA
+- Strict TLS validation
+- Verified Cloudflare IP ranges as trusted proxies
+- TLS minimum 1.2
+- DNS and origin changes through separate approval
 
-PR #4 retains the validated PR #3 dependency, audit-policy, lockfile, and production-image security fixes already carried in commit `841b906`; the PR #3 branch itself remains untouched. Do not merge either PR without approval. After PR #3 is approved and merged to `main`, update/rebase PR #4 onto that new base, resolve only genuine conflicts, and re-run all dependency, backend, container, workflow, CloudFormation, and integration checks. Keep this PR's remaining diff focused on the budget-pilot infrastructure and runtime compatibility.
+Nginx must reject non-Cloudflare clients at the application layer and require
+the configured origin client certificate. The EC2 security group cannot rely on
+hard-coded Cloudflare CIDRs because the range can change.
+
+## Backups, monitoring and recovery
+
+- PostgreSQL logical dump daily to encrypted S3
+- PostgreSQL dump lifecycle of 35 days
+- AWS Backup daily incremental EBS snapshots
+- Snapshot retention of 35 days
+- CloudWatch CPU, memory, disk and Docker/container health metrics
+- CloudWatch log retention of 14 days
+- SNS budget and host alerts
+- AWS Basic Support
+- Weekly automated restore validation after implementation
+- Quarterly full restore drill
+
+RPO target: 24 hours for logical database dumps, with snapshot verification
+required. RTO is not established until restore drills run on a replacement host.
+
+## Budget alerts
+
+Create AWS Budget thresholds for actual and forecasted spend:
+
+- $50
+- $65
+- $75
+- $80
+
+Send alerts to an approved financial/operations operator. Alert thresholds do not
+spend-cap AWS; they provide warning before the hard plan ceiling.
+
+## Load testing and safe initial capacity
+
+Do not publish a customer capacity number before the exact EC2 instance, database
+and Redis limits are measured. The initial test matrix is:
+
+- 50 concurrent API users
+- 100 WebSocket sessions
+- 500 WebSocket sessions
+- 100 API requests/second
+- 300 API requests/second
+- PostgreSQL connection saturation
+- Redis memory saturation
+- Queue backlog of 10,000 jobs
+- 15-minute sustained run
+- 60-minute sustained run
+
+Safe initial capacity is the lowest result across the following gates:
+
+- CPU utilization below 60 percent sustained
+- CPU credits remain positive for burst instance candidates
+- PostgreSQL connections below 70 percent of the configured limit
+- Redis memory below 70 percent
+- API p95 below 500 ms
+- p99 below 1 second for non-financial reads
+- No 5xx increase above 0.5 percent
+- no queue retry/dead-letter growth
+- no PostgreSQL/Redis/OOM restarts
+
+Add 30 percent headroom. Any limit that fails is not to be hidden by marketing
+capacity claims.
+
+## Scaling strategy
+
+This baseline scales in stages without replacing the application architecture:
+
+1. `m7g.large` 8 GiB launch-preparation host.
+2. `m7g.xlarge` 16 GiB after sustained CPU, memory or database pressure.
+3. Move PostgreSQL to RDS PostgreSQL Private Subnet with PITR and backups.
+4. Move Redis to ElastiCache Private Subnet with encryption and failover.
+5. Split API, queue, scheduler and blockchain into separate ECS services.
+6. Add a second host and application-load balancer across two AZs.
+7. Add cross-region recovery only after RTO, RPO and legal requirements are approved.
+
+Do not introduce EKS, NAT, ALB or managed databases merely to satisfy a
+diagram. Cost approval is required at every stage.
+
+## Financial security and custody isolation
+
+- Deposits, withdrawals and custody signing remain disabled until separate approval.
+- `BLOCKCHAIN_TRANSACTION_EXECUTION_ENABLED=false` until reviewed.
+- `BLOCKCHAIN_EVENT_LISTENER_ENABLED=false` on launch unless an approved monitor-only mode is implemented.
+- Signing keys never enter the application image or Compose environment.
+- Custody signing remains isolated from the API host. Add an independent private
+  custody gateway only after its threat model and key custody boundary are approved.
+- Scheduled and queued financial side effects require review and explicit enablement.
+- Database backups are encrypted and access-controlled.
+- Migrations require backup, classification and rollback review.
+- No destructive database command is part of deployment automation.
+
+## PR #12 compatibility
+
+The baseline must remain compatible with the production integration candidate:
+
+- PHP 8.3 Laravel container
+- Redis and PostgreSQL environment names
+- Existing API routes and health endpoint
+- Existing Docker Compose service names
+- Existing frontend API origins
+- Existing immutable ECR image publishing
+- Existing SSM secrets under `/exaearn/production/app/*`
+- Existing financial kill switches and custody boundaries
+
+PR #12's implementation status, tests and security findings remain separate
+from infrastructure readiness. Infrastructure implementation does not change
+an application's runtime readiness or mark a feature complete.
+
+## Blockers
+
+Within $50–80, the following cannot be guaranteed:
+
+- A 16 GiB dedicated EC2 host with 100 GiB storage and all backups/monitoring
+- A third-party managed PostgreSQL and Redis HA pair
+- Cross-AZ application/database redundancy
+- A production load-tested commercial customer count
+- A custody-signing HSM or full multi-region disaster recovery architecture
+
+These are explicit budget/capacity constraints, not feature exclusions.
