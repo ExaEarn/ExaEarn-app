@@ -12,6 +12,7 @@ RUN apk upgrade --no-cache \
     && docker-php-ext-enable redis \
     && apk del .build-deps
 WORKDIR /app
+COPY --from=vendor /usr/bin/composer /usr/bin/composer
 COPY --from=vendor /app/vendor vendor
 COPY . .
 ENV LOG_CHANNEL=stderr
