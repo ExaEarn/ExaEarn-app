@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -702,7 +703,7 @@ function ModeButton({ selected, title, body, icon, onPress }: { selected: boolea
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return <View style={styles.field}><Text style={styles.formLabel}>{label}</Text>{children}</View>;
 }
 
