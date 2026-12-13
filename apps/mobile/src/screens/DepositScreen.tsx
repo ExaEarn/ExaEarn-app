@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import QRCode from "react-native-qrcode-svg";
@@ -115,7 +116,7 @@ function Banner({ message, tone = "error" }: { message: string; tone?: "error" |
   return <View style={[styles.banner, toneStyle]} accessibilityRole={tone === "error" ? "alert" : undefined}><Text style={styles.bannerText}>{message}</Text></View>;
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return <View style={styles.field}><Text style={styles.label}>{label}</Text>{children}</View>;
 }
 
