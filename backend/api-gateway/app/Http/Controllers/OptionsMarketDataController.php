@@ -86,7 +86,7 @@ class OptionsMarketDataController extends Controller
         }
     }
 
-    public function executionDisabled(): JsonResponse
+    public function executionDisabled(?string $orderId = null): JsonResponse
     {
         return response()->json([
             'message' => 'Options trading coming soon.',

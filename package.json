@@ -114,11 +114,13 @@
       "hardhat>adm-zip": "0.6.1",
       "hardhat>undici": "6.29.1",
       "ajv@>=8 <9": "8.18.0",
-      "metro>image-size": "2.0.3"
+      "metro>image-size": "2.0.3",
+      "@solana/buffer-layout-utils@0.2.0>bigint-buffer": "-"
     },
     "patchedDependencies": {
       "@ton/ton@15.4.0": "patches/@ton__ton@15.4.0.patch",
-      "metro@0.82.5": "patches/metro@0.82.5.patch"
+      "metro@0.82.5": "patches/metro@0.82.5.patch",
+      "@solana/buffer-layout-utils@0.2.0": "patches/@solana__buffer-layout-utils@0.2.0.patch"
     }
   }
 }

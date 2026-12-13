@@ -1,0 +1,36 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "UseOnlyEnrolledCustodySigningKeys",
+      "Effect": "Allow",
+      "Action": [
+        "kms:DescribeKey",
+        "kms:GetPublicKey",
+        "kms:Sign"
+      ],
+      "Resource": [
+        "arn:aws:kms:us-east-1:111122223333:key/REPLACE_WITH_ETHEREUM_KEY_ID",
+        "arn:aws:kms:us-east-1:111122223333:key/REPLACE_WITH_BASE_KEY_ID",
+        "arn:aws:kms:us-east-1:111122223333:key/REPLACE_WITH_BSC_KEY_ID",
+        "arn:aws:kms:us-east-1:111122223333:key/REPLACE_WITH_POLYGON_KEY_ID",
+        "arn:aws:kms:us-east-1:111122223333:key/REPLACE_WITH_BITCOIN_KEY_ID",
+        "arn:aws:kms:us-east-1:111122223333:key/REPLACE_WITH_SOLANA_KEY_ID",
+        "arn:aws:kms:us-east-1:111122223333:key/REPLACE_WITH_XRPL_KEY_ID",
+        "arn:aws:kms:us-east-1:111122223333:key/REPLACE_WITH_TRON_KEY_ID"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "kms:SigningAlgorithm": [
+            "ECDSA_SHA_256",
+            "ED25519_SHA_512"
+          ],
+          "kms:MessageType": [
+            "RAW",
+            "DIGEST"
+          ]
+        }
+      }
+    }
+  ]
+}
