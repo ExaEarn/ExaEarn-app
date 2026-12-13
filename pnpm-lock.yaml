@@ -81,7 +81,7 @@ overrides:
 
 patchedDependencies:
   '@solana/buffer-layout-utils@0.2.0':
-    hash: de8a1023c9b440ed32630f50f351063af3fc41ebacdd72be8a5c1efcada3cde9
+    hash: 2aff48ae631990f5bd1f4ea6724790c1eecc9b46fc8aef57d0113f9fe0dac8ab
     path: patches/@solana__buffer-layout-utils@0.2.0.patch
   '@ton/ton@15.4.0':
     hash: 8a33f6a698b18b829c54be69030e2f16dc03f7aaa92714ed112d040db3b2087f
@@ -11777,7 +11777,7 @@ snapshots:
 
   '@socket.io/component-emitter@3.1.2': {}
 
-  '@solana/buffer-layout-utils@0.2.0(patch_hash=de8a1023c9b440ed32630f50f351063af3fc41ebacdd72be8a5c1efcada3cde9)(bufferutil@4.2.0)(typescript@5.8.3)(utf-8-validate@6.1.0)':
+  '@solana/buffer-layout-utils@0.2.0(patch_hash=2aff48ae631990f5bd1f4ea6724790c1eecc9b46fc8aef57d0113f9fe0dac8ab)(bufferutil@4.2.0)(typescript@5.8.3)(utf-8-validate@6.1.0)':
     dependencies:
       '@solana/buffer-layout': 4.0.1
       '@solana/web3.js': 1.99.0(bufferutil@4.2.0)(typescript@5.8.3)(utf-8-validate@6.1.0)
@@ -11885,7 +11885,7 @@ snapshots:
   '@solana/spl-token@0.4.14(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.8.3)(utf-8-validate@6.1.0))(bufferutil@4.2.0)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.8.3)(utf-8-validate@6.1.0)':
     dependencies:
       '@solana/buffer-layout': 4.0.1
-      '@solana/buffer-layout-utils': 0.2.0(patch_hash=de8a1023c9b440ed32630f50f351063af3fc41ebacdd72be8a5c1efcada3cde9)(bufferutil@4.2.0)(typescript@5.8.3)(utf-8-validate@6.1.0)
+      '@solana/buffer-layout-utils': 0.2.0(patch_hash=2aff48ae631990f5bd1f4ea6724790c1eecc9b46fc8aef57d0113f9fe0dac8ab)(bufferutil@4.2.0)(typescript@5.8.3)(utf-8-validate@6.1.0)
       '@solana/spl-token-group': 0.0.7(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.8.3)(utf-8-validate@6.1.0))(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.8.3)
       '@solana/spl-token-metadata': 0.1.6(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.8.3)(utf-8-validate@6.1.0))(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.8.3)
       '@solana/web3.js': 1.99.0(bufferutil@4.2.0)(typescript@5.8.3)(utf-8-validate@6.1.0)
