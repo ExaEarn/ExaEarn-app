@@ -1,4 +1,7 @@
 const assert = require('node:assert/strict');
+const beforeHook = globalThis.beforeAll || globalThis.before;
+const afterHook = globalThis.afterAll || globalThis.after;
+const testCase = globalThis.test || globalThis.it;
 
 describe('blockchain HTTP application', () => {
   let app;
@@ -7,7 +10,7 @@ describe('blockchain HTTP application', () => {
   const originalSecret = process.env.NODE_SERVICE_SECRET;
   const originalExecutionFlag = process.env.BLOCKCHAIN_TRANSACTION_EXECUTION_ENABLED;
 
-  before(async () => {
+  beforeHook(async () => {
     process.env.NODE_SERVICE_SECRET = 'test-service-secret-that-is-long-enough';
     process.env.BLOCKCHAIN_TRANSACTION_EXECUTION_ENABLED = 'false';
     Object.keys(require.cache).forEach((key) => {
@@ -19,7 +22,7 @@ describe('blockchain HTTP application', () => {
     baseUrl = `http://127.0.0.1:${server.address().port}`;
   });
 
-  after(async () => {
+  afterHook(async () => {
     await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
     if (originalSecret === undefined) delete process.env.NODE_SERVICE_SECRET;
     else process.env.NODE_SERVICE_SECRET = originalSecret;
@@ -27,7 +30,7 @@ describe('blockchain HTTP application', () => {
     else process.env.BLOCKCHAIN_TRANSACTION_EXECUTION_ENABLED = originalExecutionFlag;
   });
 
-  it('rejects protected routes when the service secret is absent', async () => {
+  testCase('rejects protected routes when the service secret is absent', async () => {
     const response = await fetch(`${baseUrl}/contracts/call`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -37,7 +40,7 @@ describe('blockchain HTTP application', () => {
     assert.equal(response.status, 401);
   });
 
-  it('keeps transaction execution disabled even with valid service authentication', async () => {
+  testCase('keeps transaction execution disabled even with valid service authentication', async () => {
     const response = await fetch(`${baseUrl}/contracts/execute`, {
       method: 'POST',
       headers: {
