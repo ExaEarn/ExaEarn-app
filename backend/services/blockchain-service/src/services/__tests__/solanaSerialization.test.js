@@ -5,7 +5,7 @@ const {
 const { PublicKey } = require('@solana/web3.js');
 
 describe('Solana bigint serialization', () => {
-  it('preserves u64 transfer instruction bytes and round-trips the amount', () => {
+  test('preserves u64 transfer instruction bytes and round-trips the amount', () => {
     const amount = 0x0807060504030201n;
     const key = new PublicKey('11111111111111111111111111111111');
     const instruction = createTransferInstruction(key, key, key, amount);
