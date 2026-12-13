@@ -77,5 +77,6 @@ export function isLocalApiPreview() {
 export function isDemoAuthEnabled() {
   const runtimeConfig = readRuntimeConfig();
   const rawValue = runtimeConfig.DEMO_AUTH_ENABLED ?? import.meta.env.VITE_DEMO_AUTH_ENABLED;
-  return rawValue === true || String(rawValue || "").toLowerCase() === "true";
+  const explicitlyEnabled = rawValue === true || String(rawValue || "").toLowerCase() === "true";
+  return explicitlyEnabled && !isPublicBrowserOrigin();
 }

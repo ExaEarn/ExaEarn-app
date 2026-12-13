@@ -8,18 +8,26 @@ const registry = {
   lottery: {
     address: () => config.contracts.lottery || process.env.LOTTERY_CONTRACT_ADDRESS || '',
     abi: lotteryContract.abi,
+    writeMethods: new Set(['enterLottery', 'drawLottery']),
+    readMethods: new Set(['lotteryRounds', 'getLotteryPlayers']),
   },
   gameFiLottery: {
     address: () => config.contracts.gameFiLottery || config.contracts.lottery || '',
     abi: lotteryContract.abi,
+    writeMethods: new Set(['enterLottery', 'drawLottery']),
+    readMethods: new Set(['lotteryRounds', 'getLotteryPlayers']),
   },
   nft: {
     address: () => config.contracts.nft || process.env.FINANCIAL_NFT_CONTRACT_ADDRESS || '',
     abi: nftContract.abi,
+    writeMethods: new Set(['mintFinancialNft']),
+    readMethods: new Set(['ownerOf', 'tokenURI']),
   },
   financialNft: {
     address: () => config.contracts.financialNft || config.contracts.nft || '',
     abi: nftContract.abi,
+    writeMethods: new Set(['mintFinancialNft']),
+    readMethods: new Set(['ownerOf', 'tokenURI']),
   },
 };
 
@@ -33,9 +41,13 @@ function normalizeArgs(params) {
   return Array.isArray(params) ? params : [];
 }
 
-function resolveContractMethod(instance, method) {
+function resolveContractMethod(instance, method, allowedMethods = null) {
   if (typeof method !== 'string' || method.trim() === '') {
     throw new Error('Contract method must be a non-empty ABI function name or signature');
+  }
+
+  if (allowedMethods && !allowedMethods.has(method.trim())) {
+    throw new Error(`Contract method is not allowed: ${method.trim()}`);
   }
 
   let fragment;
@@ -56,8 +68,8 @@ function resolveContractMethod(instance, method) {
 
 class BlockchainService {
   resolveContract(contract, abi = null, address = null) {
-    if (Array.isArray(abi) && address) {
-      return { address, abi };
+    if (abi !== null || address !== null) {
+      throw new Error('Caller-provided contract ABI and address are not allowed');
     }
 
     const key = String(contract || '').trim();
@@ -85,8 +97,12 @@ class BlockchainService {
   }
 
   async sendTransaction({ contract, method, params = [], network = 'base', value = null, abi = null, address = null }) {
+    if (abi !== null || address !== null) {
+      throw new Error('Caller-provided contract ABI and address are not allowed');
+    }
     const instance = this.getContract({ contract, network, abi, address, signer: true });
-    const contractMethod = resolveContractMethod(instance, method);
+    const contractDefinition = registry[String(contract || '').trim()];
+    const contractMethod = resolveContractMethod(instance, method, contractDefinition.writeMethods);
     const overrides = {};
     if (value !== null && value !== undefined && value !== '') {
       overrides.value = ethers.parseEther(String(value));
@@ -104,8 +120,12 @@ class BlockchainService {
   }
 
   async callContract({ contract, method, params = [], network = 'base', abi = null, address = null }) {
+    if (abi !== null || address !== null) {
+      throw new Error('Caller-provided contract ABI and address are not allowed');
+    }
     const instance = this.getContract({ contract, network, abi, address, signer: false });
-    const contractMethod = resolveContractMethod(instance, method);
+    const contractDefinition = registry[String(contract || '').trim()];
+    const contractMethod = resolveContractMethod(instance, method, contractDefinition.readMethods);
     const result = await contractMethod(...normalizeArgs(params));
 
     return {

@@ -90,6 +90,8 @@ function AuthProvider({ children }) {
   useEffect(() => {
     try {
       localStorage.removeItem("exaearn_auth_token");
+      localStorage.removeItem("exaearn_auth_user");
+      localStorage.removeItem("exaearn_demo_users");
     } catch {
       // ignore localStorage failures
     }

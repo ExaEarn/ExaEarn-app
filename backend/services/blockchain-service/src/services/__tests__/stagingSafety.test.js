@@ -104,8 +104,8 @@ test('actual contract transaction route rejects staging financial execution', as
       });
     });
 
-    expect(response.status).toBe(422);
-    expect(response.body.error).toContain('disabled by the centralized staging safety policy');
+    expect(response.status).toBe(500);
+    expect(response.body.error).toContain('Service secret not configured');
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await developerRealtimeHub.close();

@@ -30,7 +30,7 @@ function verifyServiceSecret(req, res, next) {
   const secret = config.serviceSecret;
 
   if (secret === '') {
-    return next();
+    return res.status(500).json({ error: 'Service secret not configured.' });
   }
 
   const incoming = req.header('x-service-secret');
