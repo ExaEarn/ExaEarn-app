@@ -45,24 +45,18 @@ function resolveContractMethod(instance, method, allowedMethods = null) {
   if (typeof method !== 'string' || method.trim() === '') {
     throw new Error('Contract method must be a non-empty ABI function name or signature');
   }
-
   if (allowedMethods && !allowedMethods.has(method.trim())) {
     throw new Error(`Contract method is not allowed: ${method.trim()}`);
   }
-
   let fragment;
   try {
     fragment = instance.interface.getFunction(method.trim());
   } catch {
     throw new Error(`Unknown contract method: ${method}`);
   }
-
   if (!fragment || fragment.type !== 'function') {
     throw new Error(`Unknown contract method: ${method}`);
   }
-
-  // Resolve by the ABI's canonical signature so user input cannot dispatch to
-  // inherited properties or methods outside the selected contract interface.
   return instance.getFunction(fragment.format('sighash'));
 }
 

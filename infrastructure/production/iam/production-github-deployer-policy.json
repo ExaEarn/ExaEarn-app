@@ -2,31 +2,22 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "ReadProductionParameters",
+      "Sid": "ReadProductionImages",
       "Effect": "Allow",
       "Action": [
-        "ssm:GetParameter",
-        "ssm:GetParameters",
-        "ssm:GetParametersByPath",
-        "ssm:DescribeParameters"
-      ],
-      "Resource": "arn:aws:ssm:*:552466033756:parameter/exaearn/production/*"
-    },
-    {
-      "Sid": "DecryptProductionParameters",
-      "Effect": "Allow",
-      "Action": ["kms:Decrypt"],
-      "Resource": "arn:aws:kms:*:552466033756:key/<PRODUCTION_SSM_KMS_KEY_ID>"
-    },
-    {
-      "Sid": "ReadDeploymentArtifacts",
-      "Effect": "Allow",
-      "Action": [
-        "ecr:GetAuthorizationToken",
         "ecr:BatchCheckLayerAvailability",
-        "ecr:GetDownloadUrlForLayer",
-        "ecr:BatchGetImage"
+        "ecr:BatchGetImage",
+        "ecr:GetDownloadUrlForLayer"
       ],
+      "Resource": [
+        "arn:aws:ecr:*:552466033756:repository/exaearn-production-api",
+        "arn:aws:ecr:*:552466033756:repository/exaearn-production-blockchain"
+      ]
+    },
+    {
+      "Sid": "GetEcrAuthorizationToken",
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
       "Resource": "*"
     }
   ]

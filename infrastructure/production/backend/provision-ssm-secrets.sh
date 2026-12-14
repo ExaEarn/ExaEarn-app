@@ -7,7 +7,7 @@ if [[ "${EXAEARN_PROVISION_APPROVED:-}" != "YES" ]]; then
 fi
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 SOURCE_ENV_FILES="${SOURCE_ENV_FILES:-$REPO_ROOT/.env.production.local,$REPO_ROOT/.env,$REPO_ROOT/backend/api-gateway/.env}"
 REGION="${AWS_REGION:-us-east-1}"
 PARAMETER_PATH="/exaearn/production/app"
@@ -26,6 +26,7 @@ import subprocess
 import sys
 import secrets
 import base64
+import ipaddress
 import tempfile
 from pathlib import Path
 
@@ -36,10 +37,17 @@ kms_key_id = os.environ.get("SSM_KMS_KEY_ID", "").strip()
 allow_rotation = os.environ.get("ALLOW_ROTATION", "NO")
 rotation_approved = os.environ.get("EXAEARN_ROTATION_APPROVED", "NO")
 
+if not re.fullmatch(
+    rf"arn:aws:kms:{re.escape(region)}:552466033756:key/[0-9a-f]{{8}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{12}}",
+    kms_key_id,
+):
+    raise SystemExit("Set SSM_KMS_KEY_ID to the approved production KMS key ARN for this region.")
+
 allowed = {
     "APP_ENV", "APP_DEPLOYMENT_ENV", "APP_DEBUG",
     "APP_KEY", "APP_URL", "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD", "REDIS_PASSWORD",
     "NODE_SERVICE_SECRET", "NODE_CORS_ORIGINS", "SECURITY_API_SIGNATURE_SECRET",
+    "TRUSTED_PROXIES",
     "REWARD_ENGINE_SECRET", "WEBHOOK_SECRET", "NODE_WEBHOOK_SECRET",
     "ALCHEMY_API_KEY", "HELIUS_API_KEY", "CHAINSTACK_PROJECT_ID", "DATA_WALLET_API_KEY",
     "ETH_RPC_URL", "ETH_WSS_URL", "ETH_RPC_BACKUP", "ETH_WSS_BACKUP",
@@ -117,7 +125,23 @@ values.update({
     "BLOCKCHAIN_WITHDRAWAL_ENABLED": "false",
     "BLOCKCHAIN_SWEEP_ENABLED": "false",
     "BLOCKCHAIN_AUTO_CREDIT_ENABLED": "false",
+    "BLOCKCHAIN_EVENT_LISTENER_ENABLED": "false",
+    "BLOCKCHAIN_TRANSACTION_EXECUTION_ENABLED": "false",
 })
+
+try:
+    trusted_proxies = [
+        ipaddress.ip_network(value.strip(), strict=False)
+        for value in values.get("TRUSTED_PROXIES", "").split(",")
+        if value.strip()
+    ]
+except ValueError as error:
+    raise SystemExit("TRUSTED_PROXIES must contain valid IPv4/IPv6 CIDR ranges") from error
+if not trusted_proxies:
+    raise SystemExit("Missing required non-placeholder source value for: TRUSTED_PROXIES")
+if any(network.prefixlen == 0 for network in trusted_proxies):
+    raise SystemExit("TRUSTED_PROXIES cannot include a catch-all CIDR")
+values["TRUSTED_PROXIES"] = ",".join(str(network) for network in trusted_proxies)
 
 if "APP_KEY" not in values:
     values["APP_KEY"] = "base64:" + base64.b64encode(secrets.token_bytes(32)).decode("ascii")
@@ -129,7 +153,8 @@ for key, length in (("DB_PASSWORD", 32), ("REDIS_PASSWORD", 32), ("NODE_SERVICE_
         values[key] = secrets.token_urlsafe(length)
 
 required = [
-    "APP_KEY", "APP_URL", "DB_PASSWORD", "REDIS_PASSWORD", "NODE_SERVICE_SECRET",
+    "APP_KEY", "APP_URL", "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD", "REDIS_PASSWORD", "NODE_SERVICE_SECRET",
+    "TRUSTED_PROXIES",
     "ETH_RPC_URL", "BASE_RPC_URL", "SOL_RPC_URL",
 ]
 missing = [key for key in required if key not in values]

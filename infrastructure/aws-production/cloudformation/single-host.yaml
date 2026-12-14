@@ -1,17 +1,22 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: ExaEarn single-host production preparation baseline. Deployment requires separate cost approval.
+Description: ExaEarn commercial-launch baseline candidate. No production deployment is approved.
 
 Parameters:
   InstanceType:
     Type: String
-    Default: m7g.2xlarge
-    AllowedValues: [m7g.xlarge, m7g.2xlarge]
-    Description: Do not use the smaller size until representative load tests justify it.
+    Default: m7g.large
+    AllowedValues:
+      - m7g.large
+      - m7g.xlarge
+      - m7g.2xlarge
+    Description: Initial commercial baseline is m7g.large 8 GiB. Use a larger host only after approval and load tests.
   DataVolumeSizeGiB:
     Type: Number
-    Default: 100
-    MinValue: 100
+    Default: 60
+    MinValue: 60
     MaxValue: 1000
+    Description: Encrypted application and database data volume; monitor capacity before any release.
+
 Resources:
   ProductionVpc:
     Type: AWS::EC2::VPC
@@ -31,7 +36,7 @@ Resources:
       VpcId: !Ref ProductionVpc
       CidrBlock: 10.42.1.0/24
       AvailabilityZone: !Select [0, !GetAZs '']
-      MapPublicIpOnLaunch: true
+      MapPublicIpOnLaunch: false
       Tags:
         - Key: Name
           Value: exaearn-production-public-a
@@ -71,30 +76,28 @@ Resources:
   ProductionSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: HTTPS only; Nginx must require Cloudflare Authenticated Origin Pulls mTLS.
+      GroupDescription: HTTPS only; Nginx requires Cloudflare Authenticated Origin Pulls mTLS.
       VpcId: !Ref ProductionVpc
       SecurityGroupIngress:
         - IpProtocol: tcp
           FromPort: 443
           ToPort: 443
           CidrIp: 0.0.0.0/0
-          Description: TLS only; Cloudflare client-certificate validation is mandatory at Nginx.
+          Description: TLS only; origin client certificate is required at Nginx.
       SecurityGroupEgress:
         - IpProtocol: tcp
           FromPort: 53
           ToPort: 53
           CidrIp: 10.42.0.0/16
-          Description: DNS resolution within the production VPC.
         - IpProtocol: udp
           FromPort: 53
           ToPort: 53
           CidrIp: 10.42.0.0/16
-          Description: DNS resolution within the production VPC.
         - IpProtocol: tcp
           FromPort: 443
           ToPort: 443
           CidrIp: 0.0.0.0/0
-          Description: TLS egress for SSM, ECR, backups, package sources, and approved RPC providers.
+          Description: TLS egress for SSM, ECR, backups, package sources, and RPC endpoints.
       Tags:
         - Key: Name
           Value: exaearn-production-origin
@@ -103,7 +106,7 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: /exaearn/production/host
-      RetentionInDays: 30
+      RetentionInDays: 14
 
   BackupBucket:
     Type: AWS::S3::Bucket
@@ -164,7 +167,8 @@ Resources:
               - logs:CreateLogStream
               - logs:PutLogEvents
             Resource: !Sub '${ProductionLogGroup.Arn}:*'
-          - Effect: Allow
+          - Sid: DescribeHostLogStreams
+            Effect: Allow
             Action:
               - logs:DescribeLogStreams
             Resource: !GetAtt ProductionLogGroup.Arn
@@ -200,14 +204,6 @@ Resources:
               - s3:AbortMultipartUpload
               - s3:ListMultipartUploadParts
             Resource: !Sub '${BackupBucket.Arn}/postgres/*'
-          - Sid: ReadEncryptedProductionParameters
-            Effect: Allow
-            Action:
-              - ssm:GetParameter
-              - ssm:GetParameters
-              - ssm:GetParametersByPath
-            Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/exaearn/production/app/*'
-
   ProductionElasticIp:
     Type: AWS::EC2::EIP
     Properties:
@@ -241,13 +237,6 @@ Resources:
         - Key: Environment
           Value: production
 
-  ProductionDataVolumeAttachment:
-    Type: AWS::EC2::VolumeAttachment
-    Properties:
-      Device: /dev/sdf
-      InstanceId: !Ref ProductionInstance
-      VolumeId: !Ref ProductionDataVolume
-
   ProductionInstance:
     Type: AWS::EC2::Instance
     Properties:
@@ -273,7 +262,7 @@ Resources:
           #!/bin/bash
           set -euo pipefail
           dnf update -y
-          dnf install -y docker docker-compose-plugin amazon-cloudwatch-agent python3 amazon-ec2-utils
+          dnf install -y docker docker-compose-plugin amazon-cloudwatch-agent python3 amazon-ec2-utils xfsprogs curl tar
           usermod -aG docker ec2-user
           device=""
           data_volume_id="${ProductionDataVolume}"
@@ -303,7 +292,7 @@ Resources:
           {
             "data-root": "/srv/exaearn/docker",
             "log-driver": "json-file",
-            "log-opts": {"max-size": "100m", "max-file": "3"}
+            "log-opts": {"max-size": "25m", "max-file": "2"}
           }
           DOCKER
           systemctl daemon-reload
@@ -313,8 +302,8 @@ Resources:
             "metrics": {
               "append_dimensions": {"InstanceId": "${!aws:InstanceId}"},
               "metrics_collected": {
-                "mem": {"measurement": ["mem_used_percent"], "metrics_collection_interval": 60},
-                "disk": {"measurement": ["used_percent"], "resources": ["/", "/srv/exaearn"], "metrics_collection_interval": 60}
+                "mem": {"measurement": ["mem_used_percent"], "metrics_collection_interval": 300},
+                "disk": {"measurement": ["used_percent"], "resources": ["/", "/srv/exaearn"], "metrics_collection_interval": 300}
               }
             },
             "logs": {
@@ -333,6 +322,15 @@ Resources:
           Value: exaearn-production
         - Key: Environment
           Value: production
+        - Key: ExaEarnDeploymentTarget
+          Value: 'true'
+
+  ProductionDataVolumeAttachment:
+    Type: AWS::EC2::VolumeAttachment
+    Properties:
+      Device: /dev/sdf
+      InstanceId: !Ref ProductionInstance
+      VolumeId: !Ref ProductionDataVolume
 
   ProductionCpuAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -349,6 +347,71 @@ Resources:
       Threshold: 80
       ComparisonOperator: GreaterThanThreshold
       TreatMissingData: missing
+      AlarmActions:
+        - !Ref AlarmTopic
+
+  ProductionMemoryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Production host memory remains above 85 percent.
+      Namespace: CWAgent
+      MetricName: mem_used_percent
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref ProductionInstance
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 85
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: breaching
+      AlarmActions:
+        - !Ref AlarmTopic
+
+  ProductionDataDiskAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Production data volume remains above 80 percent used.
+      Namespace: CWAgent
+      MetricName: disk_used_percent
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref ProductionInstance
+        - Name: path
+          Value: /srv/exaearn
+        - Name: fstype
+          Value: xfs
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: breaching
+      AlarmActions:
+        - !Ref AlarmTopic
+
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: ExaEarn production alarms
+      TopicName: exaearn-production-alarms
+
+  AlarmTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref AlarmTopic
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudwatch.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref AlarmTopic
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
 
   BackupVault:
     Type: AWS::Backup::BackupVault
@@ -402,7 +465,11 @@ Resources:
 Outputs:
   InstanceId:
     Value: !Ref ProductionInstance
+  InstanceArn:
+    Value: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${ProductionInstance}'
   OriginElasticIp:
+    Value: !Ref ProductionElasticIp
+  OriginPublicIp:
     Value: !Ref ProductionElasticIp
   ApiEcrRepositoryUri:
     Value: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/exaearn-production-api'
@@ -410,5 +477,7 @@ Outputs:
     Value: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/exaearn-production-blockchain'
   DatabaseBackupBucket:
     Value: !Ref BackupBucket
+  AlarmNotificationTopic:
+    Value: !Ref AlarmTopic
   SsmInstanceRole:
     Value: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/ExaEarnProductionInstanceRole'

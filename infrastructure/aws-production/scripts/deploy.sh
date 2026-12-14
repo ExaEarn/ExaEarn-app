@@ -45,6 +45,30 @@ if ! grep -Eq '^BLOCKCHAIN_EVENT_LISTENER_ENABLED="?false"?$' "$ENV_FILE"; then
   exit 2
 fi
 
+for key in FINANCIAL_SERVICES_ENABLED STAGING_WORKERS_ENABLED CUSTODY_PRODUCTION_ENABLED \
+  BLOCKCHAIN_DEPOSIT_ENABLED BLOCKCHAIN_WITHDRAWAL_ENABLED BLOCKCHAIN_SWEEP_ENABLED \
+  BLOCKCHAIN_AUTO_CREDIT_ENABLED BLOCKCHAIN_TRANSACTION_EXECUTION_ENABLED; do
+  if ! grep -Eq "^${key}=\"?false\"?$" "$ENV_FILE"; then
+    echo "$key=false must be present in the production environment." >&2
+    exit 2
+  fi
+done
+
+if ! grep -Eq '^BLOCKCHAIN_TRANSACTION_EXECUTION_ENABLED="?false"?$' "$ENV_FILE"; then
+  echo "BLOCKCHAIN_TRANSACTION_EXECUTION_ENABLED=false must be present in the production environment." >&2
+  exit 2
+fi
+
+if ! grep -Eq '^NODE_SERVICE_SECRET="[A-Za-z0-9_-]{64}"$' "$ENV_FILE"; then
+  echo "NODE_SERVICE_SECRET must be a 48-byte random URL-safe token." >&2
+  exit 2
+fi
+
+if ! grep -Eq '^REDIS_URL="redis://:[^"]+@redis:6379"$' "$ENV_FILE"; then
+  echo "REDIS_URL must point to the private Redis service with URL-encoded authentication." >&2
+  exit 2
+fi
+
 for key in PRIVATE_KEY DEPLOYER_PRIVATE_KEY WITHDRAWAL_SIGNING_KEY HD_WALLET_MNEMONIC HD_WALLET_PASSPHRASE \
   BITCOIN_HOT_WALLET_WIF ETHEREUM_HOT_WALLET_PRIVATE_KEY BASE_HOT_WALLET_PRIVATE_KEY \
   BSC_HOT_WALLET_PRIVATE_KEY POLYGON_HOT_WALLET_PRIVATE_KEY TRON_HOT_WALLET_PRIVATE_KEY \
@@ -56,8 +80,12 @@ for key in PRIVATE_KEY DEPLOYER_PRIVATE_KEY WITHDRAWAL_SIGNING_KEY HD_WALLET_MNE
   fi
 done
 
-if ! grep -Eq '^TRUSTED_PROXIES=.+$' "$ENV_FILE"; then
+if ! grep -Eq '^TRUSTED_PROXIES="([[:xdigit:]:.]+/[0-9]{1,3},)*[[:xdigit:]:.]+/[0-9]{1,3}"$' "$ENV_FILE"; then
   echo "Set TRUSTED_PROXIES to the reviewed Cloudflare proxy CIDRs before enabling traffic." >&2
+  exit 2
+fi
+if grep -Eq '^TRUSTED_PROXIES="(0\.0\.0\.0|::)/0(,|")' "$ENV_FILE"; then
+  echo "TRUSTED_PROXIES cannot include a catch-all CIDR." >&2
   exit 2
 fi
 
@@ -71,10 +99,11 @@ aws ecr get-login-password --region "$AWS_REGION" |
   docker login --username AWS --password-stdin "${API_IMAGE%%/*}"
 
 export API_IMAGE
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" pull api postgres redis edge
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" pull api postgres redis edge blockchain-service
 
-# No worker, scheduler, or blockchain profile is started by this script.
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d postgres redis
+# Blockchain is internal and authenticated; event listening and transaction execution are disabled.
+# Financial workers and scheduler remain inactive.
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d postgres redis blockchain-service
 
 for attempt in $(seq 1 60); do
   container="$(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q postgres)"
