@@ -69,6 +69,7 @@ web_modules/
 .env
 .env.*
 !.env.example
+!/.env.production.local.example
 
 # Local Firebase configuration is provisioned through the mobile build environment.
 apps/mobile/google-services.json
@@ -81,6 +82,7 @@ apps/mobile/dist-money-mode-validation/
 **/.env
 **/.env.*
 !**/.env.example
+!/.env.production.local.example
 
 # Host-local production deployment configuration and trust material
 /infrastructure/production/backend/backend.env

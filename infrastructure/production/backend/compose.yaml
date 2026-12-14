@@ -53,7 +53,7 @@ services:
       dockerfile: Dockerfile.production
     restart: unless-stopped
     logging: *production-logging
-    env_file: backend.env
+    env_file: ${BACKEND_ENV_FILE:-backend.env}
     environment:
       APP_ENV: production
       APP_DEPLOYMENT_ENV: production
@@ -150,10 +150,30 @@ services:
       ETHEREUM_RPC_URL: ${ETHEREUM_RPC_URL:?set ETHEREUM_RPC_URL}
       BSC_RPC_URL: ${BSC_RPC_URL:?set BSC_RPC_URL}
       POLYGON_RPC_URL: ${POLYGON_RPC_URL:?set POLYGON_RPC_URL}
+      ARBITRUM_RPC_URL: ${ARBITRUM_RPC_URL:-}
       BITCOIN_RPC_URL: ${BITCOIN_RPC_URL:?set BITCOIN_RPC_URL}
       SOLANA_RPC_URL: ${SOLANA_RPC_URL:?set SOLANA_RPC_URL}
       XRPL_RPC_URL: ${XRPL_RPC_URL:?set XRPL_RPC_URL}
       TRON_RPC_URL: ${TRON_RPC_URL:?set TRON_RPC_URL}
+      TON_RPC_URL: ${TON_RPC_URL:-}
+      ETH_RPC_BACKUP: ${ETH_RPC_BACKUP:-}
+      ETH_WSS_BACKUP: ${ETH_WSS_BACKUP:-}
+      BNB_RPC_BACKUP: ${BNB_RPC_BACKUP:-}
+      BNB_WSS_BACKUP: ${BNB_WSS_BACKUP:-}
+      BASE_RPC_BACKUP: ${BASE_RPC_BACKUP:-}
+      BASE_WSS_BACKUP: ${BASE_WSS_BACKUP:-}
+      POLYGON_RPC_BACKUP: ${POLYGON_RPC_BACKUP:-}
+      POLYGON_WSS_BACKUP: ${POLYGON_WSS_BACKUP:-}
+      ARBITRUM_RPC_BACKUP: ${ARBITRUM_RPC_BACKUP:-}
+      ARBITRUM_WSS_BACKUP: ${ARBITRUM_WSS_BACKUP:-}
+      SOL_RPC_BACKUP: ${SOL_RPC_BACKUP:-}
+      XRP_RPC_BACKUP_URL: ${XRP_RPC_BACKUP_URL:-}
+      XRP_RPC_BACKUP_WSS_URL: ${XRP_RPC_BACKUP_WSS_URL:-}
+      TON_RPC_BACKUP_API_KEY: ${TON_RPC_BACKUP_API_KEY:-}
+      ALCHEMY_API_KEY: ${ALCHEMY_API_KEY:-}
+      HELIUS_API_KEY: ${HELIUS_API_KEY:-}
+      DATA_WALLET_API_KEY: ${DATA_WALLET_API_KEY:-}
+      TRON_API_KEY: ${TRON_API_KEY:-}
       HD_WALLET_MNEMONIC: ""
       WALLET_PRIVATE_KEY: ""
       WITHDRAWAL_SIGNING_KEY: ""
@@ -180,7 +200,7 @@ services:
       dockerfile: Dockerfile.production
     restart: unless-stopped
     logging: *production-logging
-    env_file: backend.env
+    env_file: ${BACKEND_ENV_FILE:-backend.env}
     environment:
       APP_ENV: production
       APP_DEPLOYMENT_ENV: production
@@ -218,7 +238,7 @@ services:
       dockerfile: Dockerfile.production
     restart: unless-stopped
     logging: *production-logging
-    env_file: backend.env
+    env_file: ${BACKEND_ENV_FILE:-backend.env}
     environment:
       APP_ENV: production
       APP_DEPLOYMENT_ENV: production

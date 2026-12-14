@@ -5,6 +5,18 @@
   "buildCommand": "corepack pnpm@10.34.5 --filter @exaearn/web build && corepack pnpm@10.34.5 --filter @exaearn/website build && node scripts/embed-web-app.mjs && node scripts/write-deployment-version.mjs website",
   "outputDirectory": "apps/website/dist",
   "ignoreCommand": "node scripts/vercel-ignore-build.mjs website",
+  "redirects": [
+    {
+      "source": "/launchpad",
+      "destination": "https://launchpad.exaearn.com/",
+      "permanent": true
+    },
+    {
+      "source": "/launchpad/:path*",
+      "destination": "https://launchpad.exaearn.com/launchpad/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/app/(.*)",

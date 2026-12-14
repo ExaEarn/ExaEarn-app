@@ -26,6 +26,7 @@ class CustodyWithdrawalService
         private readonly SettlementService $settlement,
         private readonly BlockchainNonceService $nonces,
         private readonly BitcoinUtxoService $utxos,
+        private readonly SerializedTransactionPolicyVerifier $transactionPolicy,
     ) {
     }
 
@@ -69,7 +70,9 @@ class CustodyWithdrawalService
                 throw new RuntimeException('Withdrawal rejected by risk policy.');
             }
 
-            $status = $risk['decision'] === 'REQUIRE_REVIEW' ? 'APPROVAL_REQUIRED' : 'VALIDATING';
+            $status = in_array($risk['decision'], ['REQUIRE_REVIEW', 'REQUIRE_2FA'], true)
+                ? 'APPROVAL_REQUIRED'
+                : 'VALIDATING';
             $withdrawalPk = DB::table('custody_withdrawals')->insertGetId([
                 'withdrawal_id' => (string) Str::uuid(),
                 'user_id' => $user->id,
@@ -104,6 +107,49 @@ class CustodyWithdrawalService
             $withdrawal = $this->lock($withdrawalId);
             if (!in_array($withdrawal->status, ['APPROVAL_REQUIRED', 'RISK_REVIEW'], true)) {
                 throw new RuntimeException('Withdrawal is not awaiting approval.');
+            }
+            if (!$adminId) {
+                throw new RuntimeException('A distinct authenticated administrator is required.');
+            }
+            $initiatorId = (int) DB::table('custody_withdrawals')->where('id', $withdrawal->id)->value('user_id');
+            if ($adminId === $initiatorId) {
+                throw new RuntimeException('The withdrawal initiator cannot approve custody execution.');
+            }
+            $existing = DB::table('custody_withdrawal_approvals')
+                ->where('custody_withdrawal_id', $withdrawal->id)
+                ->where('admin_id', $adminId)
+                ->exists();
+            if ($existing) {
+                throw new RuntimeException('Administrator has already approved this withdrawal.');
+            }
+            DB::table('custody_withdrawal_approvals')->insert([
+                'custody_withdrawal_id' => $withdrawal->id,
+                'admin_id' => $adminId,
+                'decision' => 'APPROVED',
+                'expires_at' => now()->addMinutes(30),
+                'metadata' => json_encode(['approval_digest' => hash('sha256', implode('|', [
+                    $withdrawal->withdrawal_id,
+                    $withdrawal->amount,
+                    $withdrawal->network_fee,
+                    $withdrawal->destination_address,
+                ]))], JSON_THROW_ON_ERROR),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $approvalCount = DB::table('custody_withdrawal_approvals')
+                ->where('custody_withdrawal_id', $withdrawal->id)
+                ->where('decision', 'APPROVED')
+                ->where(function ($query): void {
+                    $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
+                })
+                ->distinct()
+                ->count('admin_id');
+            if ($approvalCount < 2) {
+                DB::table('custody_withdrawals')->where('id', $withdrawal->id)->update([
+                    'status' => 'APPROVAL_REQUIRED',
+                    'updated_at' => now(),
+                ]);
+                return (array) DB::table('custody_withdrawals')->where('id', $withdrawal->id)->first();
             }
             $quote = $this->fees->quote((string) $withdrawal->asset, (string) $withdrawal->network, (string) $withdrawal->amount);
             $this->reserve((int) $withdrawal->id, $quote['total_debit']);
@@ -168,6 +214,8 @@ class CustodyWithdrawalService
                 'nonce' => $nonce,
                 'utxos' => $utxoSelection,
             ];
+            $verifiedIntent = $this->transactionPolicy->verify($unsigned, ['withdrawal_id' => $withdrawal->withdrawal_id]);
+            $unsigned['intent_digest'] = $verifiedIntent['intent_digest'];
 
             DB::table('custody_withdrawals')->where('id', $withdrawal->id)->update(['status' => 'SIGNING', 'updated_at' => now()]);
             $requestHash = hash('sha256', json_encode($unsigned, JSON_THROW_ON_ERROR));
@@ -252,6 +300,47 @@ class CustodyWithdrawalService
                 ]);
                 DB::table('custody_withdrawals')->where('id', $withdrawal->id)->update(['ledger_reference' => $reference]);
             }
+
+            return (array) DB::table('custody_withdrawals')->where('id', $withdrawal->id)->first();
+        });
+    }
+
+    public function recoverUnknownBroadcast(int|string $withdrawalId): array
+    {
+        return DB::transaction(function () use ($withdrawalId): array {
+            $withdrawal = $this->lock($withdrawalId);
+            if (!in_array($withdrawal->status, ['BROADCASTING', 'BROADCAST_STATUS_UNKNOWN'], true)) {
+                return (array) $withdrawal;
+            }
+            $attempt = DB::table('custody_broadcast_attempts')
+                ->where('custody_withdrawal_id', $withdrawal->id)
+                ->whereNotNull('tx_hash')
+                ->latest()
+                ->first();
+            if (!$attempt) {
+                DB::table('custody_withdrawals')->where('id', $withdrawal->id)->update([
+                    'status' => 'RECONCILIATION_REQUIRED',
+                    'updated_at' => now(),
+                ]);
+                $this->event((int) $withdrawal->id, 'BROADCAST_STATUS_UNKNOWN', (array) $withdrawal, ['status' => 'RECONCILIATION_REQUIRED']);
+                return (array) DB::table('custody_withdrawals')->where('id', $withdrawal->id)->first();
+            }
+
+            $provider = $this->providers->providerFor((string) $withdrawal->network);
+            $status = $provider->getTransactionStatus((string) $withdrawal->network, (string) $attempt->tx_hash);
+            $providerStatus = strtolower((string) ($status['status'] ?? 'UNKNOWN'));
+            $nextStatus = in_array($providerStatus, ['confirmed', 'completed', 'finalized'], true)
+                ? 'CONFIRMING'
+                : 'BROADCAST_STATUS_UNKNOWN';
+            DB::table('custody_withdrawals')->where('id', $withdrawal->id)->update([
+                'status' => $nextStatus,
+                'tx_hash' => (string) $attempt->tx_hash,
+                'updated_at' => now(),
+            ]);
+            $this->event((int) $withdrawal->id, 'BROADCAST_STATUS_RECONCILED', (array) $withdrawal, [
+                'status' => $nextStatus,
+                'provider_status' => $status,
+            ]);
 
             return (array) DB::table('custody_withdrawals')->where('id', $withdrawal->id)->first();
         });

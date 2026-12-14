@@ -17,7 +17,8 @@
         "arn:aws:kms:us-east-1:111122223333:key/REPLACE_WITH_BITCOIN_KEY_ID",
         "arn:aws:kms:us-east-1:111122223333:key/REPLACE_WITH_SOLANA_KEY_ID",
         "arn:aws:kms:us-east-1:111122223333:key/REPLACE_WITH_XRPL_KEY_ID",
-        "arn:aws:kms:us-east-1:111122223333:key/REPLACE_WITH_TRON_KEY_ID"
+        "arn:aws:kms:us-east-1:111122223333:key/REPLACE_WITH_TRON_KEY_ID",
+        "arn:aws:kms:us-east-1:111122223333:key/REPLACE_WITH_TON_KEY_ID"
       ],
       "Condition": {
         "StringEquals": {

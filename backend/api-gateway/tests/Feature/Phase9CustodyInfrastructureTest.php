@@ -17,6 +17,8 @@ use App\Services\Custody\DepositMonitoringService;
 use App\Services\Custody\DepositSweepService;
 use App\Services\Custody\DevelopmentSigningProvider;
 use App\Services\Custody\NetworkFeeManagementService;
+use App\Services\Custody\SerializedTransactionPolicyVerifier;
+use App\Services\Custody\WalletLifecycleService;
 use App\Services\FinancialDecimal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
@@ -116,6 +118,8 @@ class Phase9CustodyInfrastructureTest extends TestCase
         Config::set('custody.networks.base.state', 'OPERATIONAL');
         Config::set('custody.networks.base.withdrawal_enabled', true);
         $user = User::factory()->create();
+        $adminOne = User::factory()->create();
+        $adminTwo = User::factory()->create();
         Account::query()->create([
             'owner_type' => 'user',
             'owner_id' => $user->id,
@@ -134,6 +138,8 @@ class Phase9CustodyInfrastructureTest extends TestCase
         ];
         $first = app(CustodyWithdrawalService::class)->request($user, $payload, 'withdraw-idem-1');
         $duplicate = app(CustodyWithdrawalService::class)->request($user, $payload, 'withdraw-idem-1');
+        app(CustodyWithdrawalService::class)->approve($first['withdrawal_id'], $adminOne->id);
+        app(CustodyWithdrawalService::class)->approve($first['withdrawal_id'], $adminTwo->id);
         $broadcasted = app(CustodyWithdrawalService::class)->buildSignAndBroadcast($first['withdrawal_id']);
         $confirming = app(CustodyWithdrawalService::class)->updateConfirmations($first['withdrawal_id'], 1);
         $completed = app(CustodyWithdrawalService::class)->updateConfirmations($first['withdrawal_id'], 64);
@@ -192,6 +198,124 @@ class Phase9CustodyInfrastructureTest extends TestCase
 
         $this->expectException(RuntimeException::class);
         app(DevelopmentSigningProvider::class)->signTransaction('base', ['tx' => 'unsigned'], []);
+    }
+
+    public function test_serialized_transaction_must_match_authorized_withdrawal_intent(): void
+    {
+        Config::set('custody.networks.base.state', 'OPERATIONAL');
+        Config::set('custody.networks.base.withdrawal_enabled', true);
+        $user = User::factory()->create();
+        Account::query()->create([
+            'owner_type' => 'user',
+            'owner_id' => $user->id,
+            'user_id' => $user->id,
+            'account_type' => 'funding',
+            'asset' => 'USDT',
+            'balance' => '10',
+            'status' => 'active',
+        ]);
+        $withdrawal = app(CustodyWithdrawalService::class)->request($user, [
+            'asset' => 'USDT',
+            'network' => 'base',
+            'amount' => '2',
+            'destination_address' => '0x2222222222222222222222222222222222222222',
+        ], 'serialized-policy-test');
+
+        $this->expectException(RuntimeException::class);
+        app(SerializedTransactionPolicyVerifier::class)->verify([
+            'withdrawal_id' => $withdrawal['withdrawal_id'],
+            'network' => 'base',
+            'asset' => 'USDT',
+            'from_address' => '0x3333333333333333333333333333333333333333',
+            'to_address' => '0x9999999999999999999999999999999999999999',
+            'amount' => '2',
+            'network_fee' => '0',
+        ], ['withdrawal_id' => $withdrawal['withdrawal_id']]);
+    }
+
+    public function test_wallet_enrollment_requires_dual_activation(): void
+    {
+        $wallet = app(WalletLifecycleService::class)->enroll([
+            'wallet_id' => 'hot-ton-test',
+            'classification' => 'HOT',
+            'network' => 'ton',
+            'asset' => 'TON',
+            'address' => 'EQ-test-address',
+            'public_key' => str_repeat('ab', 32),
+            'key_id' => 'arn:aws:kms:test:key/test',
+        ]);
+
+        $this->assertSame('PENDING_ENROLLMENT', $wallet['status']);
+        $this->expectException(RuntimeException::class);
+        app(WalletLifecycleService::class)->activate('hot-ton-test', [42]);
+    }
+
+    public function test_wallet_activation_requires_distinct_approvers_and_is_not_retryable(): void
+    {
+        $wallet = app(WalletLifecycleService::class)->enroll([
+            'wallet_id' => 'hot-base-dual',
+            'classification' => 'HOT',
+            'network' => 'base',
+            'asset' => 'USDT',
+            'address' => '0x5555555555555555555555555555555555555555',
+            'public_key' => str_repeat('cd', 32),
+            'key_id' => 'kms-base-wallet',
+            'approved_by' => [10],
+        ]);
+        $activated = app(WalletLifecycleService::class)->activate('hot-base-dual', [11, 12]);
+        $this->assertSame('ACTIVE', $activated['status']);
+        $this->assertDatabaseHas('custody_key_enrollments', [
+            'key_reference' => 'kms-base-wallet',
+            'status' => 'ACTIVE',
+        ]);
+        $this->expectException(RuntimeException::class);
+        app(WalletLifecycleService::class)->activate('hot-base-dual', [11, 12]);
+    }
+
+    public function test_custody_withdrawal_requires_two_distinct_admin_approvals(): void
+    {
+        Config::set('custody.networks.base.state', 'OPERATIONAL');
+        Config::set('custody.networks.base.withdrawal_enabled', true);
+        $user = User::factory()->create();
+        $adminOne = User::factory()->create();
+        $adminTwo = User::factory()->create();
+        Account::query()->create([
+            'owner_type' => 'user',
+            'owner_id' => $user->id,
+            'user_id' => $user->id,
+            'account_type' => 'funding',
+            'asset' => 'USDT',
+            'balance' => '30000',
+            'status' => 'active',
+        ]);
+        $withdrawal = app(CustodyWithdrawalService::class)->request($user, [
+            'asset' => 'USDT',
+            'network' => 'base',
+            'amount' => '20000',
+            'destination_address' => '0x6666666666666666666666666666666666666666',
+        ], 'dual-custody-approval');
+        $this->assertSame('APPROVAL_REQUIRED', $withdrawal['status']);
+
+        $first = app(CustodyWithdrawalService::class)->approve($withdrawal['withdrawal_id'], $adminOne->id);
+        $this->assertSame('APPROVAL_REQUIRED', $first['status']);
+        $second = app(CustodyWithdrawalService::class)->approve($withdrawal['withdrawal_id'], $adminTwo->id);
+        $this->assertSame('APPROVED', $second['status']);
+
+        $this->expectException(RuntimeException::class);
+        app(CustodyWithdrawalService::class)->approve($withdrawal['withdrawal_id'], $adminOne->id);
+    }
+
+    public function test_sweep_evaluation_is_duplicate_safe(): void
+    {
+        $first = app(DepositSweepService::class)->evaluate('USDT', 'base', '25');
+        $duplicate = app(DepositSweepService::class)->evaluate('USDT', 'base', '25');
+
+        $this->assertSame($first['sweep_id'], $duplicate['sweep_id']);
+        $this->assertSame(1, DB::table('custody_sweeps')
+            ->where('network', 'base')
+            ->where('asset', 'USDT')
+            ->where('amount', '25.000000000000000000')
+            ->count());
     }
 
     public function test_sweep_reconciliation_readiness_and_network_fee_controls(): void

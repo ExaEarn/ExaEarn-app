@@ -200,6 +200,13 @@ Resources:
               - s3:AbortMultipartUpload
               - s3:ListMultipartUploadParts
             Resource: !Sub '${BackupBucket.Arn}/postgres/*'
+          - Sid: ReadEncryptedProductionParameters
+            Effect: Allow
+            Action:
+              - ssm:GetParameter
+              - ssm:GetParameters
+              - ssm:GetParametersByPath
+            Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/exaearn/production/app/*'
 
   ProductionElasticIp:
     Type: AWS::EC2::EIP

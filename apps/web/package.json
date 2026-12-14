@@ -14,7 +14,8 @@
     "start": "vite preview --host 127.0.0.1 --port 4173",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:smart-access": "node --test src/pages/auth/smartAccessModel.test.js"
+    "test:smart-access": "node --test src/pages/auth/smartAccessModel.test.js",
+    "test:api-config": "node --test src/config/apiConfig.test.js"
   },
   "dependencies": {
     "@exaearn/config": "workspace:^",

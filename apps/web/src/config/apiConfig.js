@@ -36,24 +36,38 @@ function cleanRuntimeUrl(value, runtimeConfig = {}) {
   return url;
 }
 
+export function resolveApiBaseUrl({
+  deploymentEnvironment,
+  runtimeUrl = "",
+  buildUrl = "",
+  production = false,
+}) {
+  if (deploymentEnvironment === "preview") {
+    return buildUrl;
+  }
+  return runtimeUrl || buildUrl || (production ? "https://api.exaearn.com" : "");
+}
+
 export function getApiBaseUrl() {
   const runtimeConfig = readRuntimeConfig();
-  return (
-    cleanRuntimeUrl(runtimeConfig.API_URL, runtimeConfig) ||
-    cleanRuntimeUrl(import.meta.env.VITE_API_URL, runtimeConfig) ||
-    (import.meta.env.PROD ? "https://api.exaearn.com" : "")
-  );
+  return resolveApiBaseUrl({
+    deploymentEnvironment: import.meta.env.VITE_API_ENVIRONMENT,
+    runtimeUrl: cleanRuntimeUrl(runtimeConfig.API_URL, runtimeConfig),
+    buildUrl: cleanRuntimeUrl(import.meta.env.VITE_API_URL, runtimeConfig),
+    production: import.meta.env.PROD,
+  });
 }
 
 export function getAdminApiBaseUrl() {
   const runtimeConfig = readRuntimeConfig();
-  return (
-    cleanRuntimeUrl(runtimeConfig.ADMIN_API_URL, runtimeConfig) ||
-    cleanRuntimeUrl(import.meta.env.VITE_ADMIN_API_URL, runtimeConfig) ||
-    cleanRuntimeUrl(runtimeConfig.API_URL, runtimeConfig) ||
-    cleanRuntimeUrl(import.meta.env.VITE_API_URL, runtimeConfig) ||
-    (import.meta.env.PROD ? "https://api.exaearn.com" : "")
-  );
+  return resolveApiBaseUrl({
+    deploymentEnvironment: import.meta.env.VITE_API_ENVIRONMENT,
+    runtimeUrl: cleanRuntimeUrl(runtimeConfig.ADMIN_API_URL, runtimeConfig)
+      || cleanRuntimeUrl(runtimeConfig.API_URL, runtimeConfig),
+    buildUrl: cleanRuntimeUrl(import.meta.env.VITE_ADMIN_API_URL, runtimeConfig)
+      || cleanRuntimeUrl(import.meta.env.VITE_API_URL, runtimeConfig),
+    production: import.meta.env.PROD,
+  });
 }
 
 export function getNodeServiceUrl() {

@@ -95,6 +95,10 @@ class BlockchainProvider {
       const networkConfig = config.getNetworkConfig(normalized);
       const privateKey = networkConfig.hotWallet?.privateKey;
 
+      if (String(config.nodeEnv).toLowerCase() === 'production') {
+        throw new Error('In-process private-key signing is prohibited in production custody; use the isolated signing gateway.');
+      }
+
       if (!privateKey) {
         throw new Error(`${normalized.toUpperCase()} hot wallet private key not configured`);
       }

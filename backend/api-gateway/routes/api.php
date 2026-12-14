@@ -1789,6 +1789,9 @@ Route::middleware(['dev.auth', 'security.layer'])->group(function (): void {
         Route::get('signers', [CustodyOperationsController::class, 'signers']);
         Route::post('withdrawals/{withdrawalId}/approve', [CustodyOperationsController::class, 'approveWithdrawal'])->middleware('rate.limit');
         Route::post('sweeps/evaluate', [CustodyOperationsController::class, 'runSweep'])->middleware('rate.limit');
+        Route::post('wallets/enroll', [CustodyOperationsController::class, 'enrollWallet'])->middleware(['recent.auth', 'rate.limit']);
+        Route::post('wallets/{walletId}/activate', [CustodyOperationsController::class, 'activateWallet'])->middleware(['recent.auth', 'rate.limit']);
+        Route::post('wallets/{walletId}/suspend', [CustodyOperationsController::class, 'suspendWallet'])->middleware(['recent.auth', 'rate.limit']);
     });
 
     Route::prefix('ai')->group(function (): void {

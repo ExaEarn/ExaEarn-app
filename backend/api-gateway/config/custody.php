@@ -51,6 +51,17 @@ return [
             'memo_required' => false,
             'state' => env('POLYGON_CUSTODY_STATE', 'DEGRADED'),
         ],
+        'arbitrum' => [
+            'family' => 'evm',
+            'chain_id' => 42161,
+            'native_asset' => 'ETH',
+            'deposit_enabled' => true,
+            'withdrawal_enabled' => (bool) env('ARBITRUM_WITHDRAWAL_ENABLED', false),
+            'required_confirmations' => (int) env('ARBITRUM_MIN_CONFIRMATIONS', 20),
+            'finality_confirmations' => (int) env('ARBITRUM_FINALITY_CONFIRMATIONS', 128),
+            'memo_required' => false,
+            'state' => env('ARBITRUM_CUSTODY_STATE', 'DEGRADED'),
+        ],
         'bitcoin' => [
             'family' => 'utxo',
             'chain_id' => null,
@@ -95,6 +106,17 @@ return [
             'memo_required' => false,
             'state' => env('TRON_CUSTODY_STATE', 'DEGRADED'),
         ],
+        'ton' => [
+            'family' => 'ton',
+            'chain_id' => null,
+            'native_asset' => 'TON',
+            'deposit_enabled' => true,
+            'withdrawal_enabled' => (bool) env('TON_WITHDRAWAL_ENABLED', false),
+            'required_confirmations' => (int) env('TON_MIN_CONFIRMATIONS', 1),
+            'finality_confirmations' => (int) env('TON_FINALITY_CONFIRMATIONS', 1),
+            'memo_required' => false,
+            'state' => env('TON_CUSTODY_STATE', 'DEGRADED'),
+        ],
     ],
 
     'assets' => [
@@ -105,6 +127,7 @@ return [
         'SOL' => ['networks' => ['solana'], 'decimals' => 9, 'type' => 'native'],
         'XRP' => ['networks' => ['xrpl'], 'decimals' => 6, 'type' => 'native'],
         'TRX' => ['networks' => ['tron'], 'decimals' => 6, 'type' => 'native'],
+        'TON' => ['networks' => ['ton'], 'decimals' => 9, 'type' => 'native'],
         'USDT' => ['networks' => ['ethereum', 'base', 'bsc', 'tron'], 'decimals' => 6, 'type' => 'token'],
         'USDC' => ['networks' => ['ethereum', 'base', 'polygon'], 'decimals' => 6, 'type' => 'token'],
         'EXA' => ['networks' => ['base'], 'decimals' => 18, 'type' => 'token'],
@@ -125,7 +148,7 @@ return [
 
     'signing' => [
         'provider' => env('CUSTODY_SIGNING_PROVIDER', 'development_local'),
-        'production_allowed_providers' => ['mpc', 'hsm', 'multisig', 'external_signer'],
+        'production_allowed_providers' => ['mpc', 'hsm', 'multisig', 'external_signer', 'kms'],
         'large_withdrawal_threshold' => env('CUSTODY_LARGE_WITHDRAWAL_THRESHOLD', '10000'),
     ],
 
@@ -138,9 +161,35 @@ return [
         'hmac_key_file' => env('CUSTODY_SIGNER_HMAC_KEY_FILE'),
         'clock_skew_seconds' => (int) env('CUSTODY_SIGNER_CLOCK_SKEW_SECONDS', 30),
     ],
+    'kms' => [
+        'key_arns' => [
+            'ethereum' => ['key_arn' => env('CUSTODY_KMS_ETHEREUM_KEY_ARN'), 'signing_algorithm' => 'ECDSA_SHA_256'],
+            'base' => ['key_arn' => env('CUSTODY_KMS_BASE_KEY_ARN'), 'signing_algorithm' => 'ECDSA_SHA_256'],
+            'bsc' => ['key_arn' => env('CUSTODY_KMS_BSC_KEY_ARN'), 'signing_algorithm' => 'ECDSA_SHA_256'],
+            'polygon' => ['key_arn' => env('CUSTODY_KMS_POLYGON_KEY_ARN'), 'signing_algorithm' => 'ECDSA_SHA_256'],
+            'arbitrum' => ['key_arn' => env('CUSTODY_KMS_ARBITRUM_KEY_ARN'), 'signing_algorithm' => 'ECDSA_SHA_256'],
+            'bitcoin' => ['key_arn' => env('CUSTODY_KMS_BITCOIN_KEY_ARN'), 'signing_algorithm' => 'ECDSA_SHA_256'],
+            'solana' => ['key_arn' => env('CUSTODY_KMS_SOLANA_KEY_ARN'), 'signing_algorithm' => 'ED25519_SHA_512'],
+            'xrpl' => ['key_arn' => env('CUSTODY_KMS_XRPL_KEY_ARN'), 'signing_algorithm' => 'ECDSA_SHA_256'],
+            'tron' => ['key_arn' => env('CUSTODY_KMS_TRON_KEY_ARN'), 'signing_algorithm' => 'ECDSA_SHA_256'],
+            'ton' => ['key_arn' => env('CUSTODY_KMS_TON_KEY_ARN'), 'signing_algorithm' => 'ED25519_SHA_512'],
+        ],
+    ],
 
     'providers' => [
         'default_timeout_seconds' => (int) env('CUSTODY_PROVIDER_TIMEOUT', 8),
         'max_requests_per_minute' => (int) env('CUSTODY_PROVIDER_RPM', 120),
+    ],
+    'network_rpc' => [
+        'ethereum' => ['primary' => env('ETH_RPC_URL'), 'backup' => env('ETH_RPC_BACKUP'), 'wss' => env('ETH_WSS_URL'), 'wss_backup' => env('ETH_WSS_BACKUP')],
+        'bsc' => ['primary' => env('BNB_RPC_URL'), 'backup' => env('BNB_RPC_BACKUP'), 'wss' => env('BNB_WSS_URL'), 'wss_backup' => env('BNB_WSS_BACKUP')],
+        'base' => ['primary' => env('BASE_RPC_URL'), 'backup' => env('BASE_RPC_BACKUP'), 'wss' => env('BASE_WSS_URL'), 'wss_backup' => env('BASE_WSS_BACKUP')],
+        'polygon' => ['primary' => env('POLYGON_RPC_URL'), 'backup' => env('POLYGON_RPC_BACKUP'), 'wss' => env('POLYGON_WSS_URL'), 'wss_backup' => env('POLYGON_WSS_BACKUP')],
+        'arbitrum' => ['primary' => env('ARBITRUM_RPC_URL'), 'backup' => env('ARBITRUM_RPC_BACKUP'), 'wss' => env('ARBITRUM_WSS_URL'), 'wss_backup' => env('ARBITRUM_WSS_BACKUP')],
+        'bitcoin' => ['primary' => env('BTC_RPC_URL')],
+        'solana' => ['primary' => env('SOL_RPC_URL'), 'backup' => env('SOL_RPC_BACKUP'), 'wss' => env('SOL_WSS_URL')],
+        'tron' => ['primary' => env('TRON_RPC_URL'), 'backup' => env('TRON_RPC_BACKUP')],
+        'xrpl' => ['primary' => env('XRP_RPC_URL'), 'backup' => env('XRP_RPC_BACKUP'), 'wss' => env('XRP_WSS_URL')],
+        'ton' => ['primary' => env('TON_RPC_URL'), 'backup' => env('TON_RPC_BACKUP_API_KEY')],
     ],
 ];

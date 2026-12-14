@@ -32,6 +32,7 @@ use App\Services\Spot\ExternalSpotVenue;
 use App\Support\StagingSafety;
 use App\Services\Custody\DevelopmentSigningProvider;
 use App\Services\Custody\RemoteSigningProvider;
+use App\Services\Custody\AwsKmsSigningProvider;
 use App\Services\Custody\SigningProviderInterface;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -48,6 +49,7 @@ class AppServiceProvider extends ServiceProvider
             return match ((string) config('custody.signing.provider', 'development_local')) {
                 'development_local' => $app->make(DevelopmentSigningProvider::class),
                 'external_signer' => $app->make(RemoteSigningProvider::class),
+                'kms' => $app->make(AwsKmsSigningProvider::class),
                 default => throw new \RuntimeException('Configured custody signing provider is not implemented.'),
             };
         });

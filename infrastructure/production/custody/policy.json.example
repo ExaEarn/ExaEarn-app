@@ -76,6 +76,15 @@
       "allowed_destinations": [],
       "maximum_amount": "0",
       "maximum_network_fee": "0"
+    },
+    "ton": {
+      "chain_id": null,
+      "withdrawals_enabled": false,
+      "allowed_assets": [],
+      "allowed_from_addresses": [],
+      "allowed_destinations": [],
+      "maximum_amount": "0",
+      "maximum_network_fee": "0"
     }
   }
 }
