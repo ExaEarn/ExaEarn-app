@@ -10,6 +10,17 @@ use RuntimeException;
 
 class SupportLiveChatController extends Controller
 {
+    public function index(Request $request): JsonResponse
+    {
+        $conversations = SupportChat::query()
+            ->where('user_id', $request->user()->id)
+            ->with(['messages' => fn ($query) => $query->where('visibility', 'PUBLIC')->latest('sequence')->limit(1)])
+            ->latest('last_activity_at')
+            ->paginate(10);
+
+        return response()->json(['data' => $conversations]);
+    }
+
     public function availability(Request $request, SupportLiveChatService $chat): JsonResponse
     {
         return response()->json(['data' => $chat->availability(strtoupper((string) $request->query('source', 'WEB')), (string) $request->query('queue', ''))]);

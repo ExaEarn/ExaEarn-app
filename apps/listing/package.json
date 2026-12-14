@@ -12,7 +12,8 @@
     "dev": "vite --host 127.0.0.1 --port 5177",
     "build": "vite build",
     "start": "vite preview --host 127.0.0.1 --port 4177",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:model": "node --test src/listingApplicationModel.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.574.0",

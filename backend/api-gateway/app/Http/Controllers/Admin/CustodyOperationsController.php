@@ -12,6 +12,7 @@ use App\Services\Custody\CustodyRegistryService;
 use App\Services\Custody\CustodyWithdrawalService;
 use App\Services\Custody\DepositSweepService;
 use App\Services\Custody\NetworkFeeManagementService;
+use App\Services\Custody\WalletLifecycleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -105,5 +106,41 @@ class CustodyOperationsController extends Controller
         return response()->json([
             'data' => $sweeps->evaluate($validated['asset'], $validated['network'], (string) $validated['address_balance']),
         ]);
+    }
+
+    public function enrollWallet(Request $request, WalletLifecycleService $wallets): JsonResponse
+    {
+        $validated = $request->validate([
+            'wallet_id' => ['required', 'string', 'max:128'],
+            'classification' => ['required', 'in:HOT,WARM,COLD,USER_DEPOSIT'],
+            'network' => ['required', 'string', 'max:32'],
+            'asset' => ['nullable', 'string', 'max:16'],
+            'address' => ['required', 'string', 'max:255'],
+            'public_key' => ['required', 'string', 'max:2048'],
+            'key_id' => ['required', 'string', 'max:512'],
+            'label' => ['nullable', 'string', 'max:128'],
+        ]);
+        $validated['approved_by'] = [$request->user()?->id];
+
+        return response()->json(['data' => $wallets->enroll($validated)], 201);
+    }
+
+    public function activateWallet(Request $request, WalletLifecycleService $wallets, string $walletId): JsonResponse
+    {
+        $validated = $request->validate([
+            'approver_ids' => ['required', 'array', 'min:2'],
+            'approver_ids.*' => ['required', 'integer'],
+        ]);
+
+        return response()->json(['data' => $wallets->activate($walletId, $validated['approver_ids'])]);
+    }
+
+    public function suspendWallet(Request $request, WalletLifecycleService $wallets, string $walletId): JsonResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        return response()->json(['data' => $wallets->suspend($walletId, $validated['reason'])]);
     }
 }

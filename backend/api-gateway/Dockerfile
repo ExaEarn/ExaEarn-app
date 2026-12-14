@@ -11,12 +11,14 @@ RUN apk upgrade --no-cache libxml2 \
     && docker-php-ext-enable redis \
     && apk del .build-deps
 WORKDIR /app
+COPY --from=vendor /usr/bin/composer /usr/bin/composer
 COPY --from=vendor /app/vendor vendor
 COPY . .
 COPY docker/production.ini /usr/local/etc/php/conf.d/zz-production.ini
 COPY docker/www.conf /usr/local/etc/php-fpm.d/zz-production.conf
 ENV LOG_CHANNEL=stderr
-RUN mkdir -p storage/logs storage/framework/cache storage/framework/sessions storage/framework/views bootstrap/cache \
+RUN composer dump-autoload --no-dev --classmap-authoritative --no-scripts \
+    && mkdir -p storage/logs storage/framework/cache storage/framework/sessions storage/framework/views bootstrap/cache \
     && php artisan package:discover --ansi \
     && chown -R www-data:www-data storage bootstrap/cache
 USER root

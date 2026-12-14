@@ -8,6 +8,7 @@ use App\Models\CardDispute;
 use App\Models\KbArticle;
 use App\Models\P2PDispute;
 use App\Models\SupportQueue;
+use App\Models\SupportArticleFeedback;
 use App\Models\SupportTicket;
 use App\Services\AdminAuditService;
 use App\Services\SupportService;
@@ -30,6 +31,11 @@ class SupportOperationsController extends Controller
             'urgent' => SupportTicket::query()->whereIn('priority', ['URGENT', 'CRITICAL'])->whereNotIn('status', ['RESOLVED', 'CLOSED', 'CANCELLED'])->count(),
             'sla' => $support->evaluateSla(),
             'resolved_today' => SupportTicket::query()->whereDate('resolved_at', now()->toDateString())->count(),
+            'article_feedback' => [
+                'total' => SupportArticleFeedback::query()->count(),
+                'helpful' => SupportArticleFeedback::query()->where('helpful', true)->count(),
+                'not_helpful' => SupportArticleFeedback::query()->where('helpful', false)->count(),
+            ],
             'live_chat' => ['status' => 'OFFLINE', 'backend' => 'PERSISTED_OFFLINE_INTAKE'],
         ]]);
     }
@@ -102,6 +108,14 @@ class SupportOperationsController extends Controller
             'exacard' => class_exists(CardDispute::class) ? CardDispute::query()->latest()->limit(20)->get() : [],
             'policy' => 'Support links to product disputes; product domains remain authoritative.',
         ]]);
+    }
+
+    public function articleFeedback(): JsonResponse
+    {
+        return response()->json(['data' => SupportArticleFeedback::query()
+            ->with('article:id,slug,title,locale')
+            ->latest()
+            ->paginate(50)]);
     }
 
     public function knowledgeBase(Request $request, SupportService $support): JsonResponse

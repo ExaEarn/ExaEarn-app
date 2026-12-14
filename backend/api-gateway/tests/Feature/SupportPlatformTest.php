@@ -11,6 +11,9 @@ use App\Models\Role;
 use App\Models\SupportTicket;
 use App\Models\SupportTicketAttachment;
 use App\Models\SupportTicketMessage;
+use App\Models\KbArticle;
+use App\Models\KbArticleVersion;
+use App\Models\SupportArticleFeedback;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -41,6 +44,8 @@ class SupportPlatformTest extends TestCase
         $this->assertDatabaseCount('support_tickets', 1);
         $this->assertDatabaseHas('support_ticket_messages', ['ticket_id' => $first['id'], 'sender_type' => 'USER', 'visibility' => 'PUBLIC']);
         $this->assertDatabaseHas('notifications', ['user_id' => $user->id, 'event_key' => 'support.ticket.created']);
+        $notification = Notification::query()->where('user_id', $user->id)->where('event_key', 'support.ticket.created')->firstOrFail();
+        $this->assertDatabaseHas('notification_logs', ['notification_id' => $notification->id, 'channel' => 'email', 'status' => 'QUEUED']);
     }
 
     public function test_user_cannot_access_another_users_ticket_or_internal_notes(): void
@@ -78,6 +83,8 @@ class SupportPlatformTest extends TestCase
         $this->actingAs($admin)->postJson("/api/admin/support/tickets/{$ticket->id}/reply", ['body' => 'We are checking this.'])->assertCreated();
         $this->assertDatabaseHas('support_ticket_messages', ['ticket_id' => $ticket->id, 'sender_type' => 'AGENT', 'visibility' => 'PUBLIC']);
         $this->assertDatabaseHas('notifications', ['user_id' => $user->id, 'event_key' => 'support.ticket.agent_replied']);
+        $notification = Notification::query()->where('user_id', $user->id)->where('event_key', 'support.ticket.agent_replied')->firstOrFail();
+        $this->assertDatabaseHas('notification_logs', ['notification_id' => $notification->id, 'channel' => 'email', 'status' => 'QUEUED']);
 
         $this->actingAs($admin)->postJson("/api/admin/support/tickets/{$ticket->id}/transition", ['status' => 'CLOSED'])->assertStatus(422);
         $this->actingAs($admin)->postJson("/api/admin/support/tickets/{$ticket->id}/transition", ['status' => 'RESOLVED', 'resolution_code' => 'USER_EDUCATED'])->assertOk();
@@ -118,6 +125,40 @@ class SupportPlatformTest extends TestCase
 
         $user = User::factory()->create();
         $this->actingAs($user)->getJson('/api/v1/support/knowledge-base?q=withdrawals')->assertOk()->assertJsonFragment(['title' => 'How withdrawals work']);
+        $this->getJson('/api/v1/support/knowledge-base?q=withdrawals&locale=fr')->assertOk()->assertJsonFragment(['title' => 'How withdrawals work', 'locale' => 'en']);
+    }
+
+    public function test_published_help_articles_are_public_and_guest_feedback_is_private_and_upserted(): void
+    {
+        $article = KbArticle::query()->create(['slug' => 'secure-account', 'locale' => 'en', 'title' => 'Protect your account', 'summary' => 'Recognize support scams.', 'status' => 'PUBLISHED', 'current_version' => 1, 'published_at' => now()]);
+        KbArticleVersion::query()->create(['article_id' => $article->id, 'version' => 1, 'body' => 'Never share a one-time code.', 'keywords' => ['security']]);
+        $draft = KbArticle::query()->create(['slug' => 'draft-only', 'locale' => 'en', 'title' => 'Internal draft', 'status' => 'DRAFT', 'current_version' => 1]);
+
+        $this->getJson('/api/v1/support/knowledge-base?q=secure-account')->assertOk()->assertJsonFragment(['title' => 'Protect your account']);
+        $this->getJson('/api/v1/support/articles/secure-account')->assertOk()->assertJsonPath('data.body', 'Never share a one-time code.');
+        $this->getJson('/api/v1/support/articles/draft-only')->assertNotFound();
+        $this->postJson("/api/v1/support/articles/{$article->id}/feedback", ['helpful' => true])->assertOk()->assertJsonPath('data.recorded', true);
+        $this->postJson("/api/v1/support/articles/{$article->id}/feedback", ['helpful' => false])->assertOk();
+        $this->assertDatabaseCount('support_article_feedback', 1);
+        $this->assertDatabaseHas('support_article_feedback', ['article_id' => $article->id, 'helpful' => false, 'user_id' => null]);
+        $this->postJson("/api/v1/support/articles/{$draft->id}/feedback", ['helpful' => true])->assertNotFound();
+    }
+
+    public function test_admin_support_operations_require_explicit_permissions(): void
+    {
+        $role = Role::create(['name' => 'restricted-support-reviewer']);
+        $admin = Admin::create([
+            'name' => 'Restricted Reviewer',
+            'email' => 'restricted-support-'.str()->random(6).'@exaearn.test',
+            'password' => 'password',
+            'status' => 'active',
+            'role_id' => $role->id,
+            'two_factor_enabled' => true,
+        ]);
+
+        $this->actingAs($admin)->getJson('/api/admin/support/overview')->assertForbidden();
+        $ticket = $this->ticket(User::factory()->create());
+        $this->actingAs($admin)->postJson("/api/admin/support/tickets/{$ticket->id}/reply", ['body' => 'Unauthorized reply'])->assertForbidden();
     }
     private function ticket(User $user, array $overrides = []): SupportTicket
     {

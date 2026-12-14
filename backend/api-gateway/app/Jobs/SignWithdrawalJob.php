@@ -12,6 +12,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 
 class SignWithdrawalJob implements ShouldQueue
 {
@@ -32,6 +33,14 @@ class SignWithdrawalJob implements ShouldQueue
                 'withdraw_id' => $this->withdrawRequestId,
             ]);
             return;
+        }
+
+        if (
+            (bool) config('treasury.security.multi_sig_required', false)
+            && $request->approved_by !== null
+            && (int) $request->approved_by === $this->adminId
+        ) {
+            throw new RuntimeException('A different administrator must sign this withdrawal.');
         }
 
         $txHash = $withdrawalSigner->signAndSend($request);

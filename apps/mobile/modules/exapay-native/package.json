@@ -1,0 +1,10 @@
+{
+  "name": "@exaearn/exapay-native",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Native BLE and hardware-key adapter for SIMUSDT-only ExaPay offline transport",
+  "main": "expo-module.config.json",
+  "peerDependencies": {
+    "expo-modules-core": "2.5.0"
+  }
+}

@@ -1,0 +1,314 @@
+x-production-logging: &production-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *production-logging
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:?set DB_DATABASE}
+      POSTGRES_USER: ${DB_USERNAME:?set DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - backend_internal
+    mem_limit: 1280m
+    cpus: 1.25
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *production-logging
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    command:
+      - sh
+      - -c
+      - exec redis-server --requirepass "$${REDIS_PASSWORD}" --appendonly yes --appendfsync everysec --save 900 1 --save 300 10 --maxmemory 384mb --maxmemory-policy noeviction
+    volumes:
+      - redis_data:/data
+    networks:
+      - backend_internal
+    mem_limit: 512m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$${REDIS_PASSWORD}\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ../../../backend/api-gateway
+      dockerfile: Dockerfile.production
+    restart: unless-stopped
+    logging: *production-logging
+    env_file: ${BACKEND_ENV_FILE:-backend.env}
+    environment:
+      APP_ENV: production
+      APP_DEPLOYMENT_ENV: production
+      APP_DEBUG: "false"
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+      LOG_CHANNEL: stderr
+      CUSTODY_PRODUCTION_ENABLED: "false"
+      CUSTODY_SIGNING_PROVIDER: ${CUSTODY_SIGNING_PROVIDER:-development_local}
+      CUSTODY_SIGNER_URL: https://${CUSTODY_PRIVATE_IP:?set CUSTODY_PRIVATE_IP}:8443
+      CUSTODY_SIGNER_CA_FILE: /run/secrets/custody_server_ca
+      CUSTODY_SIGNER_CLIENT_CERT_FILE: /run/secrets/backend_client_certificate
+      CUSTODY_SIGNER_CLIENT_KEY_FILE: /run/secrets/backend_client_private_key
+      CUSTODY_SIGNER_HMAC_KEY_FILE: /run/secrets/custody_hmac_key
+    secrets:
+      - custody_server_ca
+      - backend_client_certificate
+      - backend_client_private_key
+      - custody_hmac_key
+    volumes:
+      - api_storage:/var/www/html/storage
+      - api_cache:/var/www/html/bootstrap/cache
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+      - /var/run:size=4m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend_internal
+      - signer_egress
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    mem_limit: 1280m
+    cpus: 1.25
+    healthcheck:
+      test: ["CMD", "php-fpm", "-t"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  web:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    logging: *production-logging
+    read_only: true
+    user: "101:101"
+    tmpfs:
+      - /var/cache/nginx:size=32m,mode=1777
+      - /var/run:size=4m,mode=1777
+      - /tmp:size=4m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - backend_internal
+      - edge
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 128m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  blockchain:
+    build:
+      context: ../../..
+      dockerfile: backend/services/blockchain-service/Dockerfile
+    restart: unless-stopped
+    logging: *production-logging
+    environment:
+      APP_ENV: production
+      APP_DEPLOYMENT_ENV: production
+      NODE_ENV: production
+      PORT: "4000"
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379
+      NODE_SERVICE_SECRET: ${NODE_SERVICE_SECRET:?set NODE_SERVICE_SECRET}
+      NODE_CORS_ORIGINS: ${NODE_CORS_ORIGINS:?set NODE_CORS_ORIGINS}
+      BASE_RPC_URL: ${BASE_RPC_URL:?set BASE_RPC_URL}
+      ETHEREUM_RPC_URL: ${ETHEREUM_RPC_URL:?set ETHEREUM_RPC_URL}
+      BSC_RPC_URL: ${BSC_RPC_URL:?set BSC_RPC_URL}
+      POLYGON_RPC_URL: ${POLYGON_RPC_URL:?set POLYGON_RPC_URL}
+      ARBITRUM_RPC_URL: ${ARBITRUM_RPC_URL:-}
+      BITCOIN_RPC_URL: ${BITCOIN_RPC_URL:?set BITCOIN_RPC_URL}
+      SOLANA_RPC_URL: ${SOLANA_RPC_URL:?set SOLANA_RPC_URL}
+      XRPL_RPC_URL: ${XRPL_RPC_URL:?set XRPL_RPC_URL}
+      TRON_RPC_URL: ${TRON_RPC_URL:?set TRON_RPC_URL}
+      TON_RPC_URL: ${TON_RPC_URL:-}
+      ETH_RPC_BACKUP: ${ETH_RPC_BACKUP:-}
+      ETH_WSS_BACKUP: ${ETH_WSS_BACKUP:-}
+      BNB_RPC_BACKUP: ${BNB_RPC_BACKUP:-}
+      BNB_WSS_BACKUP: ${BNB_WSS_BACKUP:-}
+      BASE_RPC_BACKUP: ${BASE_RPC_BACKUP:-}
+      BASE_WSS_BACKUP: ${BASE_WSS_BACKUP:-}
+      POLYGON_RPC_BACKUP: ${POLYGON_RPC_BACKUP:-}
+      POLYGON_WSS_BACKUP: ${POLYGON_WSS_BACKUP:-}
+      ARBITRUM_RPC_BACKUP: ${ARBITRUM_RPC_BACKUP:-}
+      ARBITRUM_WSS_BACKUP: ${ARBITRUM_WSS_BACKUP:-}
+      SOL_RPC_BACKUP: ${SOL_RPC_BACKUP:-}
+      XRP_RPC_BACKUP_URL: ${XRP_RPC_BACKUP_URL:-}
+      XRP_RPC_BACKUP_WSS_URL: ${XRP_RPC_BACKUP_WSS_URL:-}
+      TON_RPC_BACKUP_API_KEY: ${TON_RPC_BACKUP_API_KEY:-}
+      ALCHEMY_API_KEY: ${ALCHEMY_API_KEY:-}
+      HELIUS_API_KEY: ${HELIUS_API_KEY:-}
+      DATA_WALLET_API_KEY: ${DATA_WALLET_API_KEY:-}
+      TRON_API_KEY: ${TRON_API_KEY:-}
+      HD_WALLET_MNEMONIC: ""
+      WALLET_PRIVATE_KEY: ""
+      WITHDRAWAL_SIGNING_KEY: ""
+      CUSTODY_PRODUCTION_ENABLED: "false"
+      FINANCIAL_SERVICES_ENABLED: "false"
+    networks:
+      - backend_internal
+      - edge
+    depends_on:
+      redis:
+        condition: service_healthy
+    mem_limit: 1024m
+    cpus: 1.25
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  queue:
+    build:
+      context: ../../../backend/api-gateway
+      dockerfile: Dockerfile.production
+    restart: unless-stopped
+    logging: *production-logging
+    env_file: ${BACKEND_ENV_FILE:-backend.env}
+    environment:
+      APP_ENV: production
+      APP_DEPLOYMENT_ENV: production
+      APP_DEBUG: "false"
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+      LOG_CHANNEL: stderr
+      CUSTODY_PRODUCTION_ENABLED: "false"
+      FINANCIAL_SERVICES_ENABLED: "false"
+      STAGING_WORKERS_ENABLED: "false"
+    command: ["php", "artisan", "queue:work", "--sleep=3", "--tries=3", "--timeout=90"]
+    volumes:
+      - api_storage:/var/www/html/storage
+      - api_cache:/var/www/html/bootstrap/cache
+    networks:
+      - backend_internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    mem_limit: 768m
+    cpus: 1
+    healthcheck:
+      test: ["CMD", "php", "artisan", "queue:monitor", "default", "--max=100"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  scheduler:
+    build:
+      context: ../../../backend/api-gateway
+      dockerfile: Dockerfile.production
+    restart: unless-stopped
+    logging: *production-logging
+    env_file: ${BACKEND_ENV_FILE:-backend.env}
+    environment:
+      APP_ENV: production
+      APP_DEPLOYMENT_ENV: production
+      APP_DEBUG: "false"
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+      LOG_CHANNEL: stderr
+      CUSTODY_PRODUCTION_ENABLED: "false"
+      FINANCIAL_SERVICES_ENABLED: "false"
+      STAGING_WORKERS_ENABLED: "false"
+    command: ["php", "artisan", "schedule:work"]
+    volumes:
+      - api_storage:/var/www/html/storage
+      - api_cache:/var/www/html/bootstrap/cache
+    networks:
+      - backend_internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    mem_limit: 512m
+    cpus: 0.5
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *production-logging
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - edge
+    depends_on:
+      web:
+        condition: service_healthy
+      blockchain:
+        condition: service_healthy
+    mem_limit: 256m
+    cpus: 0.25
+
+networks:
+  backend_internal:
+    internal: true
+  signer_egress:
+  edge:
+
+volumes:
+  postgres_data:
+  redis_data:
+  api_storage:
+  api_cache:
+  caddy_data:
+  caddy_config:
+
+secrets:
+  custody_server_ca:
+    file: ${SECRETS_DIR:?set SECRETS_DIR}/custody_server_ca.crt
+  backend_client_certificate:
+    file: ${SECRETS_DIR:?set SECRETS_DIR}/backend_client.crt
+  backend_client_private_key:
+    file: ${SECRETS_DIR:?set SECRETS_DIR}/backend_client.key
+  custody_hmac_key:
+    file: ${SECRETS_DIR:?set SECRETS_DIR}/custody_hmac_key

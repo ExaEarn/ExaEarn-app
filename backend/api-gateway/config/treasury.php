@@ -31,6 +31,6 @@ return [
         'encrypt_keys' => true,
         'key_secret' => env('TREASURY_KEY_SECRET'),
         'key_rotation_days' => 90,
-        'multi_sig_required' => false,
+        'multi_sig_required' => env('TREASURY_MULTI_SIG_REQUIRED', true),
     ],
 ];

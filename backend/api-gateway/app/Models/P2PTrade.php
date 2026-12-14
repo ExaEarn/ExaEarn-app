@@ -43,6 +43,11 @@ class P2PTrade extends Model
         'cancelled_at',
         'disputed_at',
         'completed_at',
+        'execution_mode',
+        'express_quote_uuid',
+        'express_matching_decision_uuid',
+        'block_trade_rfq_uuid',
+        'block_trade_quote_uuid',
         'metadata',
     ];
 

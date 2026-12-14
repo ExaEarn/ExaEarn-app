@@ -69,6 +69,22 @@ class ExaCardInfrastructureTest extends TestCase
         $this->assertArrayNotHasKey('cvv', $first);
     }
 
+    public function test_public_exacard_catalog_returns_provider_backed_product_capabilities(): void
+    {
+        $this->getJson('/api/v1/exacard/products')
+            ->assertOk()
+            ->assertJsonPath('data.products.0.product_code', 'USD_VIRTUAL')
+            ->assertJsonPath('data.products.0.enabled', true)
+            ->assertJsonPath('data.products.0.type', 'VIRTUAL')
+            ->assertJsonStructure([
+                'data' => [
+                    'products' => [['product_code', 'type', 'currency', 'enabled', 'countries', 'allowed_funding_assets']],
+                    'provider',
+                    'capabilities',
+                ],
+            ]);
+    }
+
     public function test_physical_card_is_not_issued_without_real_provider_enablement(): void
     {
         $this->actingAs($this->verifiedUser())->withHeader('Idempotency-Key', 'physical-1')->postJson('/api/cards', [

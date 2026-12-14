@@ -4,7 +4,6 @@ on:
   workflow_dispatch:
 
 permissions:
-  id-token: write
   contents: read
 
 concurrency:
@@ -12,19 +11,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  approve-and-publish:
+  production-approval:
     runs-on: ubuntu-latest
     environment: production
-    env:
-      AWS_REGION: us-east-1
+    permissions:
+      contents: read
+    if: github.ref == 'refs/heads/main'
     steps:
-      - uses: actions/checkout@v4
-
       - name: Require explicit production deployment authorization
         env:
           DEPLOY_PRODUCTION: ${{ vars.DEPLOY_PRODUCTION }}
-        run: |
-          test "${DEPLOY_PRODUCTION}" = "true"
+        run: test "${DEPLOY_PRODUCTION}" = "true"
+
+  publish-and-deploy:
+    needs: production-approval
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: us-east-1
+      INSTANCE_ID: ${{ vars.AWS_PRODUCTION_INSTANCE_ID }}
+      BACKUP_BUCKET: ${{ vars.AWS_PRODUCTION_BACKUP_BUCKET }}
+      POSTGRES_IMAGE: ${{ vars.AWS_PRODUCTION_POSTGRES_IMAGE }}
+      REDIS_IMAGE: ${{ vars.AWS_PRODUCTION_REDIS_IMAGE }}
+      NGINX_IMAGE: ${{ vars.AWS_PRODUCTION_NGINX_IMAGE }}
+    steps:
+      - uses: actions/checkout@v4
 
       - name: Configure AWS credentials through OIDC
         uses: aws-actions/configure-aws-credentials@v4
@@ -62,27 +76,86 @@ jobs:
           provenance: false
 
       - name: Validate immutable image digests
+        env:
+          API_DIGEST: ${{ steps.api.outputs.digest }}
+          BLOCKCHAIN_DIGEST: ${{ steps.blockchain.outputs.digest }}
         run: |
-          test -n "${{ steps.api.outputs.digest }}"
-          test -n "${{ steps.blockchain.outputs.digest }}"
+          [[ "$API_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$BLOCKCHAIN_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$INSTANCE_ID" =~ ^i-[a-f0-9]{8,17}$ ]]
+          [[ "$BACKUP_BUCKET" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]]
+          image_pattern='^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$'
+          [[ "$POSTGRES_IMAGE" =~ $image_pattern ]]
+          [[ "$REDIS_IMAGE" =~ $image_pattern ]]
+          [[ "$NGINX_IMAGE" =~ $image_pattern ]]
 
-      - name: Validate host and deployment state
-        run: |
-          aws ec2 describe-instances \
-            --filters 'Name=tag:Environment,Values=production' 'Name=instance-state-name,Values=running' \
-            --query 'Reservations[].Instances[].InstanceId' --output text
+      - name: Scan the production API image
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          image-ref: ${{ steps.ecr.outputs.registry }}/exaearn-production-api@${{ steps.api.outputs.digest }}
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: 'false'
 
-      - name: Deploy immutable Compose digests through SSM
+      - name: Scan the production blockchain image
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          image-ref: ${{ steps.ecr.outputs.registry }}/exaearn-production-blockchain@${{ steps.blockchain.outputs.digest }}
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: 'false'
+
+      - name: Scan the pinned PostgreSQL image
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          image-ref: ${{ env.POSTGRES_IMAGE }}
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: 'false'
+
+      - name: Scan the pinned Redis image
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          image-ref: ${{ env.REDIS_IMAGE }}
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: 'false'
+
+      - name: Scan the pinned Nginx image
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          image-ref: ${{ env.NGINX_IMAGE }}
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: 'false'
+
+      - name: Run the dedicated production deployment document
         env:
           API_DIGEST: ${{ steps.ecr.outputs.registry }}/exaearn-production-api@${{ steps.api.outputs.digest }}
           BLOCKCHAIN_DIGEST: ${{ steps.ecr.outputs.registry }}/exaearn-production-blockchain@${{ steps.blockchain.outputs.digest }}
+          RELEASE_COMMIT: ${{ github.sha }}
         run: |
-          instance_id="$(aws ec2 describe-instances \
-            --filters 'Name=tag:Environment,Values=production' 'Name=instance-state-name,Values=running' \
-            --query 'Reservations[0].Instances[0].InstanceId' --output text)"
-          test "$instance_id" != "None"
-          aws ssm send-command \
-            --instance-ids "$instance_id" \
-            --document-name AWS-RunShellScript \
-            --parameters commands="[\"cd /srv/exaearn && API_IMAGE='$API_DIGEST' BLOCKCHAIN_IMAGE='$BLOCKCHAIN_DIGEST' ./deploy.sh\"]" \
-            --comment "ExaEarn immutable production deployment"
+          command_id="$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name ExaEarnProductionDeploy \
+            --parameters "ApiImage=$API_DIGEST" "BlockchainImage=$BLOCKCHAIN_DIGEST" \
+              "PostgresImage=$POSTGRES_IMAGE" "RedisImage=$REDIS_IMAGE" "NginxImage=$NGINX_IMAGE" \
+              "ReleaseCommit=$RELEASE_COMMIT" "BackupBucketName=$BACKUP_BUCKET" \
+            --comment "ExaEarn immutable production deployment" \
+            --query 'Command.CommandId' --output text)"
+          test -n "$command_id"
+          for attempt in $(seq 1 60); do
+            status="$(aws ssm get-command-invocation \
+              --command-id "$command_id" --instance-id "$INSTANCE_ID" \
+              --query Status --output text 2>/dev/null || true)"
+            case "$status" in
+              Success) exit 0 ;;
+              Failed|Cancelled|TimedOut|Cancelling)
+                echo "Production deployment command failed with status: $status" >&2
+                exit 1
+                ;;
+            esac
+            sleep 10
+          done
+          echo "Timed out waiting for the production deployment command." >&2
+          exit 1

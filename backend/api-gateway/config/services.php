@@ -37,7 +37,7 @@ return [
 
     'node' => [
         'service_url' => env('NODE_SERVICE_URL'),
-        'webhook_secret' => env('NODE_WEBHOOK_SECRET'),
+        'webhook_secret' => env('NODE_WEBHOOK_SECRET', env('NODE_SERVICE_SECRET')),
     ],
 
     'fx' => [
@@ -62,6 +62,35 @@ return [
         'key' => env('BINANCE_API_KEY'),
         'secret' => env('BINANCE_API_SECRET'),
         'simulate' => (bool) env('BINANCE_SIMULATE', true),
+    ],
+    'options_market' => [
+        'url' => env('BINANCE_OPTIONS_API_URL', 'https://eapi.binance.com'),
+        'cache_store' => env('MARKET_INTELLIGENCE_CACHE_STORE', env('CACHE_STORE', 'file')),
+        'cache_ttl_seconds' => (int) env('OPTIONS_MARKET_CACHE_TTL_SECONDS', 15),
+        'stale_ttl_seconds' => (int) env('OPTIONS_MARKET_STALE_TTL_SECONDS', 120),
+        'timeout_seconds' => (int) env('OPTIONS_MARKET_TIMEOUT_SECONDS', 8),
+    ],
+    'helius' => [
+        'api_key' => env('HELIUS_API_KEY'),
+        'base_url' => env('HELIUS_API_URL', 'https://api-mainnet.helius-rpc.com'),
+        'solana_wallets' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('SMART_MONEY_SOLANA_WALLETS', '')),
+        ))),
+        'cache_store' => env('MARKET_INTELLIGENCE_CACHE_STORE', env('CACHE_STORE', 'file')),
+        'cache_ttl_seconds' => (int) env('SMART_MONEY_CACHE_TTL_SECONDS', 30),
+        'stale_ttl_seconds' => (int) env('SMART_MONEY_STALE_TTL_SECONDS', 300),
+        'timeout_seconds' => (int) env('SMART_MONEY_TIMEOUT_SECONDS', 10),
+        'max_wallets' => (int) env('SMART_MONEY_MAX_TRACKED_WALLETS', 10),
+        'whale_threshold_sol' => (float) env('SMART_MONEY_WHALE_THRESHOLD_SOL', 10),
+    ],
+    'alchemy' => [
+        'api_key' => env('ALCHEMY_API_KEY'),
+        'networks' => [
+            'ethereum' => env('ALCHEMY_ETHEREUM_URL'),
+            'bnb' => env('ALCHEMY_BNB_URL'),
+            'base' => env('ALCHEMY_BASE_URL'),
+        ],
     ],
 
     'flutterwave' => [
@@ -89,6 +118,23 @@ return [
     'mailgun' => [
         'domain' => env('MAILGUN_DOMAIN'),
         'secret' => env('MAILGUN_SECRET'),
+    ],
+
+    'sms' => [
+        'provider' => env('SMS_PROVIDER'),
+        'test' => [
+            'enabled' => filter_var(env('SMS_TEST_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        ],
+        'twilio' => [
+            'sid' => env('TWILIO_SID'),
+            'token' => env('TWILIO_TOKEN'),
+            'from' => env('TWILIO_FROM'),
+        ],
+        'vonage' => [
+            'api_key' => env('VONAGE_API_KEY'),
+            'api_secret' => env('VONAGE_API_SECRET'),
+            'from' => env('VONAGE_FROM'),
+        ],
     ],
 
     'staking_rpc' => [

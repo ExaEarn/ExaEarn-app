@@ -2,9 +2,21 @@
   "version": 2,
   "framework": "vite",
   "installCommand": "cd ../.. && corepack pnpm@10.34.5 install --frozen-lockfile",
-  "buildCommand": "cd ../.. && corepack pnpm@10.34.5 --filter @exaearn/web build",
+  "buildCommand": "cd ../.. && corepack pnpm@10.34.5 --filter @exaearn/web build && node scripts/write-deployment-version.mjs web",
   "outputDirectory": "dist",
   "ignoreCommand": "node ../../scripts/vercel-ignore-build.mjs web",
+  "redirects": [
+    {
+      "source": "/launchpad",
+      "destination": "https://launchpad.exaearn.com/",
+      "permanent": true
+    },
+    {
+      "source": "/launchpad/:path*",
+      "destination": "https://launchpad.exaearn.com/launchpad/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/(.*)",

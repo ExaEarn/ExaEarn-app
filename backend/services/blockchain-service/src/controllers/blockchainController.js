@@ -4,7 +4,6 @@ const blockchain = require('../services/blockchain');
 const depositMonitor = require('../services/depositMonitor');
 const addressGenerator = require('../services/addressGenerator');
 const withdrawalBroadcaster = require('../services/withdrawalBroadcaster');
-const contractInteractionService = require('../services/contractInteractionService');
 const marketStreamHub = require('../services/marketStreamHub');
 const marketStreamSubscriber = require('../services/marketStreamSubscriber');
 const p2pChatHub = require('../services/p2pChatHub');
@@ -188,21 +187,7 @@ class BlockchainController {
 
   async readContract(req, res) {
     try {
-      const address = parseRequiredString(req.body.address, 'address');
-      const method = parseRequiredString(req.body.method, 'method');
-      const abi = Array.isArray(req.body.abi) ? req.body.abi : null;
-      if (!abi) {
-        return res.status(422).json({ error: 'abi must be provided as an array' });
-      }
-
-      const result = await contractInteractionService.read({
-        address,
-        abi,
-        method,
-        args: Array.isArray(req.body.args) ? req.body.args : [],
-      });
-
-      return res.json({ data: result });
+      return res.status(422).json({ error: 'Caller-provided contract ABI and address are not allowed' });
     } catch (error) {
       logger.error('Contract read failed', { error: error.message });
       return res.status(422).json({ error: error.message });
@@ -211,22 +196,7 @@ class BlockchainController {
 
   async writeContract(req, res) {
     try {
-      const address = parseRequiredString(req.body.address, 'address');
-      const method = parseRequiredString(req.body.method, 'method');
-      const abi = Array.isArray(req.body.abi) ? req.body.abi : null;
-      if (!abi) {
-        return res.status(422).json({ error: 'abi must be provided as an array' });
-      }
-
-      const result = await contractInteractionService.write({
-        address,
-        abi,
-        method,
-        args: Array.isArray(req.body.args) ? req.body.args : [],
-        overrides: req.body.overrides && typeof req.body.overrides === 'object' ? req.body.overrides : {},
-      });
-
-      return res.status(201).json(result);
+      return res.status(422).json({ error: 'Caller-provided contract ABI and address are not allowed' });
     } catch (error) {
       logger.error('Contract write failed', { error: error.message });
       return res.status(422).json({ error: error.message });

@@ -8,6 +8,10 @@ use App\Services\NftService;
 use App\Services\NftMediaService;
 use App\Models\NftMediaAsset;
 use App\Models\NftReport;
+use App\Models\Nft;
+use App\Models\NftCollection;
+use App\Models\NftListing;
+use App\Models\NftSale;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use RuntimeException;
@@ -16,6 +20,121 @@ class NftController extends Controller
 {
     public function __construct(private readonly NftService $nftService)
     {
+    }
+
+    public function publicCollections(Request $request): JsonResponse
+    {
+        $collections = NftCollection::query()
+            ->withCount(['nfts as item_count' => fn ($query) => $query->where('status', 'active')->where('mint_status', 'CONFIRMED')->where('moderation_status', 'APPROVED')])
+            ->where('status', 'ACTIVE')
+            ->when($request->filled('chain'), fn ($query) => $query->where('chain', strtolower((string) $request->query('chain'))))
+            ->latest()
+            ->limit(50)
+            ->get()
+            ->map(fn (NftCollection $collection): array => [
+                'slug' => $collection->slug,
+                'name' => $collection->name,
+                'chain' => $collection->chain,
+                'contract_address' => $collection->contract_address,
+                'verification_status' => $collection->verification_status,
+                'royalty_percentage' => $collection->royalty_percentage,
+                'utility_type' => $collection->utility_type,
+                'item_count' => (int) $collection->item_count,
+                'metadata' => $collection->metadata,
+            ]);
+
+        return response()->json(['data' => $collections]);
+    }
+
+    public function publicMarketplace(Request $request): JsonResponse
+    {
+        $listings = NftListing::query()
+            ->with(['nft.collection'])
+            ->where('status', 'active')
+            ->whereHas('nft', fn ($query) => $query
+                ->where('status', 'active')
+                ->where('mint_status', 'CONFIRMED')
+                ->where('moderation_status', 'APPROVED'))
+            ->latest()
+            ->limit(100)
+            ->get()
+            ->filter(fn (NftListing $listing) => $listing->nft !== null)
+            ->map(fn (NftListing $listing): array => [
+                'listing_uuid' => $listing->listing_uuid,
+                'listing_type' => $listing->listing_type,
+                'price_exa' => $listing->price_exa,
+                'settlement_asset' => $listing->settlement_asset,
+                'expires_at' => $listing->expires_at,
+                'nft' => [
+                    'nft_uuid' => $listing->nft->nft_uuid,
+                    'token_id' => $listing->nft->token_id,
+                    'contract_address' => $listing->nft->contract_address,
+                    'name' => $listing->nft->name,
+                    'chain' => $listing->nft->chain,
+                    'token_standard' => $listing->nft->token_standard,
+                    'utility_type' => $listing->nft->utility_type,
+                    'tier' => $listing->nft->tier,
+                    'media_url' => $listing->nft->media_url,
+                    'metadata_url' => $listing->nft->metadata_url,
+                    'creator_wallet' => $listing->nft->creator_wallet,
+                    'collection' => $listing->nft->collection ? [
+                        'slug' => $listing->nft->collection->slug,
+                        'name' => $listing->nft->collection->name,
+                        'verification_status' => $listing->nft->collection->verification_status,
+                        'chain' => $listing->nft->collection->chain,
+                        'royalty_percentage' => $listing->nft->collection->royalty_percentage,
+                    ] : null,
+                ],
+            ]);
+
+        return response()->json(['data' => $listings->values()]);
+    }
+
+    public function publicAsset(string $listingUuid): JsonResponse
+    {
+        $listing = NftListing::query()
+            ->with('nft.collection')
+            ->where('listing_uuid', $listingUuid)
+            ->where('status', 'active')
+            ->first();
+
+        if (!$listing || !$listing->nft) {
+            return response()->json(['message' => 'NFT listing not found.'], 404);
+        }
+        $nft = $listing->nft;
+        if ($nft->status !== 'active' || $nft->mint_status !== 'CONFIRMED' || $nft->moderation_status !== 'APPROVED') {
+            return response()->json(['message' => 'NFT listing is not publicly available.'], 404);
+        }
+
+        return response()->json(['data' => [
+            'listing_uuid' => $listing->listing_uuid,
+            'listing_type' => $listing->listing_type,
+            'price_exa' => $listing->price_exa,
+            'settlement_asset' => $listing->settlement_asset,
+            'expires_at' => $listing->expires_at,
+            'nft' => [
+                'nft_uuid' => $nft->nft_uuid,
+                'token_id' => $nft->token_id,
+                'contract_address' => $nft->contract_address,
+                'name' => $nft->name,
+                'chain' => $nft->chain,
+                'token_standard' => $nft->token_standard,
+                'utility_type' => $nft->utility_type,
+                'tier' => $nft->tier,
+                'media_url' => $nft->media_url,
+                'metadata_url' => $nft->metadata_url,
+                'metadata' => $nft->metadata,
+                'creator_wallet' => $nft->creator_wallet,
+                'collection' => $nft->collection ? [
+                    'slug' => $nft->collection->slug,
+                    'name' => $nft->collection->name,
+                    'verification_status' => $nft->collection->verification_status,
+                    'chain' => $nft->collection->chain,
+                    'contract_address' => $nft->collection->contract_address,
+                    'royalty_percentage' => $nft->collection->royalty_percentage,
+                ] : null,
+            ],
+        ]]);
     }
 
     public function dashboard(Request $request): JsonResponse

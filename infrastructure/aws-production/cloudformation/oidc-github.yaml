@@ -5,12 +5,19 @@ Parameters:
   GitHubOrganization:
     Type: String
     Default: ExaEarn
+    AllowedValues: [ExaEarn]
   GitHubRepository:
     Type: String
     Default: ExaEarn-app
+    AllowedValues: [ExaEarn-app]
   DeployBranch:
     Type: String
     Default: main
+    AllowedValues: [main]
+  ProductionInstanceArn:
+    Type: String
+    AllowedPattern: '^arn:aws[a-zA-Z-]*:ec2:[a-z0-9-]+:[0-9]{12}:instance/i-[a-f0-9]+$'
+    Description: Exact InstanceArn output from the approved single-host stack.
   ApiEcrRepositoryArn:
     Type: String
   BlockchainEcrRepositoryArn:
@@ -40,10 +47,7 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-              StringLike:
-                token.actions.githubusercontent.com:sub:
-                  - !Sub 'repo:${GitHubOrganization}/${GitHubRepository}:ref:refs/heads/${DeployBranch}'
-                  - !Sub 'repo:${GitHubOrganization}/${GitHubRepository}:environment:production'
+                token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubOrganization}/${GitHubRepository}:ref:refs/heads/${DeployBranch}'
       Policies:
         - PolicyName: ExaEarnScopedDeploy
           PolicyDocument:
@@ -76,23 +80,79 @@ Resources:
                   - ecr:PutImage
                   - ecr:UploadLayerPart
                 Resource: !Ref BlockchainEcrRepositoryArn
-              - Sid: ReadOnlyDeployParameters
+              - Sid: UseDedicatedProductionDeployDocument
                 Effect: Allow
                 Action:
-                  - ssm:GetParameter
-                  - ssm:GetParameters
-                  - ssm:GetParametersByPath
-                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/exaearn/production/app/*'
-              - Sid: HostDeploymentSession
-                Effect: Allow
-                Action:
-                  - ec2:DescribeInstances
                   - ssm:SendCommand
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${ProductionDeployDocument}'
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: !Ref AWS::Region
+              - Sid: SendOnlyToTaggedProductionHost
+                Effect: Allow
+                Action:
+                  - ssm:SendCommand
+                Resource: !Ref ProductionInstanceArn
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: !Ref AWS::Region
+                    ssm:resourceTag/Environment: production
+                    ssm:resourceTag/ExaEarnDeploymentTarget: 'true'
+              - Sid: ReadRegionalCommandStatus
+                Effect: Allow
+                Action:
                   - ssm:GetCommandInvocation
                 Resource: '*'
                 Condition:
                   StringEquals:
                     aws:RequestedRegion: !Ref AWS::Region
+
+  ProductionDeployDocument:
+    Type: AWS::SSM::Document
+    Properties:
+      Name: ExaEarnProductionDeploy
+      DocumentType: Command
+      Content:
+        schemaVersion: '2.2'
+        description: Download and run the reviewed immutable ExaEarn production release.
+        parameters:
+          ApiImage:
+            type: String
+            allowedPattern: '^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/exaearn-production-api@sha256:[a-f0-9]{64}$'
+          BlockchainImage:
+            type: String
+            allowedPattern: '^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/exaearn-production-blockchain@sha256:[a-f0-9]{64}$'
+          PostgresImage:
+            type: String
+            allowedPattern: '^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$'
+          RedisImage:
+            type: String
+            allowedPattern: '^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$'
+          NginxImage:
+            type: String
+            allowedPattern: '^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$'
+          ReleaseCommit:
+            type: String
+            allowedPattern: '^[a-f0-9]{40}$'
+          BackupBucketName:
+            type: String
+            allowedPattern: '^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$'
+        mainSteps:
+          - action: aws:runShellScript
+            name: deployReviewedRelease
+            inputs:
+              timeoutSeconds: '3600'
+              runCommand:
+                - set -euo pipefail
+                - 'trap ''rm -f "$archive"'' EXIT'
+                - 'release_dir="/srv/exaearn/releases/{{ ReleaseCommit }}"'
+                - 'archive="/srv/exaearn/.release-{{ ReleaseCommit }}.tar.gz"'
+                - 'mkdir -p "$release_dir"'
+                - 'curl --fail --silent --show-error --location "https://github.com/ExaEarn/ExaEarn-app/archive/{{ ReleaseCommit }}.tar.gz" --output "$archive"'
+                - 'tar -xzf "$archive" --strip-components=1 -C "$release_dir"'
+                - 'test -x "$release_dir/infrastructure/aws-production/scripts/deploy.sh"'
+                - 'API_IMAGE="{{ ApiImage }}" BLOCKCHAIN_IMAGE="{{ BlockchainImage }}" POSTGRES_IMAGE="{{ PostgresImage }}" REDIS_IMAGE="{{ RedisImage }}" NGINX_IMAGE="{{ NginxImage }}" AWS_REGION="{{ global:REGION }}" BACKUP_BUCKET="{{ BackupBucketName }}" ENABLE_API_TRAFFIC=true bash "$release_dir/infrastructure/aws-production/scripts/deploy.sh"'
+                - 'rm -f "$archive"'
 
 Outputs:
   GitHubDeployRoleArn:

@@ -36,7 +36,7 @@ Resources:
       VpcId: !Ref ProductionVpc
       CidrBlock: 10.42.1.0/24
       AvailabilityZone: !Select [0, !GetAZs '']
-      MapPublicIpOnLaunch: true
+      MapPublicIpOnLaunch: false
       Tags:
         - Key: Name
           Value: exaearn-production-public-a
@@ -161,13 +161,17 @@ Resources:
       PolicyDocument:
         Version: '2012-10-17'
         Statement:
-          - Sid: WritePilotHostLogs
+          - Sid: WriteHostLogs
             Effect: Allow
             Action:
               - logs:CreateLogStream
               - logs:PutLogEvents
-              - logs:DescribeLogStreams
             Resource: !Sub '${ProductionLogGroup.Arn}:*'
+          - Sid: DescribeHostLogStreams
+            Effect: Allow
+            Action:
+              - logs:DescribeLogStreams
+            Resource: !GetAtt ProductionLogGroup.Arn
           - Sid: PublishHostMetrics
             Effect: Allow
             Action:
@@ -200,6 +204,19 @@ Resources:
               - s3:AbortMultipartUpload
               - s3:ListMultipartUploadParts
             Resource: !Sub '${BackupBucket.Arn}/postgres/*'
+  ProductionElasticIp:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: exaearn-production-origin
+
+  ProductionElasticIpAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt ProductionElasticIp.AllocationId
+      InstanceId: !Ref ProductionInstance
 
   ProductionDataVolume:
     Type: AWS::EC2::Volume
@@ -236,7 +253,7 @@ Resources:
       BlockDeviceMappings:
         - DeviceName: /dev/xvda
           Ebs:
-            VolumeSize: 8
+            VolumeSize: 30
             VolumeType: gp3
             Encrypted: true
             DeleteOnTermination: true
@@ -245,7 +262,7 @@ Resources:
           #!/bin/bash
           set -euo pipefail
           dnf update -y
-          dnf install -y docker docker-compose-plugin amazon-cloudwatch-agent python3 amazon-ec2-utils xfsprogs
+          dnf install -y docker docker-compose-plugin amazon-cloudwatch-agent python3 amazon-ec2-utils xfsprogs curl tar
           usermod -aG docker ec2-user
           device=""
           data_volume_id="${ProductionDataVolume}"
@@ -305,6 +322,8 @@ Resources:
           Value: exaearn-production
         - Key: Environment
           Value: production
+        - Key: ExaEarnDeploymentTarget
+          Value: 'true'
 
   ProductionDataVolumeAttachment:
     Type: AWS::EC2::VolumeAttachment
@@ -399,7 +418,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      BackupVaultName: !Sub 'exaearn-production-${AWS::AccountId}'
+      BackupVaultName: !Sub 'exaearn-production-ebs-${AWS::AccountId}'
 
   BackupServiceRole:
     Type: AWS::IAM::Role
@@ -446,8 +465,12 @@ Resources:
 Outputs:
   InstanceId:
     Value: !Ref ProductionInstance
+  InstanceArn:
+    Value: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${ProductionInstance}'
+  OriginElasticIp:
+    Value: !Ref ProductionElasticIp
   OriginPublicIp:
-    Value: !GetAtt ProductionInstance.PublicIp
+    Value: !Ref ProductionElasticIp
   ApiEcrRepositoryUri:
     Value: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/exaearn-production-api'
   BlockchainEcrRepositoryUri:

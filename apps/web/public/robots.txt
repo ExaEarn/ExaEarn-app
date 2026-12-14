@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /launchpad
+
+Sitemap: https://www.exaearn.com/sitemap.xml

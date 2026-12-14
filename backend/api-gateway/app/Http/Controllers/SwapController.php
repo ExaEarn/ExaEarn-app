@@ -9,6 +9,7 @@ use App\Models\Wallet;
 use App\Services\ConvertBackingService;
 use App\Services\SwapEngineService;
 use App\Services\SwapReconciliationService;
+use App\Services\SwapPricingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use RuntimeException;
@@ -19,8 +20,53 @@ class SwapController extends Controller
         private readonly SwapEngineService $swapEngineService,
         private readonly ConvertBackingService $backingService,
         private readonly SwapReconciliationService $reconciliationService,
+        private readonly SwapPricingService $pricingService,
     )
     {
+    }
+
+    public function publicIndicative(Request $request): JsonResponse
+    {
+        $payload = $request->validate([
+            'from_currency' => ['required', 'string', 'max:16'],
+            'to_currency' => ['required', 'string', 'max:16'],
+            'amount' => ['required', 'numeric', 'gt:0'],
+        ]);
+
+        $supported = collect(array_merge(
+            (array) config('swap.supported_fiat', []),
+            (array) config('swap.supported_crypto', [])
+        ))
+            ->map(fn (string $code): string => strtoupper($code))
+            ->all();
+        $from = strtoupper((string) $payload['from_currency']);
+        $to = strtoupper((string) $payload['to_currency']);
+
+        if (!in_array($from, $supported, true) || !in_array($to, $supported, true)) {
+            return response()->json(['message' => 'This conversion pair is not supported.'], 422);
+        }
+
+        try {
+            $priced = $this->pricingService->price($from, $to, (string) $payload['amount']);
+            $capacity = $this->backingService->capacityFor($to);
+        } catch (RuntimeException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
+
+        $data = [
+            'from_currency' => $from,
+            'to_currency' => $to,
+            'amount' => $priced['amount_sent'],
+            'receive_amount' => $priced['amount_received'],
+            'rate' => $priced['rate'],
+            'fee' => $priced['fee'],
+            'route' => $priced['route'],
+            'price_source' => $priced['price_source'],
+            'capacity' => $capacity,
+            'indicative' => true,
+        ];
+
+        return response()->json(['data' => $data]);
     }
 
     public function meta(Request $request): JsonResponse
@@ -176,6 +222,7 @@ class SwapController extends Controller
         $swaps = Swap::query()
             ->where('user_id', (int) $request->user()->id)
             ->latest()
+            ->latest('id')
             ->paginate((int) $request->query('per_page', 20));
 
         return response()->json(['data' => $swaps]);

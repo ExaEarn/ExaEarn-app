@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Domain\P2P\Services\P2PSettingsException;
 use App\Models\P2PPaymentMethod;
+use App\Services\PaymentMethodRegistryService;
 use App\Services\P2PService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,23 +16,26 @@ use RuntimeException;
 
 class P2PController extends Controller
 {
-    public function __construct(private readonly P2PService $p2pService)
-    {
+    public function __construct(
+        private readonly P2PService $p2pService,
+        private readonly PaymentMethodRegistryService $paymentMethodRegistry,
+    ) {
     }
 
     public function meta(Request $request): JsonResponse
     {
-        $paymentMethods = P2PPaymentMethod::query()
-            ->where('is_enabled', true)
-            ->select('method_type', 'fiat_currency')
-            ->distinct()
-            ->orderBy('fiat_currency')
-            ->orderBy('method_type')
-            ->get()
-            ->map(fn (P2PPaymentMethod $method) => [
-                'method_type' => $method->method_type,
-                'fiat_currency' => $method->fiat_currency,
-            ])
+        $requestedCurrency = strtoupper((string) $request->query('fiat_currency', ''));
+        $catalog = $this->paymentMethodRegistry->catalog();
+        $paymentMethods = $catalog
+            ->filter(fn ($method) => $method->status === 'ACTIVE'
+                && $method->provider_approval_status === 'APPROVED'
+                && in_array('p2p', $method->supported_modes ?? [], true))
+            ->flatMap(fn ($method) => collect($method->currencies ?? [])
+                ->map(fn (string $currency) => [
+                    'method_type' => $method->method_type,
+                    'fiat_currency' => strtoupper($currency),
+                ]))
+            ->unique(fn (array $method) => $method['method_type'].'|'.$method['fiat_currency'])
             ->values();
 
         $configuredAssets = collect((array) config('p2p.supported_assets', []))
@@ -60,37 +65,136 @@ class P2PController extends Controller
             ->map(fn ($currency) => strtoupper(trim((string) $currency)))
             ->filter()
             ->unique()
+            ->filter(fn (string $currency) => $this->paymentMethodRegistry->activeMethodTypes(
+                'p2p',
+                $currency,
+                $this->paymentMethodRegistry->countryForCurrency($currency)
+            ) !== [])
             ->values();
 
-        $configuredMethods = collect((array) config('p2p.supported_payment_methods', []))
-            ->map(fn ($method) => trim((string) $method))
-            ->filter()
-            ->unique()
+        $registry = $catalog
+            ->map(fn ($method) => [
+                'method_type' => $method->method_type,
+                'provider_name' => $method->provider_name,
+                'display_name' => $method->display_name,
+                'logo_url' => $method->logo_url,
+                'countries' => $method->countries ?? [],
+                'currencies' => $method->currencies ?? [],
+                'supported_modes' => $method->supported_modes ?? [],
+                'capabilities' => $method->capabilities ?? [],
+                'status' => $method->status,
+                'provider_approval_status' => $method->provider_approval_status,
+            ])
             ->values();
 
         return response()->json([
             'data' => [
                 'assets' => $assets,
                 'fiat_currencies' => $fiatCurrencies,
-                'payment_method_types' => $configuredMethods,
+                'payment_method_types' => $this->paymentMethodRegistry->activeMethodTypes(
+                    'p2p',
+                    $requestedCurrency !== '' ? $requestedCurrency : null,
+                    $requestedCurrency !== '' ? $this->paymentMethodRegistry->countryForCurrency($requestedCurrency) : null
+                ),
+                'payment_method_registry' => $registry,
                 'payment_methods' => $paymentMethods,
             ],
         ]);
     }
 
+    public function publicMeta(Request $request): JsonResponse
+    {
+        $data = $this->meta($request)->getData(true)['data'];
+        $data['payment_method_registry'] = collect($data['payment_method_registry'])
+            ->filter(fn (array $method): bool => $method['status'] === 'ACTIVE'
+                && $method['provider_approval_status'] === 'APPROVED'
+                && in_array('p2p', $method['supported_modes'] ?? [], true))
+            ->map(fn (array $method): array => [
+                'method_type' => $method['method_type'],
+                'display_name' => $method['display_name'],
+                'logo_url' => $method['logo_url'],
+                'currencies' => $method['currencies'],
+            ])
+            ->values();
+
+        return response()->json(['data' => $data]);
+    }
+
+    public function publicAds(Request $request): JsonResponse
+    {
+        $filters = $request->validate([
+            'type' => ['nullable', 'in:buy,sell'],
+            'asset' => ['nullable', 'string', 'max:16'],
+            'fiat_currency' => ['nullable', 'string', 'size:3'],
+            'region' => ['nullable', 'string', 'max:3'],
+            'payment_method' => ['nullable', 'string', 'max:80'],
+            'price_min' => ['nullable', 'numeric', 'min:0'],
+            'price_max' => ['nullable', 'numeric', 'min:0'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+        $ads = $this->p2pService->listAds($filters);
+        $rows = $ads->getCollection();
+        $merchantIds = $rows->pluck('merchant.id')->filter()->unique()->values();
+        $profiles = $merchantIds->isEmpty()
+            ? collect()
+            : DB::table('p2p_merchant_profiles')
+                ->whereIn('user_id', $merchantIds)
+                ->whereIn('state', ['approved', 'active'])
+                ->whereNull('restricted_at')
+                ->get(['user_id', 'display_name'])
+                ->keyBy('user_id');
+
+        $ads->setCollection($rows->map(function (array $ad) use ($profiles): array {
+            $merchant = $ad['merchant'] ?? [];
+            $profile = $profiles->get($merchant['id'] ?? null);
+            $allowedPaymentMethods = $this->paymentMethodRegistry->activeMethodTypes(
+                'p2p',
+                $ad['fiat_currency'],
+                $this->paymentMethodRegistry->countryForCurrency($ad['fiat_currency'])
+            );
+
+            unset($merchant['id'], $merchant['email_verified'], $merchant['kyc_verified']);
+
+            return [
+                'id' => $ad['id'],
+                'ad_uuid' => $ad['ad_uuid'],
+                'type' => $ad['type'],
+                'asset' => $ad['asset'],
+                'fiat_currency' => $ad['fiat_currency'],
+                'price' => $ad['price'],
+                'min_limit' => $ad['min_limit'],
+                'max_limit' => $ad['max_limit'],
+                'available_amount' => $ad['available_amount'],
+                'payment_methods' => array_values(array_intersect($ad['payment_methods'] ?? [], $allowedPaymentMethods)),
+                'region' => $ad['region'],
+                'payment_time_limit_minutes' => $ad['payment_time_limit_minutes'],
+                'terms_of_trade' => $ad['terms_of_trade'],
+                'merchant' => array_merge($merchant, [
+                    'name' => $profile?->display_name ?: 'P2P Advertiser',
+                    'verified_merchant' => $profile !== null,
+                ]),
+            ];
+        }));
+
+        return response()->json(['data' => $ads]);
+    }
+
     public function ads(Request $request): JsonResponse
     {
+        $filters = $request->only([
+            'type',
+            'asset',
+            'fiat_currency',
+            'region',
+            'payment_method',
+            'price_min',
+            'price_max',
+            'per_page',
+        ]);
+        $filters['actor_user_id'] = (int) $request->user()->id;
+
         return response()->json([
-            'data' => $this->p2pService->listAds($request->only([
-                'type',
-                'asset',
-                'fiat_currency',
-                'region',
-                'payment_method',
-                'price_min',
-                'price_max',
-                'per_page',
-            ])),
+            'data' => $this->p2pService->listAds($filters),
         ]);
     }
 
@@ -111,6 +215,17 @@ class P2PController extends Controller
     {
         $payload = $this->validatePaymentMethodPayload($request);
         $normalized = $this->normalizePaymentMethodPayload($payload);
+
+        try {
+            $this->paymentMethodRegistry->assertActive(
+                $normalized['method_type'],
+                'p2p',
+                $normalized['fiat_currency'],
+                $this->paymentMethodRegistry->countryForCurrency($normalized['fiat_currency'])
+            );
+        } catch (RuntimeException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
 
         $method = DB::transaction(function () use ($request, $normalized): P2PPaymentMethod {
             if (($normalized['is_default'] ?? false) === true) {
@@ -148,6 +263,22 @@ class P2PController extends Controller
 
         $payload = $this->validatePaymentMethodPayload($request, true);
         $normalized = $this->normalizePaymentMethodPayload($payload);
+        $nextMethodType = $normalized['method_type'] ?? $method->method_type;
+        $nextFiatCurrency = $normalized['fiat_currency'] ?? $method->fiat_currency;
+
+        $nextIsEnabled = $normalized['is_enabled'] ?? (bool) $method->is_enabled;
+        if ($nextIsEnabled) {
+            try {
+                $this->paymentMethodRegistry->assertActive(
+                    $nextMethodType,
+                    'p2p',
+                    $nextFiatCurrency,
+                    $this->paymentMethodRegistry->countryForCurrency($nextFiatCurrency)
+                );
+            } catch (RuntimeException $exception) {
+                return response()->json(['message' => $exception->getMessage()], 422);
+            }
+        }
 
         DB::transaction(function () use ($request, $method, $normalized): void {
             $nextMethodType = $normalized['method_type'] ?? $method->method_type;
@@ -207,6 +338,7 @@ class P2PController extends Controller
             'payment_time_limit_minutes' => ['required', 'integer', 'min:5', 'max:120'],
             'terms_of_trade' => ['nullable', 'string', 'max:2000'],
             'requires_kyc' => ['nullable', 'boolean'],
+            'express_enabled' => ['nullable', 'boolean'],
         ]);
 
         try {
@@ -264,6 +396,14 @@ class P2PController extends Controller
 
         try {
             $trade = $this->p2pService->openTrade($request->user(), $adId, $payload);
+        } catch (P2PSettingsException $exception) {
+            return response()->json([
+                'success' => false,
+                'error' => [
+                    'code' => $exception->errorCode,
+                    'message' => $exception->getMessage(),
+                ],
+            ], $exception->httpStatus);
         } catch (RuntimeException $exception) {
             return response()->json(['message' => $exception->getMessage()], 422);
         }
@@ -281,6 +421,14 @@ class P2PController extends Controller
 
         try {
             $trade = $this->p2pService->openTrade($request->user(), (int) $payload['ad_id'], $payload);
+        } catch (P2PSettingsException $exception) {
+            return response()->json([
+                'success' => false,
+                'error' => [
+                    'code' => $exception->errorCode,
+                    'message' => $exception->getMessage(),
+                ],
+            ], $exception->httpStatus);
         } catch (RuntimeException $exception) {
             return response()->json(['message' => $exception->getMessage()], 422);
         }
@@ -290,6 +438,49 @@ class P2PController extends Controller
 
     public function myTrades(Request $request): JsonResponse
     {
+        if ($request->boolean('cursor_mode')) {
+            $filters = $request->validate([
+                'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+                'cursor' => ['nullable', 'string', 'max:512'],
+                'status' => ['nullable', 'string', 'max:40'],
+            ]);
+            $page = $this->p2pService->myTradesCursor(
+                $request->user(),
+                (int) ($filters['per_page'] ?? 30),
+                $filters['cursor'] ?? null,
+                $filters['status'] ?? null,
+            );
+            $userId = (int) $request->user()->id;
+            $items = array_map(static function (\App\Models\P2PTrade $trade) use ($userId): array {
+                $buyerName = $trade->buyer?->name;
+                $sellerName = $trade->seller?->name;
+                $counterparty = (int) $trade->buyer_id === $userId ? $sellerName : $buyerName;
+                return [
+                    'trade_uuid' => $trade->trade_uuid,
+                    'type' => 'P2P trade',
+                    'status' => $trade->status,
+                    'asset' => $trade->asset,
+                    'crypto_amount' => (string) $trade->crypto_amount,
+                    'fiat_currency' => $trade->fiat_currency,
+                    'fiat_amount' => (string) $trade->fiat_amount,
+                    'payment_method' => $trade->payment_method,
+                    'counterparty' => $counterparty,
+                    'sender' => $buyerName,
+                    'recipient' => $sellerName,
+                    'created_at' => $trade->created_at,
+                    'completed_at' => $trade->completed_at,
+                ];
+            }, $page->items());
+            return response()->json([
+                'data' => $items,
+                'meta' => [
+                    'next_cursor' => $page->nextCursor()?->encode(),
+                    'has_more' => $page->hasMorePages(),
+                    'per_page' => $page->perPage(),
+                ],
+            ]);
+        }
+
         return response()->json([
             'data' => $this->p2pService->myTrades($request->user(), $request->query('status')),
         ]);
@@ -513,7 +704,17 @@ class P2PController extends Controller
             'masked_account_number' => $masked,
             'payment_note' => $method->payment_note,
             'is_default' => (bool) $method->is_default,
-            'status' => (bool) $method->is_enabled ? 'active' : 'disabled',
+            'status' => !(bool) $method->is_enabled
+                ? 'disabled'
+                : (in_array(
+                    $method->method_type,
+                    $this->paymentMethodRegistry->activeMethodTypes(
+                        'p2p',
+                        $method->fiat_currency,
+                        $this->paymentMethodRegistry->countryForCurrency($method->fiat_currency)
+                    ),
+                    true
+                ) ? 'active' : 'unavailable'),
         ];
     }
 }

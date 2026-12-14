@@ -199,6 +199,20 @@ Live chat is now software-complete as a persisted, admin-controlled, staffing-re
 
 Realtime delivery is best-effort Redis publishing with database replay as the authoritative recovery path. Messages are persisted with monotonic per-chat sequence and idempotency keys. Internal notes are excluded from user replay. Live chat cannot mutate financial state and remains bounded by the existing Support, RBAC, notification, product-dispute, security and compliance architecture.
 
+## 2026-11-29 Follow-up Hardening
+
+- Live-chat availability now requires a fresh support agent assigned to the requested queue. An unstaffed queue reports `OFFLINE` and offers the ticket fallback; `BUSY` is reserved for a staffed queue whose agents have reached capacity.
+- Saved replies are available in ticket and live-chat reply composers. Listing requires `support.view`; creation requires `support.live_chat.manage`, is rate-limited, validates status and content length, and records an admin audit event.
+- Help Center search matches published article slugs. Article retrieval loads the article's recorded current version directly, avoiding a PostgreSQL-invalid correlated eager-load query.
+- Verified: `SupportPlatformTest` 8 passed (51 assertions); `SupportLiveChatOperationsTest` 9 passed (81 assertions); changed Admin page ESLint and Admin production build passed; changed PHP syntax and support route registration passed.
+
+## Remaining Product and Operations Gates
+
+- Guest ticket and guest live-chat intake are not implemented; private conversations and ticket creation require an authenticated account. Published articles and guest article feedback remain public.
+- A backend-powered ExaAI answer/escalation provider is not integrated. Verified Help Center search and authenticated ticketing remain the fallback.
+- Agent staffing, service coverage, and 24/7 support require operational setup. Public live chat remains disabled by default.
+- Live external email delivery and malware scanning of quarantined attachments were not verified in this follow-up.
+
 LIVE HUMAN SUPPORT STAFFING:
 OPERATIONAL SETUP REQUIRED
 

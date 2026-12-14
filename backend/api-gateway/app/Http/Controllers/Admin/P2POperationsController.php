@@ -77,7 +77,26 @@ class P2POperationsController extends Controller
     public function paymentMethods(): JsonResponse
     {
         return response()->json([
-            'data' => DB::table('p2p_payment_methods')->latest('id')->limit(100)->get(),
+            'data' => DB::table('p2p_payment_methods')
+                ->select([
+                    'id',
+                    'user_id',
+                    'method_type',
+                    'display_name',
+                    'fiat_currency',
+                    'bank_name',
+                    'bank_code',
+                    'account_name',
+                    'payment_note',
+                    'is_enabled',
+                    'is_default',
+                    'metadata',
+                    'created_at',
+                    'updated_at',
+                ])
+                ->latest('id')
+                ->limit(100)
+                ->get(),
         ]);
     }
 

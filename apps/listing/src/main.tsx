@@ -1,322 +1,168 @@
-import React, { FormEvent, useEffect, useMemo, useState } from "react";
+import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { AlertTriangle, ArrowRight, CheckCircle2, ClipboardCheck, FileText, LockKeyhole, MessageSquare, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Bell, Check, Eye, EyeOff, FileUp, FolderKanban, LockKeyhole, LogOut, Plus, RefreshCw, ShieldCheck, Trash2, UploadCloud } from "lucide-react";
+import { api, ApiError } from "./api";
+import { safeInternalRedirect } from "../../../packages/auth/src/redirects.js";
+import { OrganizationKyb } from "./OrganizationKyb";
+import { allocationTotal, deserializeListingApplication, listingCompletion, serializeListingApplication, type ListingFormData, type ListingSection } from "./listingApplicationModel";
 import "./styles.css";
 
-type Organization = {
-  id: number;
-  legal_name: string;
-  project_name: string;
-  jurisdiction: string;
-  website?: string | null;
-};
+type Organization = { id: number; legal_name: string; project_name: string; jurisdiction: string; website?: string; business_email?: string; kyb_status?: string; kyb_progress?: number };
+type Application = { id: number; reference: string; organization_id?: number; application_status: string; integration_status: string; progress_percent: number; documents?: Array<{ document_uuid?: string; document_type?: string; original_name?: string }>; asset_information?: Record<string, unknown>; project_information?: Record<string, unknown>; blockchain_information?: Record<string, unknown>; tokenomics?: Record<string, unknown>; technology?: Record<string, unknown>; security?: Record<string, unknown>; legal_compliance?: Record<string, unknown>; market_community?: Record<string, unknown>; liquidity?: Record<string, unknown>; listing_request?: Record<string, unknown> };
+type User = { id: number; name: string; email: string; email_verified_at?: string | null; two_factor_enabled?: boolean };
+type RegistrationCountry = { code: string; name: string; registration_available: boolean };
+type RegistrationMetadata = { countries: RegistrationCountry[]; terms_version: string; listing_terms_version: string };
+type Field = { key: string; label: string; section?: ListingSection; required?: boolean; type?: "url" | "date" | "number" | "textarea" | "select" | "checkbox" | "tags"; options?: Array<{ value: string; label: string }>; hint?: string };
+type Step = { title: string; section: ListingSection; description: string; fields: Field[] };
 
-type ListingApplication = {
-  id: number;
-  reference: string;
-  application_type: string;
-  application_status: string;
-  integration_status: string;
-  completion_percent: number;
-  project_information?: Record<string, unknown>;
-  asset_information?: Record<string, unknown>;
-  blockchain_information?: Record<string, unknown>;
-  reviews?: Array<{ review_type: string; status: string }>;
-};
-
-const apiBase = (import.meta.env.VITE_API_URL || "https://api.exaearn.com").replace(/\/$/, "");
-
-async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${apiBase}${path}`, {
-    credentials: "include",
-    headers: { "Content-Type": "application/json", Accept: "application/json", ...(options.headers || {}) },
-    ...options,
-  });
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({ message: response.statusText }));
-    throw new Error(body.message || "Listing request failed.");
-  }
-  return response.json() as Promise<T>;
-}
-
-const requiredSections = [
-  "project_information",
-  "asset_information",
-  "blockchain_information",
-  "tokenomics",
-  "technology",
-  "security",
-  "legal_compliance",
-  "market_community",
-  "liquidity",
-  "listing_request",
+const f = (key: string, label: string, required = false, type?: Field["type"], options?: Field["options"], hint?: string): Field => ({ key, label, required, type, options, hint });
+const steps: Step[] = [
+  { title: "Project Organization", section: "project_information", description: "Confirm the legal entity and authorized applicant.", fields: [f("legal_name","Legal company name",true),f("project_name","Project name",true),f("jurisdiction","Country of incorporation",true),f("registration_number","Registration number",true),f("website","Official website",true,"url"),f("business_email","Business email",true),f("authorized_representative","Authorized representative",true),f("contact","Contact information",true)] },
+  { title: "Project Information", section: "project_information", description: "Explain the project, utility and development plan.", fields: [f("name","Project name",true),f("description","Project description",true,"textarea"),f("vision","Vision and mission",true,"textarea"),f("category","Project category",true,"select",[["BLOCKCHAIN_INFRASTRUCTURE","Blockchain infrastructure"],["DEFI","DeFi"],["GAMEFI","GameFi"],["AI","AI"],["PAYMENTS","Payments"],["REAL_WORLD_ASSETS","Real-world assets"],["OTHER","Other"]].map(([value,label])=>({value,label}))),f("utility","Product utility",true,"textarea"),f("team","Team information",true,"textarea"),f("roadmap","Development roadmap",true,"textarea")] },
+  { title: "Asset Information", section: "asset_information", description: "Define the canonical token identity.", fields: [f("name","Token name",true),f("symbol","Token symbol",true),f("asset_type","Asset type",true,"select",[["TOKEN","Token"],["COIN","Coin"],["STABLECOIN","Stablecoin"],["OTHER","Other"]].map(([value,label])=>({value,label}))),f("description","Token description",true,"textarea"),f("utility","Token utility",true,"textarea")] },
+  { title: "Blockchain Information", section: "blockchain_information", description: "Declare the network, mint or contract and technical standard.", fields: [f("network","Blockchain network",true,"select",[["SOLANA","Solana"],["ETHEREUM","Ethereum"],["BASE","Base"],["BNB_SMART_CHAIN","BNB Smart Chain"]].map(([value,label])=>({value,label}))),f("token_standard","Token standard",true,"select",[["SPL","SPL"],["TOKEN_2022","Token-2022"],["ERC-20","ERC-20"],["BEP-20","BEP-20"]].map(([value,label])=>({value,label}))),f("contract_address","Contract or mint address",true),f("explorer_url","Blockchain explorer URL",true,"url"),f("decimals","Token decimals",true,"number"),f("supported_networks","Supported networks",true,"tags",undefined)] },
+  { title: "Tokenomics", section: "tokenomics", description: "Define supply, allocations and vesting.", fields: [f("maximum_supply","Maximum supply",true,"number"),f("total_supply","Total supply",true,"number"),f("circulating_supply","Circulating supply",true,"number"),f("initial_price","Initial token price, if applicable",false,"number"),f("vesting_schedule","Vesting schedule",true,"textarea")] },
+  { title: "Technology & Security", section: "technology", description: "Provide technical evidence and audit information.", fields: [f("repository","GitHub repository URL",true,"url"),f("documentation_url","Technical documentation URL",true,"url"),f("audit_provider","Audit provider",true),f("audit_status","Smart contract audit status",true,"select",[["NOT_AUDITED","Not audited"],["IN_PROGRESS","In progress"],["COMPLETED","Completed"],["REMEDIATED","Completed and remediated"]].map(([value,label])=>({value,label}))),{key:"known_incidents",label:"Known security incidents",section:"security",required:true,type:"select",options:[{value:"NO",label:"No known incidents"},{value:"YES",label:"Yes, incidents occurred"}]}, {key:"incident_explanation",label:"Security incident explanation",section:"security",required:true,type:"textarea",hint:"Required when incidents are known."}] },
+  { title: "Legal & Compliance", section: "legal_compliance", description: "Declare jurisdictions, licenses and authorized review.", fields: [f("operating_jurisdictions","Operating jurisdictions",true,"tags",undefined),f("legal_opinion","Legal opinion",false,"textarea"),f("regulatory_status","Regulatory status",true,"select",[["NOT_REGULATED","Not regulated"],["REGULATED","Regulated"],["PENDING_REVIEW","Pending review"],["NOT_APPLICABLE","Not applicable"]].map(([value,label])=>({value,label}))),f("licenses","Applicable licenses",false,"tags",undefined),f("authorized_representative_declaration","Authorized representative declaration",true,"checkbox")] },
+  { title: "Market & Community", section: "market_community", description: "Provide official channels and applicant-declared community data.", fields: [f("website","Official website",true,"url"),f("x","X / Twitter",false,"url"),f("telegram","Telegram",false,"url"),f("discord","Discord",false,"url"),f("linkedin","LinkedIn",false,"url"),f("community_size","Community size",true,"number"),f("existing_listings","Existing exchange listings",false,"tags",undefined),f("coinmarketcap_url","CoinMarketCap URL",false,"url"),f("coingecko_url","CoinGecko URL",false,"url")] },
+  { title: "Liquidity & Listing Request", section: "liquidity", description: "Declare liquidity plans and requested market terms.", fields: [f("market_maker","Market maker information",true),f("proposed_liquidity","Proposed liquidity",true,"number"),f("expected_depth","Expected market depth",true),f("requested_pairs","Requested trading pairs",true,"tags",undefined,"Enter pairs such as ATLAS/USDT."),f("preferred_listing_date","Preferred listing date",false,"date"),f("listing_type","Listing type",true,"select",[["STANDARD","Standard listing"],["COORDINATED","Coordinated listing"],["OTHER","Other"]].map(([value,label])=>({value,label}))),f("additional_requirements","Additional requirements",false,"textarea")] },
+  { title: "Review & Submission", section: "listing_request", description: "Confirm every section before submission.", fields: [f("declaration","Final authorized declaration",true,"checkbox")] },
 ];
 
-function parseJson(value: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(value);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
+function Status({value}:{value:string}) { const tone=value==='LIVE'||value.includes('APPROVED')?'good':value.includes('REJECT')||value.includes('BLOCK')?'bad':'warn'; return <span className={`pill ${tone}`}>{value.replaceAll('_',' ')}</span>; }
+
+function Workspace({user,onLogout}:{user:User;onLogout:()=>void}) {
+  const [organizations,setOrganizations]=useState<Organization[]>([]);
+  const [applications,setApplications]=useState<Application[]>([]);
+  const [orgId,setOrgId]=useState<number|''>(''),[application,setApplication]=useState<Application|null>(null),[step,setStep]=useState(0);
+  const [data,setData]=useState<ListingFormData>(()=>deserializeListingApplication());
+  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[dirty,setDirty]=useState(false),[notice,setNotice]=useState('');
+  const [error,setError]=useState<ApiError|null>(null),[org,setOrg]=useState({legal_name:'',project_name:'',jurisdiction:'',website:'',business_email:''});
+  const [declaration,setDeclaration]=useState(false);
+  const saveTimer=useRef<number|null>(null);
+  const invitationToken=location.pathname==='/invite'?new URLSearchParams(location.search).get('token'):null;
+  const refresh=useCallback(async()=>{setLoading(true);setError(null);try{const [a,b]=await Promise.all([api<{data:Organization[]}>('/listing/organizations'),api<{data:{data:Application[]}}>('/listing/applications')]);const rows=b.data.data||[];setOrganizations(a.data);setApplications(rows);setOrgId((value)=>value||a.data[0]?.id||'');setApplication((current)=>current||rows.find((item)=>item.application_status==='DRAFT'||item.application_status==='INFORMATION_REQUESTED')||null);}catch(e){setError(e as ApiError);}finally{setLoading(false);}},[]);
+  useEffect(()=>{void refresh();},[refresh]);
+  useEffect(()=>{if(!invitationToken)return;api('/listing/invitations/accept',{method:'POST',body:JSON.stringify({token:invitationToken})}).then(async()=>{history.replaceState({},'','/');setNotice('Organization invitation accepted.');await refresh();}).catch((reason)=>setError(reason as ApiError));},[invitationToken,refresh]);
+  const selectedOrganization=organizations.find((item)=>item.id===orgId);
+  const completion=useMemo(()=>listingCompletion(data),[data]);
+  const current=steps[step];
+  const setField=(field:Field,value:unknown)=>{const section=field.section||current.section;setData((state)=>({...state,[section]:{...state[section],[field.key]:value}}));setDirty(true);};
+  const payload=useMemo(()=>{const serialized=serializeListingApplication(data);return {...serialized,security:{...serialized.security,audit_reports:Array.isArray(serialized.security.audit_reports)?serialized.security.audit_reports:[]},listing_request:{...serialized.listing_request,requested_pairs:data.liquidity.requested_pairs,listing_type:data.liquidity.listing_type,preferred_listing_date:data.liquidity.preferred_listing_date,additional_requirements:data.liquidity.additional_requirements}};},[data]);
+  const saveDraft=useCallback(async()=>{if(!orgId)return;setBusy(true);setError(null);try{const result=await api<{data:Application}>(`/listing/organizations/${orgId}/applications`,{method:'POST',body:JSON.stringify({idempotency_key:application?.id?`listing-${orgId}-${application.id}`:`listing-${orgId}-NEW_TOKEN_LISTING`,application_type:'NEW_TOKEN_LISTING',...payload})});setApplication(result.data);setDirty(false);setNotice('Draft saved securely.');await refresh();}catch(e){setError(e as ApiError);}finally{setBusy(false);}},[application?.id,orgId,payload,refresh]);
+  useEffect(()=>{if(!dirty||!orgId)return;if(saveTimer.current)window.clearTimeout(saveTimer.current);saveTimer.current=window.setTimeout(()=>void saveDraft(),900);return()=>{if(saveTimer.current)window.clearTimeout(saveTimer.current);};},[dirty,orgId,saveDraft]);
+  useEffect(()=>{if(!dirty)return;const handler=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',handler);return()=>window.removeEventListener('beforeunload',handler);},[dirty]);
+  useEffect(()=>{if(!application)return;setData(deserializeListingApplication(application));setDeclaration(application.listing_request?.declaration===true);},[application]);
+  useEffect(()=>{if(!selectedOrganization)return;setData((state)=>({...state,project_information:{...state.project_information,legal_name:selectedOrganization.legal_name,project_name:selectedOrganization.project_name,jurisdiction:selectedOrganization.jurisdiction,website:selectedOrganization.website||'',business_email:selectedOrganization.business_email||''}}));},[selectedOrganization]);
+  async function createOrganization(event:FormEvent){event.preventDefault();setBusy(true);try{await api('/listing/organizations',{method:'POST',body:JSON.stringify(org)});setNotice('Organization created.');await refresh();}catch(e){setError(e as ApiError);}finally{setBusy(false);}}
+  async function uploadDocument(documentType:string,file?:File){if(!application||!file)return;const body=new FormData();body.append('document_type',documentType);body.append('file',file);setBusy(true);try{const result=await api<{data:{document_uuid:string;original_name:string}}>(`/listing/applications/${application.reference}/documents`,{method:'POST',body});const reference={document_uuid:result.data.document_uuid,name:result.data.original_name};setData((state)=>{  const section=documentType==='CONTRACT_AUDIT'?'security':documentType==='WHITEPAPER'?'technology':documentType==='TOKEN_LOGO'?'asset_information':'legal_compliance';const key=documentType==='CONTRACT_AUDIT'?'audit_reports':documentType==='WHITEPAPER'?'whitepapers':documentType==='TOKEN_LOGO'?'logo':'documents';return {...state,[section]:{...state[section],[key]:[...(Array.isArray(state[section][key])?state[section][key] as unknown[]:[]),reference]}};});setDirty(true);setNotice('Private document uploaded.');}catch(e){setError(e as ApiError);}finally{setBusy(false);}}
+  async function submit(){if(!application||completion.percentage<100||!declaration)return;setBusy(true);try{await saveDraft();await api(`/listing/applications/${application.reference}/submit`,{method:'POST',body:JSON.stringify({authorized_declaration:true})});setNotice(`Application ${application.reference} submitted for review.`);setDirty(false);await refresh();}catch(e){setError(e as ApiError);}finally{setBusy(false);}}
+  const openApplication=(item:Application)=>{setApplication(item);setStep(0);setDirty(false);};
+  if(!loading&&selectedOrganization&&selectedOrganization.kyb_status!=='APPROVED')return <main className="portal-shell"><Header user={user} onLogout={onLogout}/><OrganizationKyb organization={selectedOrganization} user={user} onRefresh={refresh}/></main>;
+  return <main className="portal-shell"><Header user={user} onLogout={onLogout}/>
+    <section className="workspace-intro"><p className="eyebrow">Asset listing governance</p><h1>Build a complete listing application.</h1><p>Application approval is independent from deposits, withdrawals, market data and trading activation.</p></section>
+    {error&&<div className="notice error" role="alert"><AlertTriangle size={18}/><span>{error.message}{error.requestId&&<small>Request {error.requestId}</small>}</span><button onClick={()=>void refresh()}><RefreshCw size={16}/>Retry</button></div>}{notice&&<div className="notice success"><Check size={18}/>{notice}</div>}
+    {loading?<section className="panel skeleton-panel"><div/><div/><div/></section>:organizations.length===0?<form className="panel organization-form" onSubmit={createOrganization}><div className="welcome-copy"><p className="eyebrow">Welcome to ExaEarn Listing Portal</p><h2>Set up your applicant organization.</h2><p>Your organization is verified separately from the asset listing application.</p></div><div className="form-grid">{Object.keys(org).map((key)=><label key={key}><span>{key.replaceAll('_',' ')}</span><input required={['legal_name','project_name','jurisdiction'].includes(key)} type={key.includes('email')?'email':key==='website'?'url':'text'} value={org[key as keyof typeof org]} onChange={(e)=>setOrg({...org,[key]:e.target.value})}/></label>)}</div><button className="button primary" disabled={busy}>{busy?'Setting up...':'Set Up Organization'}</button></form>:    <section className="application-workspace"><aside className="step-nav"><label><span>Organization</span><select value={orgId} onChange={(e)=>{const next=Number(e.target.value);setOrgId(next);setApplication(applications.find((item)=>item.organization_id===next&&['DRAFT','INFORMATION_REQUESTED'].includes(item.application_status))||null);}}>{organizations.map((item)=><option key={item.id} value={item.id}>{item.project_name}</option>)}</select></label><div className="overall-progress"><span><strong>{completion.percentage}%</strong> complete</span><progress value={completion.percentage} max="100"/></div><div className="mobile-step">{step+1} / {steps.length}</div>{steps.map((item,index)=><button key={item.title} className={index===step?'active':''} onClick={()=>setStep(index)}><span>{completion.sections[item.section]===100?<Check size={13}/>:index+1}</span>{item.title}</button>)}</aside><section className="panel wizard-panel"><div className="wizard-heading"><div><p className="eyebrow">Step {step+1} of {steps.length}</p><h2>{current.title}</h2><p>{current.description}</p></div><span className="declaration-tag">{dirty?'Unsaved changes':'Saved'}</span></div>
+      {step===9?<Review data={data} completion={completion} onEdit={setStep}/>:<div className="form-grid">{current.fields.map((field)=><FieldControl key={`${field.section||current.section}.${field.key}`} field={field} value={data[field.section||current.section][field.key]} onChange={(value)=>setField(field,value)}/>)}</div>}
+      {step===2&&<DocumentUpload label="Token logo" documentType="TOKEN_LOGO" disabled={!application||busy} onUpload={(file)=>void uploadDocument('TOKEN_LOGO',file)} records={data.asset_information.logo}/>}
+      {step===4&&<AllocationEditor data={data} setData={setData} setDirty={setDirty}/>}
+      {step===5&&<DocumentUpload label="Audit report" documentType="CONTRACT_AUDIT" disabled={!application||busy} onUpload={(file)=>void uploadDocument('CONTRACT_AUDIT',file)} records={data.security.audit_reports}/>}
+      {step===5&&<DocumentUpload label="Whitepaper" documentType="WHITEPAPER" disabled={!application||busy} onUpload={(file)=>void uploadDocument('WHITEPAPER',file)} records={data.technology.whitepapers}/>}
+      {step===6&&<DocumentUpload label="Company registration document" documentType="INCORPORATION" disabled={!application||busy} onUpload={(file)=>void uploadDocument('INCORPORATION',file)} records={data.legal_compliance.documents}/>}
+      {step===6&&<DocumentUpload label="Legal opinion" documentType="LEGAL_OPINION" disabled={!application||busy} onUpload={(file)=>void uploadDocument('LEGAL_OPINION',file)} records={data.legal_compliance.legal_opinions}/>}
+      {step===9&&<label className="consent"><input type="checkbox" checked={declaration} onChange={(event)=>{setDeclaration(event.target.checked);setField({key:"declaration",label:"Final authorized declaration",section:"listing_request"},event.target.checked);}}/><span>I confirm that I am authorized to submit this application and that the information is accurate.</span></label>}
+      <div className="sticky-actions"><button className="button ghost" disabled={step===0} onClick={()=>setStep((value)=>value-1)}><ArrowLeft size={17}/>Back</button><button className="button ghost" disabled={busy||!orgId} onClick={()=>void saveDraft()}>{busy?'Saving...':'Save draft'}</button>{step<steps.length-1?<button className="button primary" onClick={()=>setStep((value)=>value+1)}>Continue<ArrowRight size={17}/></button>:<button className="button primary" disabled={!application||completion.percentage<100||!declaration||busy} onClick={()=>void submit()}>{busy?'Submitting...':'Submit application'}</button>}</div>
+    </section></section>}
+    <section className="panel applications" id="applications"><div className="section-title"><FolderKanban/><div><p>Review pipeline</p><h2>Your applications</h2></div></div>{applications.length===0?<p className="empty">No application has been saved yet.</p>:applications.map((item)=><button className="application-row" key={item.reference} onClick={()=>openApplication(item)}><span><strong>{String(item.asset_information?.symbol||item.reference)}</strong><small>{item.reference}</small></span><span>{item.progress_percent}% complete</span><Status value={item.application_status}/><Status value={item.integration_status}/></button>)}</section>
+    <section className="evidence-note"><FileUp/><div><strong>Private evidence vault</strong><p>Evidence is access-controlled and scan status is shown per document. No document is accepted as a verified audit without independent review.</p></div></section>
+  </main>;
 }
 
-function StatusPill({ value }: { value: string }) {
-  const tone = value.includes("APPROVED") || value === "LIVE" ? "good" : value.includes("REJECT") || value.includes("BLOCK") ? "bad" : "warn";
-  return <span className={`pill ${tone}`}>{value.replaceAll("_", " ")}</span>;
+function Header({user,onLogout}:{user:User;onLogout:()=>void}) {
+  return <header className="portal-header"><div><span className="brand-mark">E</span><strong>ExaEarn</strong><span className="portal-product">Listing Portal</span></div><nav className="portal-nav" aria-label="Listing Portal"><a href="#overview">Overview</a><a href="#applications">My Applications</a><a href="#organizations">Organizations</a><a href="https://exaearn.com/support">Help</a></nav><div className="account-actions"><button aria-label="Notifications"><Bell size={17}/></button><span title={user.email}>{user.name.slice(0,1).toUpperCase()}</span><button onClick={onLogout} aria-label="Log out"><LogOut size={17}/></button></div></header>;
 }
 
-function App() {
-  const [organizations, setOrganizations] = useState<Organization[]>([]);
-  const [applications, setApplications] = useState<ListingApplication[]>([]);
-  const [selectedOrgId, setSelectedOrgId] = useState<number | "">("");
-  const [selectedApplication, setSelectedApplication] = useState<ListingApplication | null>(null);
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const [orgForm, setOrgForm] = useState({
-    legal_name: "",
-    project_name: "",
-    jurisdiction: "",
-    website: "",
-    business_email: "",
-  });
-
-  const [draftForm, setDraftForm] = useState({
-    application_type: "NEW_TOKEN_LISTING",
-    project_information: "{\"summary\":\"\",\"team\":\"\"}",
-    asset_information: "{\"name\":\"\",\"symbol\":\"\",\"asset_type\":\"token\"}",
-    blockchain_information: "{\"network\":\"\",\"contract_address\":\"\",\"token_standard\":\"ERC-20\"}",
-    tokenomics: "{\"total_supply\":\"\",\"circulating_supply\":\"\"}",
-    technology: "{\"repository\":\"\",\"audit_reports\":[]}",
-    security: "{\"audit_provider\":\"\",\"known_incidents\":\"none\"}",
-    legal_compliance: "{\"jurisdictions\":\"\",\"legal_opinion\":\"\"}",
-    market_community: "{\"website\":\"\",\"community_channels\":[]}",
-    liquidity: "{\"market_maker\":\"\",\"expected_depth\":\"\"}",
-    listing_request: "{\"requested_pairs\":[\"TOKEN/USDT\"],\"launch_preference\":\"standard\"}",
-  });
-
-  const completion = useMemo(() => {
-    const filled = requiredSections.filter((key) => Object.keys(parseJson(draftForm[key as keyof typeof draftForm])).length > 0).length;
-    return Math.round((filled / requiredSections.length) * 100);
-  }, [draftForm]);
-
-  async function refresh() {
-    const [orgResponse, appResponse] = await Promise.all([
-      api<{ data: Organization[] }>("/listing/organizations"),
-      api<{ data: { data: ListingApplication[] } | ListingApplication[] }>("/listing/applications"),
-    ]);
-    const appData = Array.isArray(appResponse.data) ? appResponse.data : appResponse.data.data;
-    setOrganizations(orgResponse.data);
-    setApplications(appData || []);
-    setSelectedOrgId((current) => current || orgResponse.data[0]?.id || "");
-  }
-
-  useEffect(() => {
-    refresh().catch((err: Error) => setError(err.message));
-  }, []);
-
-  async function createOrganization(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      await api("/listing/organizations", { method: "POST", body: JSON.stringify(orgForm) });
-      await refresh();
-      setMessage("Organization created.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create organization.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function saveDraft(event: FormEvent) {
-    event.preventDefault();
-    if (!selectedOrgId) return setError("Create or select an organization first.");
-    setBusy(true);
-    setError("");
-    try {
-      const payload = {
-        idempotency_key: `listing-${selectedOrgId}-${draftForm.application_type}`,
-        application_type: draftForm.application_type,
-        ...Object.fromEntries(requiredSections.map((key) => [key, parseJson(draftForm[key as keyof typeof draftForm])])),
-      };
-      const response = await api<{ data: ListingApplication }>(`/listing/organizations/${selectedOrgId}/applications`, {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-      setSelectedApplication(response.data);
-      await refresh();
-      setMessage("Draft saved.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save draft.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function submitApplication() {
-    const application = selectedApplication || applications[0];
-    if (!application) return setError("Save a draft before submitting.");
-    setBusy(true);
-    setError("");
-    try {
-      const response = await api<{ data: ListingApplication }>(`/listing/applications/${application.reference}/submit`, {
-        method: "POST",
-        body: JSON.stringify({ authorized_declaration: true }),
-      });
-      setSelectedApplication(response.data);
-      await refresh();
-      setMessage("Application submitted for ExaEarn review.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not submit application.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <main className="portal-shell">
-      <section className="hero">
-        <div>
-          <p className="eyebrow">ExaEarn Listing Portal</p>
-          <h1>Apply for a token listing with exchange-grade controls.</h1>
-          <p className="hero-copy">
-            Submit project, token, legal, technical, liquidity, and security information for formal review. Approval starts
-            integration; it never activates trading automatically.
-          </p>
-          <div className="hero-actions">
-            <a href="#application" className="button primary">Start Application <ArrowRight size={18} /></a>
-            <a href="#status" className="button ghost">Track Status</a>
-          </div>
-        </div>
-        <div className="assurance-panel" aria-label="Listing assurance">
-          {[
-            ["No fake markets", "Listings go live only after asset, custody, ledger, market-data and launch checks pass."],
-            ["Maker-checker approval", "Final scheduling requires a second authorized operator."],
-            ["Public safety", "Deposits and trading stay disabled until controlled activation."],
-          ].map(([title, body]) => (
-            <div className="assurance-item" key={title}>
-              <ShieldCheck size={20} />
-              <span><strong>{title}</strong>{body}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {(error || message) && (
-        <div className={`notice ${error ? "error" : "success"}`} role="status">
-          {error ? <AlertTriangle size={18} /> : <CheckCircle2 size={18} />}
-          {error || message}
-        </div>
-      )}
-
-      <section className="grid">
-        <form className="panel" onSubmit={createOrganization}>
-          <div className="section-title">
-            <FileText />
-            <div>
-              <p>Step 1</p>
-              <h2>Project Organization</h2>
-            </div>
-          </div>
-          {(["legal_name", "project_name", "jurisdiction", "website", "business_email"] as const).map((field) => (
-            <label key={field}>
-              <span>{field.replaceAll("_", " ")}</span>
-              <input value={orgForm[field]} onChange={(event) => setOrgForm({ ...orgForm, [field]: event.target.value })} />
-            </label>
-          ))}
-          <button className="button primary full" disabled={busy}>Create Organization</button>
-        </form>
-
-        <form className="panel wide" id="application" onSubmit={saveDraft}>
-          <div className="section-title">
-            <ClipboardCheck />
-            <div>
-              <p>Step 2</p>
-              <h2>Listing Application</h2>
-            </div>
-            <span className="progress">{completion}% ready</span>
-          </div>
-          <label>
-            <span>Organization</span>
-            <select value={selectedOrgId} onChange={(event) => setSelectedOrgId(Number(event.target.value))}>
-              <option value="">Select organization</option>
-              {organizations.map((organization) => (
-                <option key={organization.id} value={organization.id}>{organization.project_name}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>Application type</span>
-            <select value={draftForm.application_type} onChange={(event) => setDraftForm({ ...draftForm, application_type: event.target.value })}>
-              {["NEW_TOKEN_LISTING", "ADDITIONAL_NETWORK", "ADDITIONAL_TRADING_PAIR", "TOKEN_MIGRATION", "REBRAND_TICKER_CHANGE"].map((type) => (
-                <option key={type}>{type}</option>
-              ))}
-            </select>
-          </label>
-          <div className="section-grid">
-            {requiredSections.map((key) => (
-              <label key={key}>
-                <span>{key.replaceAll("_", " ")}</span>
-                <textarea
-                  rows={4}
-                  value={draftForm[key as keyof typeof draftForm]}
-                  onChange={(event) => setDraftForm({ ...draftForm, [key]: event.target.value })}
-                />
-              </label>
-            ))}
-          </div>
-          <div className="footer-actions">
-            <button className="button ghost" type="submit" disabled={busy}>Save Draft</button>
-            <button className="button primary" type="button" onClick={submitApplication} disabled={busy}>
-              Submit Declaration
-            </button>
-          </div>
-        </form>
-      </section>
-
-      <section className="panel" id="status">
-        <div className="section-title">
-          <LockKeyhole />
-          <div>
-            <p>Review pipeline</p>
-            <h2>Your Listing Applications</h2>
-          </div>
-        </div>
-        <div className="application-list">
-          {applications.length === 0 && <p className="empty">No listing application has been saved yet.</p>}
-          {applications.map((application) => (
-            <button key={application.reference} className="application-row" onClick={() => setSelectedApplication(application)}>
-              <span>
-                <strong>{application.asset_information?.symbol?.toString() || application.reference}</strong>
-                <small>{application.reference}</small>
-              </span>
-              <StatusPill value={application.application_status} />
-              <StatusPill value={application.integration_status} />
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="panel">
-        <div className="section-title">
-          <MessageSquare />
-          <div>
-            <p>Important</p>
-            <h2>Listing Safety Rules</h2>
-          </div>
-        </div>
-        <div className="rules">
-          <p>ExaEarn never credits unknown token deposits until the asset and network are officially supported.</p>
-          <p>Listing review does not create price, volume, liquidity, wallets, market data, or trading access.</p>
-          <p>Production launch requires launch-day revalidation and can be paused by authorized operations staff.</p>
-        </div>
-      </section>
-    </main>
-  );
+function FieldControl({field,value,onChange}:{field:Field;value:unknown;onChange:(value:unknown)=>void}) {
+  const [tag,setTag]=useState("");
+  const tags=Array.isArray(value)?value.map(String):[];
+  const updateTag=()=>{const next=tag.trim();if(!next)return;onChange([...tags,next]);setTag("");};
+  return <label className={field.type==="textarea"?"span-2":""}><span>{field.label}{field.required&&<b> *</b>}</span>
+    {field.type==="textarea"?<textarea value={String(value||"")} onChange={(event)=>onChange(event.target.value)} required={field.required}/>:
+     field.type==="select"?<select value={String(value||"")} onChange={(event)=>onChange(event.target.value)} required={field.required}><option value="">Select an option</option>{field.options?.map((option)=><option key={option.value} value={option.value}>{option.label}</option>)}</select>:
+     field.type==="checkbox"?<span className="checkbox-control"><input type="checkbox" checked={value===true} onChange={(event)=>onChange(event.target.checked)} required={field.required}/><span>{field.hint||"I confirm this declaration."}</span></span>:
+     field.type==="tags"?<span className="tag-editor"><span className="tag-list">{tags.map((item)=><span key={item}>{item}<button type="button" aria-label={`Remove ${item}`} onClick={()=>onChange(tags.filter((entry)=>entry!==item))}><Trash2 size={12}/></button></span>)}</span><span className="tag-input"><input value={tag} onChange={(event)=>setTag(event.target.value)} onKeyDown={(event)=>{if(event.key==="Enter"){event.preventDefault();updateTag();}}} placeholder="Type and press Enter"/><button type="button" onClick={updateTag}><Plus size={15}/>Add</button></span></span>:
+     <input type={field.type==="url"?"url":field.type==="date"?"date":field.type==="number"?"number":"text"} value={String(value??"")} onChange={(event)=>onChange(event.target.value)} required={field.required} min={field.type==="number"?0:undefined} step={field.type==="number"?"any":undefined}/>}
+    {field.hint&&field.type!=="tags"&&<small>{field.hint}</small>}
+    {field.required&&(!value||(Array.isArray(value)&&value.length===0))&&<small className="field-error">This information is required.</small>}
+  </label>;
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+function AllocationEditor({data,setData,setDirty}:{data:ListingFormData;setData:React.Dispatch<React.SetStateAction<ListingFormData>>;setDirty:(value:boolean)=>void}) {
+  const allocations=Array.isArray(data.tokenomics.allocations)?data.tokenomics.allocations as Array<Record<string,string>>:[];
+  const update=(index:number,key:string,value:string)=>{const next=allocations.map((item,itemIndex)=>itemIndex===index?{...item,[key]:value}:item);setData((state)=>({...state,tokenomics:{...state.tokenomics,allocations:next}}));setDirty(true);};
+  const add=()=>{setData((state)=>({...state,tokenomics:{...state.tokenomics,allocations:[...allocations,{id:crypto.randomUUID(),name:"",percentage:"",vesting:""}]}}));setDirty(true);};
+  const remove=(index:number)=>{setData((state)=>({...state,tokenomics:{...state.tokenomics,allocations:allocations.filter((_,itemIndex)=>itemIndex!==index)}}));setDirty(true);};
+  return <section className="allocation-editor"><div><h3>Token allocation</h3><p>Add each recipient group and vesting terms. Allocations must total 100%.</p></div>{allocations.map((item,index)=><div className="allocation-row" key={item.id||index}><input aria-label="Allocation name" value={item.name||""} onChange={(event)=>update(index,"name",event.target.value)} placeholder="Allocation name"/><input aria-label="Allocation percentage" type="number" min="0" max="100" step="0.0001" value={item.percentage||""} onChange={(event)=>update(index,"percentage",event.target.value)} placeholder="Percentage"/><input aria-label="Vesting terms" value={item.vesting||""} onChange={(event)=>update(index,"vesting",event.target.value)} placeholder="Vesting terms"/><button type="button" aria-label="Remove allocation" onClick={()=>remove(index)}><Trash2 size={16}/></button></div>)}<div className="allocation-summary"><button type="button" onClick={add}><Plus size={15}/>Add allocation</button><strong className={Math.abs(allocationTotal(data)-100)<0.0001?"valid":"invalid"}>{allocationTotal(data).toFixed(4)}% total</strong></div></section>;
+}
+
+function DocumentUpload({label,documentType,disabled,onUpload,records}:{label:string;documentType:string;disabled:boolean;onUpload:(file?:File)=>void;records:unknown}) {
+  const input=useRef<HTMLInputElement>(null);
+  const items=Array.isArray(records)?records as Array<{name?:string;document_uuid?:string}>:[];
+  return <section className="document-upload"><div><UploadCloud size={20}/><div><strong>{label}</strong><small>PDF, PNG or JPEG · maximum configured size</small></div></div><input ref={input} type="file" accept=".pdf,.png,.jpg,.jpeg" disabled={disabled} onChange={(event)=>onUpload(event.target.files?.[0])}/><button type="button" disabled={disabled} onClick={()=>input.current?.click()}>Choose file</button>{items.length>0&&<div className="document-list">{items.map((item,index)=><span key={item.document_uuid||index}><Check size={13}/>{item.name||item.document_uuid}</span>)}</div>}</section>;
+}
+
+function Review({data,completion,onEdit}:{data:ListingFormData;completion:{percentage:number;missing:string[];sections:Record<ListingSection,number>};onEdit:(step:number)=>void}) {
+  const labels: Record<ListingSection,string>={project_information:"Project Organization & Information",asset_information:"Asset Information",blockchain_information:"Blockchain Information",tokenomics:"Tokenomics",technology:"Technology",security:"Security",legal_compliance:"Legal & Compliance",market_community:"Market & Community",liquidity:"Liquidity",listing_request:"Listing Request"};
+  return <section className="review-summary"><div className="review-score"><strong>{completion.percentage}%</strong><span>application complete</span></div>{(Object.keys(labels) as ListingSection[]).map((section,index)=><article key={section}><div><strong>{labels[section]}</strong><span>{completion.sections[section]}%</span></div><p>{summaryFor(data[section])}</p><button type="button" onClick={()=>onEdit(index)}>Edit section</button></article>)}{completion.missing.length>0&&<div className="missing-list"><AlertTriangle/><div><strong>Required information remains</strong><p>{completion.missing.map((item)=>item.split(".").at(-1)?.replaceAll("_"," ")).join(", ")}</p></div></div>}</section>;
+}
+
+function summaryFor(section:Record<string,unknown>):string {
+  const values=Object.values(section).filter((value)=>value!==""&&value!==null&&value!==undefined);
+  if(!values.length)return "Not yet completed.";
+  return values.slice(0,3).map((value)=>Array.isArray(value)?`${value.length} item${value.length===1?"":"s"}`:typeof value==="boolean"?value?"Confirmed":"Not confirmed":String(value)).join(" · ");
+}
+
+type AuthMode = 'login'|'signup'|'forgot'|'reset'|'verify';
+const routeMode = ():AuthMode => location.pathname.includes('signup')?'signup':location.pathname.includes('forgot')?'forgot':location.pathname.includes('reset')?'reset':location.pathname.includes('verify')?'verify':'login';
+const safeReturn = () => {
+  const params = new URLSearchParams(location.search);
+  const invitationToken = location.pathname === '/invite' ? params.get('token') : null;
+  const fallback = invitationToken ? `/invite?token=${encodeURIComponent(invitationToken)}` : '/';
+  return safeInternalRedirect(params.get('returnTo'), ['/invite', '/'], fallback);
+};
+
+function AuthScreen({mode,setMode,onAuthenticated,user}:{mode:AuthMode;setMode:(mode:AuthMode)=>void;onAuthenticated:(user:User)=>void;user?:User|null}) {
+  const [show,setShow]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[mfa,setMfa]=useState(false);
+  const [metadata,setMetadata]=useState<RegistrationMetadata|null>(null),[fieldErrors,setFieldErrors]=useState<Record<string,string>>({});
+  const [form,setForm]=useState({name:'',email:user?.email||'',country:'',password:'',password_confirmation:'',terms_accepted:false,listing_terms_accepted:false,two_factor_code:'',token:new URLSearchParams(location.search).get('token')||''});
+  const update=(key:string,value:string)=>setForm((state)=>({...state,[key]:value}));
+  useEffect(()=>{if(mode==='signup')api<{data:RegistrationMetadata}>('/registration/metadata').then((result)=>setMetadata(result.data)).catch((reason)=>setError((reason as ApiError).message));},[mode]);
+  const navigate=(next:AuthMode)=>{history.replaceState({},'',next==='login'?'/login':`/${next}`);setMode(next);setError('');setMessage('');};
+  async function submit(event:FormEvent){event.preventDefault();setBusy(true);setError('');setMessage('');try{
+    if(mode==='login'){const result=await api<{user:User}>('/login',{method:'POST',body:JSON.stringify({email:form.email,password:form.password,two_factor_code:mfa?form.two_factor_code:undefined,device_name:'listing-portal'})});onAuthenticated(result.user);history.replaceState({},'',safeReturn());return;}
+    if(mode==='signup'){const errors:Record<string,string>={};const selectedCountry=metadata?.countries.find((country)=>country.name.toLowerCase()===form.country.trim().toLowerCase()||country.code===form.country.trim().toUpperCase());if(!form.name.trim())errors.name='Enter your full name.';if(!/^\S+@\S+\.\S+$/.test(form.email))errors.email='Enter a valid work email address.';if(!selectedCountry)errors.country='Select a country or region from the available list.';else if(!selectedCountry.registration_available)errors.country='Registration is currently unavailable in this region.';if(!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^\w\s]).{10,}$/.test(form.password))errors.password='Password does not meet ExaEarn security requirements.';if(form.password!==form.password_confirmation)errors.password_confirmation='Passwords do not match.';if(!form.terms_accepted)errors.terms_accepted='You must accept the Terms of Service and Privacy Policy.';if(!form.listing_terms_accepted)errors.listing_terms_accepted='You must acknowledge the Listing Portal Terms.';setFieldErrors(errors);if(Object.keys(errors).length)throw new ApiError('Please check the highlighted fields.',422);const result=await api<{user:User}>('/register',{method:'POST',body:JSON.stringify({...form,country:selectedCountry!.code,registration_context:'listing'})});setForm((state)=>({...state,password:'',password_confirmation:''}));onAuthenticated(result.user);navigate(result.user.email_verified_at?'login':'verify');return;}
+    if(mode==='forgot'){await api('/forgot-password',{method:'POST',body:JSON.stringify({email:form.email,portal_context:'listing'})});setMessage('If the account can be recovered, reset instructions have been sent.');return;}
+    if(mode==='reset'){await api('/reset-password',{method:'POST',body:JSON.stringify({email:form.email,token:form.token,password:form.password,password_confirmation:form.password_confirmation})});setMessage('Password reset. You can now log in.');return;}
+  }catch(reason){const problem=reason as ApiError;if(problem.details&&typeof problem.details==='object')setFieldErrors(Object.fromEntries(Object.entries(problem.details as Record<string,string[]>).map(([key,value])=>[key,Array.isArray(value)?value[0]:String(value)])));if(problem.status===428||problem.code==='2FA_REQUIRED'){setMfa(true);setError('Enter the code from your authenticator app.');}else if(problem.code==='INVALID_CREDENTIALS')setError('Email or password is incorrect.');else if(problem.code==='ACCOUNT_EXISTS')setError('An ExaEarn account may already exist. Log in or recover your password.');else if(problem.code==='JURISDICTION_RESTRICTED')setError('Registration is currently unavailable in your region.');else if(problem.status===429)setError('Too many attempts. Please try again later.');else setError(problem.message);}finally{setBusy(false);}}
+  async function resend(){setBusy(true);setError('');try{await api('/email/verification-notification',{method:'POST'});setMessage('If verification is pending, a new email has been sent.');}catch(reason){setError((reason as ApiError).message);}finally{setBusy(false);}}
+  if(mode==='verify')return <AuthLayout><section className="auth-card compact"><div className="auth-brand"><span className="brand-mark">E</span><div><strong>ExaEarn</strong><small>Listing Portal</small></div></div><div className="auth-heading"><span><ShieldCheck/>Identity verification</span><h1>Verify your email</h1><p>We sent a verification message to your ExaEarn account email.</p></div>{error&&<p className="auth-error" role="alert">{error}</p>}{message&&<p className="auth-message">{message}</p>}<button className="button primary full" disabled={busy} onClick={()=>void resend()}>{busy?'Sending...':'Resend verification'}</button><button className="auth-link" onClick={async()=>{try{const result=await api<{user:User}>('/user');if(result.user.email_verified_at){onAuthenticated(result.user);history.replaceState({},'','/');}else setError('Email verification is still pending.');}catch(reason){setError((reason as ApiError).message);}}}>Already verified? Continue</button></section></AuthLayout>;
+  const signup=mode==='signup', forgot=mode==='forgot', reset=mode==='reset';
+  return <AuthLayout><section className="auth-card"><div className="auth-brand"><span className="brand-mark">E</span><div><strong>ExaEarn</strong><small>Listing Portal</small></div></div><div className="auth-heading"><span><LockKeyhole/>{signup?'Shared ExaEarn identity':'Secure applicant access'}</span><h1>{signup?'Create your ExaEarn account':forgot?'Recover your account':reset?'Reset your password':'Welcome back'}</h1><p>{signup?'Create one ExaEarn account to access the Listing Portal and other ExaEarn services.':forgot?'Enter your ExaEarn account email to receive recovery instructions.':reset?'Use the secure token from your ExaEarn recovery email.':'Sign in with your ExaEarn account to manage listing applications.'}</p></div><form className="auth-form" onSubmit={submit} noValidate>
+    {signup&&<label><span>Full name *</span><input required autoComplete="name" aria-invalid={!!fieldErrors.name} value={form.name} onChange={(e)=>update('name',e.target.value)}/>{fieldErrors.name&&<small className="field-error">{fieldErrors.name}</small>}</label>}
+    <label><span>{signup?'Work email *':'Email'}</span><input required type="email" autoComplete="email" aria-invalid={!!fieldErrors.email} value={form.email} onChange={(e)=>update('email',e.target.value)}/>{fieldErrors.email&&<small className="field-error">{fieldErrors.email}</small>}</label>
+    {signup&&<label><span>Country / Region *</span><input required list="registration-countries" autoComplete="country-name" placeholder={metadata?'Search country or region':'Loading available regions...'} aria-invalid={!!fieldErrors.country} value={form.country} onChange={(e)=>update('country',e.target.value)} disabled={!metadata}/><datalist id="registration-countries">{metadata?.countries.map((country)=><option key={country.code} value={country.name}>{country.code}{country.registration_available?'':' - Registration unavailable'}</option>)}</datalist>{fieldErrors.country&&<small className="field-error">{fieldErrors.country}</small>}</label>}
+    {reset&&<label><span>Reset token</span><input required autoComplete="one-time-code" value={form.token} onChange={(e)=>update('token',e.target.value)}/></label>}
+    {!forgot&&<label><span>Password{signup?' *':''}</span><div className="password-input"><input required minLength={signup||reset?10:1} aria-invalid={!!fieldErrors.password} type={show?'text':'password'} autoComplete={signup||reset?'new-password':'current-password'} value={form.password} onChange={(e)=>update('password',e.target.value)}/><button type="button" onClick={()=>setShow((value)=>!value)} aria-label={show?'Hide password':'Show password'}>{show?<EyeOff/>:<Eye/>}</button></div>{(signup||reset)&&<small>At least 10 characters with uppercase, lowercase, number and symbol.</small>}{fieldErrors.password&&<small className="field-error">{fieldErrors.password}</small>}</label>}
+    {(signup||reset)&&<label><span>Confirm password *</span><input required type={show?'text':'password'} aria-invalid={!!fieldErrors.password_confirmation} autoComplete="new-password" value={form.password_confirmation} onChange={(e)=>update('password_confirmation',e.target.value)}/>{fieldErrors.password_confirmation&&<small className="field-error">{fieldErrors.password_confirmation}</small>}</label>}
+    {mfa&&<label><span>Authenticator code</span><input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" value={form.two_factor_code} onChange={(e)=>update('two_factor_code',e.target.value.replace(/\D/g,''))}/></label>}
+    {!signup&&!forgot&&!reset&&<div className="auth-options"><span>Session protected by ExaEarn</span><button type="button" onClick={()=>navigate('forgot')}>Forgot password?</button></div>}
+    {signup&&<div className="consent-list"><label className="consent"><input type="checkbox" checked={form.terms_accepted} onChange={(e)=>setForm((state)=>({...state,terms_accepted:e.target.checked}))}/><span>I agree to the ExaEarn <a href="https://exaearn.com/terms" target="_blank" rel="noreferrer">Terms of Service</a> and <a href="https://exaearn.com/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</span></label>{fieldErrors.terms_accepted&&<small className="field-error">{fieldErrors.terms_accepted}</small>}<label className="consent"><input type="checkbox" checked={form.listing_terms_accepted} onChange={(e)=>setForm((state)=>({...state,listing_terms_accepted:e.target.checked}))}/><span>I acknowledge the ExaEarn Listing Portal Terms.</span></label>{fieldErrors.listing_terms_accepted&&<small className="field-error">{fieldErrors.listing_terms_accepted}</small>}</div>}
+    {error&&<p className="auth-error" role="alert">{error}</p>}{message&&<p className="auth-message">{message}</p>}<button className="button primary full" disabled={busy}>{busy?(signup?'Creating account...':forgot?'Sending...':reset?'Resetting...':'Signing in...'):(signup?'Create account':forgot?'Send recovery email':reset?'Reset password':'Log in')}</button>
+  </form><p className="auth-switch">{signup?'Already have an ExaEarn account?':forgot||reset?'Remembered your password?':"Don't have an ExaEarn account?"}<button onClick={()=>navigate(signup||forgot||reset?'login':'signup')}>{signup||forgot||reset?'Log in':'Create account'}</button></p><div className="identity-trust"><ShieldCheck/>Secure access powered by ExaEarn Identity</div></section></AuthLayout>;
+}
+
+function AuthLayout({children}:{children:React.ReactNode}) { return <main className="auth-shell"><section className="auth-story"><div className="auth-story-brand"><span className="brand-mark">E</span><span>ExaEarn<br/><small>Listing Portal</small></span></div><div><p className="eyebrow">Controlled asset onboarding</p><h1>Bring your asset to ExaEarn.</h1><p>Create your ExaEarn account and begin a structured asset listing application.</p><ul><li><Check/>Structured review</li><li><Check/>Secure documentation</li><li><Check/>Application tracking</li></ul></div></section><section className="auth-form-side">{children}</section></main>; }
+
+function Root(){const [user,setUser]=useState<User|null>(null),[checking,setChecking]=useState(true),[mode,setMode]=useState<AuthMode>(routeMode());useEffect(()=>{api<{user:User}>('/user').then((result)=>{setUser(result.user);if(!result.user.email_verified_at)setMode('verify');}).catch(()=>setUser(null)).finally(()=>setChecking(false));},[]);async function logout(){try{await api('/logout',{method:'POST'});}finally{setUser(null);setMode('login');history.replaceState({},'','/login');}}if(checking)return <main className="auth-loading"><span className="brand-mark">E</span><p>Securing your Listing Portal session...</p></main>;if(user&&user.email_verified_at)return <Workspace user={user} onLogout={()=>void logout()}/>;return <AuthScreen mode={mode} setMode={setMode} onAuthenticated={(next)=>{setUser(next);if(!next.email_verified_at)setMode('verify');}} user={user}/>;}
+
+createRoot(document.getElementById('root')!).render(<React.StrictMode><Root/></React.StrictMode>);

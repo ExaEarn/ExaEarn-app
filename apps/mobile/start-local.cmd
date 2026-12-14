@@ -4,6 +4,6 @@ set "USERPROFILE=%REPO_ROOT%"
 set "HOME=%REPO_ROOT%"
 set "EXPO_NO_TELEMETRY=1"
 
-cd /d "%REPO_ROOT%"
-echo Starting Expo mobile server on localhost:8082 > apps\mobile\expo-server.log
-pnpm.cmd --dir apps\mobile exec expo start --localhost --port 8082 >> apps\mobile\expo-server.log 2>&1
+cd /d "%REPO_ROOT%\apps\mobile"
+echo Starting current mobile source in Expo web preview on the local network at port 5178 > expo-server.log
+node_modules\.bin\expo.cmd start --web --lan --clear --port 5178 >> expo-server.log 2>&1

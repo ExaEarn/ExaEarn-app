@@ -1,5 +1,16 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["vite/client", "node"],
+    "paths": {
+      "@exaearn/config": ["../../packages/config/src/index.ts"],
+      "@exaearn/types": ["../../packages/types/src/index.ts"],
+      "@exaearn/ui": ["../../packages/ui/src/index.ts"],
+      "@/*": ["./src/*"],
+      "@web/*": ["./src/*"],
+      "@web3/*": ["../../web3/*"]
+    }
+  },
   "include": ["src", "vite.config.ts"],
   "references": []
 }

@@ -1,0 +1,1 @@
+<?php require "vendor/autoload.php"; var_dump(file_exists("app/Services/P2PService.php")); var_dump(class_exists("App\\Services\\P2PService"));

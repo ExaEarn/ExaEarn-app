@@ -2,11 +2,14 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const sharedPaths = [
+  ".npmrc",
   ".nvmrc",
   ".vercelignore",
   "package.json",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
+  "scripts/write-deployment-version.mjs",
+  "scripts/vercel-ignore-build.mjs",
 ];
 
 const projectPaths = {
@@ -21,6 +24,7 @@ const projectPaths = {
   admin: ["apps/admin"],
   developers: ["apps/developers"],
   listing: ["apps/listing"],
+  launchpad: ["apps/launchpad", "apps/web", "packages/auth", "packages/config"],
 };
 
 const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));

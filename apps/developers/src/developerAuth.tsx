@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, Laptop, LoaderCircle, LogOut, ShieldCheck, Terminal, Trash2 } from "lucide-react";
 import { DeveloperWorkspaceConsole } from "./workspaceConsole";
+import { primeCsrfCookie, readXsrfHeader } from "../../../packages/auth/src/csrf.js";
+import { safeInternalRedirect } from "../../../packages/auth/src/redirects.js";
 
 const apiBaseUrl = (import.meta.env.VITE_API_URL || "https://api.exaearn.com").replace(/\/$/, "");
 const mainAppUrl = (import.meta.env.VITE_APP_URL || "https://app.exaearn.com").replace(/\/$/, "");
@@ -13,10 +15,19 @@ type AuthContextValue = { session: DeveloperSession | null; loading: boolean; re
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 async function jsonRequest(path: string, init: RequestInit = {}) {
+  const method = String(init.method || "GET").toUpperCase();
+  let xsrfHeaders: Record<string, string> = {};
+  if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+    xsrfHeaders = readXsrfHeader();
+    if (!xsrfHeaders["X-XSRF-TOKEN"]) {
+      await primeCsrfCookie(apiBaseUrl);
+      xsrfHeaders = readXsrfHeader();
+    }
+  }
   const response = await fetch(`${apiBaseUrl}${path}`, {
     ...init,
     credentials: "include",
-    headers: { Accept: "application/json", "Content-Type": "application/json", ...init.headers },
+    headers: { Accept: "application/json", "Content-Type": "application/json", ...init.headers, ...xsrfHeaders },
   });
   const payload = await response.json().catch(() => ({}));
   if (response.status === 401 && window.location.pathname.startsWith("/developers/console")) {
@@ -51,8 +62,7 @@ export function useDeveloperAuth() {
 }
 
 export function safeReturnTo(raw: string | null, fallback = "/developers/console") {
-  if (!raw || !raw.startsWith("/developers/") || raw.startsWith("//") || raw.includes(":") || raw.includes("\\")) return fallback;
-  return raw.startsWith("/developers/console") || raw.startsWith("/developers/onboarding") ? raw : fallback;
+  return safeInternalRedirect(raw, ["/developers/console", "/developers/onboarding"], fallback);
 }
 
 export function DeveloperLogin() {

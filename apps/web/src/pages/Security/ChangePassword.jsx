@@ -8,11 +8,10 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
-
-const lastPasswordKey = "exaearn-last-password-hash";
-const securityLogKey = "exaearn-security-log";
+import { useAuth } from "../../context/AuthContext";
 
 function ChangePassword({ onBack, onBackToSettings }) {
+  const { user, request } = useAuth();
   const [form, setForm] = useState({
     currentPassword: "",
     newPassword: "",
@@ -24,21 +23,11 @@ function ChangePassword({ onBack, onBackToSettings }) {
     newPassword: false,
     confirmPassword: false,
   });
-  const [twoFactorEnabled] = useState(true);
-  const [autoLogoutAllSessions, setAutoLogoutAllSessions] = useState(true);
-  const [codeCountdown, setCodeCountdown] = useState(0);
+  const twoFactorEnabled = user?.two_factor_enabled === true || user?.two_factor_enabled === 1;
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
   const [strength, setStrength] = useState({ score: 0, label: "Weak" });
   const [showSuccess, setShowSuccess] = useState(false);
-
-  useEffect(() => {
-    if (!codeCountdown) return undefined;
-    const timer = setInterval(() => {
-      setCodeCountdown((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [codeCountdown]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -51,10 +40,11 @@ function ChangePassword({ onBack, onBackToSettings }) {
   const requirements = useMemo(() => {
     const value = form.newPassword;
     return {
-      minLength: value.length >= 8,
+      minLength: value.length >= 10,
+      lowerCase: /[a-z]/.test(value),
       upperCase: /[A-Z]/.test(value),
       number: /\d/.test(value),
-      special: /[^A-Za-z0-9]/.test(value),
+      special: /[^\w\s]/.test(value),
     };
   }, [form.newPassword]);
 
@@ -63,17 +53,13 @@ function ChangePassword({ onBack, onBackToSettings }) {
     form.currentPassword &&
     form.newPassword &&
     form.confirmPassword &&
-    (!twoFactorEnabled || form.twoFactorCode.length >= 6) &&
+    (!twoFactorEnabled || /^\d{6}$/.test(form.twoFactorCode)) &&
     !hasAnyError &&
     !submitting;
 
   const updateField = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
-  };
-
-  const sendTwoFactorCode = () => {
-    if (codeCountdown > 0) return;
-    setCodeCountdown(60);
+    setErrors((prev) => ({ ...prev, form: "" }));
   };
 
   const submitChange = async (event) => {
@@ -84,27 +70,20 @@ function ChangePassword({ onBack, onBackToSettings }) {
 
     setSubmitting(true);
     try {
-      if (form.currentPassword === form.newPassword) {
-        setErrors((prev) => ({ ...prev, newPassword: "New password must be different from your current password." }));
-        return;
-      }
-
-      const newHash = await hashString(form.newPassword);
-      const lastHash = localStorage.getItem(lastPasswordKey);
-      if (lastHash && newHash === lastHash) {
-        setErrors((prev) => ({ ...prev, newPassword: "You cannot reuse your last password." }));
-        return;
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-
-      localStorage.setItem(lastPasswordKey, newHash);
-      addSecurityLog({
-        event: "Password changed",
-        at: new Date().toISOString(),
-        autoLogoutAllSessions,
+      const response = await request("/api/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({
+          current_password: form.currentPassword,
+          password: form.newPassword,
+          password_confirmation: form.confirmPassword,
+          two_factor_code: twoFactorEnabled ? form.twoFactorCode : undefined,
+        }),
       });
+      if (response?.success !== true) {
+        throw new Error(response?.message || "The password change was not confirmed by the account API.");
+      }
 
+      setErrors({});
       setShowSuccess(true);
       setForm({
         currentPassword: "",
@@ -113,7 +92,7 @@ function ChangePassword({ onBack, onBackToSettings }) {
         twoFactorCode: "",
       });
     } catch (error) {
-      setErrors((prev) => ({ ...prev, form: "Failed to update password. Please try again." }));
+      setErrors((prev) => ({ ...prev, form: error instanceof Error ? error.message : "Failed to update password. Please try again." }));
     } finally {
       setSubmitting(false);
     }
@@ -153,7 +132,7 @@ function ChangePassword({ onBack, onBackToSettings }) {
           <div className="rounded-2xl border border-[#EF4444]/35 bg-[#EF4444]/10 p-3 text-sm text-[#FECACA]">
             <p className="flex items-center gap-2">
               <ShieldAlert className="h-4 w-4 text-[#F87171]" />
-              ExaEarn will never ask for your password.
+              Your current password is checked by the account API and is not stored by this page.
             </p>
           </div>
         </div>
@@ -187,20 +166,21 @@ function ChangePassword({ onBack, onBackToSettings }) {
           <section className="mb-4 rounded-xl border border-[var(--exa-border)] bg-[var(--exa-bg-tertiary)] p-3">
             <div className="mb-2 flex items-center justify-between text-sm">
               <p className="text-[var(--exa-text-secondary)]">Password Strength</p>
-              <p className={`${strength.score >= 3 ? "text-[#86EFAC]" : strength.score >= 2 ? "text-[#FDE68A]" : "text-[#FCA5A5]"}`}>
+              <p className={`${strength.score >= 4 ? "text-[#86EFAC]" : strength.score >= 3 ? "text-[#FDE68A]" : "text-[#FCA5A5]"}`}>
                 {strength.label}
               </p>
             </div>
             <div className="mb-3 h-2 overflow-hidden rounded-full bg-[var(--exa-surface-hover)]">
               <div
                 className={`h-full transition-all ${
-                  strength.score >= 3 ? "bg-[#22C55E]" : strength.score >= 2 ? "bg-[#F59E0B]" : "bg-[#EF4444]"
+                  strength.score >= 4 ? "bg-[#22C55E]" : strength.score >= 3 ? "bg-[#F59E0B]" : "bg-[#EF4444]"
                 }`}
-                style={{ width: `${(strength.score / 4) * 100}%` }}
+                style={{ width: `${(strength.score / 5) * 100}%` }}
               />
             </div>
             <ul className="space-y-1 text-xs text-[var(--exa-text-muted)]">
-              <RequirementRow ok={requirements.minLength} label="Minimum 8 characters" />
+              <RequirementRow ok={requirements.minLength} label="Minimum 10 characters" />
+              <RequirementRow ok={requirements.lowerCase} label="At least one lowercase letter" />
               <RequirementRow ok={requirements.upperCase} label="At least one uppercase letter" />
               <RequirementRow ok={requirements.number} label="At least one number" />
               <RequirementRow ok={requirements.special} label="At least one special character" />
@@ -209,37 +189,22 @@ function ChangePassword({ onBack, onBackToSettings }) {
 
           {twoFactorEnabled ? (
             <section className="mb-4 rounded-xl border border-[var(--exa-border)] bg-[var(--exa-bg-tertiary)] p-3">
-              <p className="mb-2 text-sm text-[var(--exa-text-secondary)]">2FA Verification</p>
-              <div className="flex gap-2">
+              <p className="mb-2 text-sm text-[var(--exa-text-secondary)]">Authenticator verification</p>
                 <input
                   value={form.twoFactorCode}
                   onChange={(e) => updateField("twoFactorCode", e.target.value.replace(/\D/g, "").slice(0, 6))}
-                  placeholder="Enter 6-digit code"
+                  placeholder="Enter current 6-digit code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   className={`h-10 flex-1 rounded-xl border bg-[var(--exa-surface-hover)] px-3 text-sm outline-none ${
                     errors.twoFactorCode ? "border-[#EF4444]/65" : "border-[var(--exa-border)] focus:border-[var(--exa-border-active)]"
                   }`}
                 />
-                <button
-                  type="button"
-                  onClick={sendTwoFactorCode}
-                  disabled={codeCountdown > 0}
-                  className="rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface-hover)] px-3 text-xs text-[var(--exa-text-secondary)] disabled:opacity-50"
-                >
-                  {codeCountdown > 0 ? `Resend ${codeCountdown}s` : "Send Code"}
-                </button>
-              </div>
               {errors.twoFactorCode ? <p className="mt-1 text-xs text-[#FCA5A5]">{errors.twoFactorCode}</p> : null}
             </section>
           ) : null}
 
-          <label className="mb-4 flex items-center gap-2 text-sm text-[var(--exa-text-muted)]">
-            <input
-              type="checkbox"
-              checked={autoLogoutAllSessions}
-              onChange={(e) => setAutoLogoutAllSessions(e.target.checked)}
-            />
-            Auto logout all active sessions after password change
-          </label>
+          <p className="mb-4 text-xs leading-5 text-[var(--exa-text-muted)]">After a successful update, other active sessions are revoked. This device stays signed in.</p>
 
           {errors.form ? <p className="mb-3 text-sm text-[#FCA5A5]">{errors.form}</p> : null}
 
@@ -268,7 +233,7 @@ function ChangePassword({ onBack, onBackToSettings }) {
               }}
               className="mt-4 w-full rounded-xl exa-button-primary py-2.5 text-sm font-semibold text-[var(--exa-gold-contrast)]"
             >
-              Back to Settings
+              Return
             </button>
           </div>
         </div>
@@ -286,6 +251,9 @@ function PasswordField({ label, value, onChange, visible, onToggle, error }) {
           type={visible ? "text" : "password"}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          autoComplete={label === "Current Password" ? "current-password" : "new-password"}
+          autoCapitalize="none"
+          autoCorrect="off"
           className="h-10 flex-1 bg-transparent text-sm outline-none"
         />
         <button type="button" onClick={onToggle} className="text-[var(--exa-text-muted)] hover:text-[var(--exa-text-secondary)]">
@@ -308,13 +276,14 @@ function RequirementRow({ ok, label }) {
 
 function calculateStrength(password) {
   let score = 0;
-  if (password.length >= 8) score += 1;
+  if (password.length >= 10) score += 1;
+  if (/[a-z]/.test(password)) score += 1;
   if (/[A-Z]/.test(password)) score += 1;
   if (/\d/.test(password)) score += 1;
-  if (/[^A-Za-z0-9]/.test(password)) score += 1;
+  if (/[^\w\s]/.test(password)) score += 1;
 
-  if (score <= 1) return { score, label: "Weak" };
-  if (score <= 2) return { score, label: "Medium" };
+  if (score <= 2) return { score, label: "Weak" };
+  if (score <= 4) return { score, label: "Medium" };
   return { score, label: "Strong" };
 }
 
@@ -326,38 +295,23 @@ function validateForm(form, twoFactorEnabled) {
   next.twoFactorCode = "";
 
   if (!form.newPassword) next.newPassword = "New password is required.";
-  if (form.newPassword && form.newPassword.length < 8) next.newPassword = "Password must be at least 8 characters.";
+  if (form.newPassword && form.newPassword.length < 10) next.newPassword = "Password must be at least 10 characters.";
+  if (form.newPassword && !/[a-z]/.test(form.newPassword)) next.newPassword = "Include at least one lowercase letter.";
   if (form.newPassword && !/[A-Z]/.test(form.newPassword)) next.newPassword = "Include at least one uppercase letter.";
   if (form.newPassword && !/\d/.test(form.newPassword)) next.newPassword = "Include at least one number.";
-  if (form.newPassword && !/[^A-Za-z0-9]/.test(form.newPassword)) next.newPassword = "Include at least one special character.";
+  if (form.newPassword && !/[^\w\s]/.test(form.newPassword)) next.newPassword = "Include at least one special character.";
+  if (form.newPassword && form.newPassword === form.currentPassword) next.newPassword = "New password must be different from your current password.";
 
   if (!form.confirmPassword) next.confirmPassword = "Please confirm your new password.";
   if (form.confirmPassword && form.confirmPassword !== form.newPassword) {
     next.confirmPassword = "Passwords do not match.";
   }
 
-  if (twoFactorEnabled && form.twoFactorCode.length < 6) {
+  if (twoFactorEnabled && !/^\d{6}$/.test(form.twoFactorCode)) {
     next.twoFactorCode = "A valid 6-digit 2FA code is required.";
   }
 
   return next;
-}
-
-async function hashString(value) {
-  if (!window.crypto?.subtle) return btoa(value);
-  const bytes = new TextEncoder().encode(value);
-  const hashBuffer = await window.crypto.subtle.digest("SHA-256", bytes);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((item) => item.toString(16).padStart(2, "0")).join("");
-}
-
-function addSecurityLog(entry) {
-  try {
-    const existing = JSON.parse(localStorage.getItem(securityLogKey) || "[]");
-    localStorage.setItem(securityLogKey, JSON.stringify([entry, ...existing].slice(0, 100)));
-  } catch (error) {
-    console.error("Unable to persist security log", error);
-  }
 }
 
 export default ChangePassword;

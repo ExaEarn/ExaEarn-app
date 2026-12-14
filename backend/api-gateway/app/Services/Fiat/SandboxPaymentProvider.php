@@ -26,11 +26,14 @@ class SandboxPaymentProvider implements PaymentProviderInterface
 
     public function healthCheck(): array
     {
+        $this->assertSandboxEnvironment();
+
         return ['provider' => $this->key(), 'state' => 'HEALTHY', 'environment' => 'sandbox'];
     }
 
     public function listBanks(string $country, string $currency): array
     {
+        $this->assertSandboxEnvironment();
         $country = strtoupper($country);
         $currency = strtoupper($currency);
 
@@ -42,6 +45,8 @@ class SandboxPaymentProvider implements PaymentProviderInterface
 
     public function verifyAccount(string $country, string $currency, string $bankCode, string $accountNumber): array
     {
+        $this->assertSandboxEnvironment();
+
         if (!preg_match('/^\d{6,20}$/', $accountNumber)) {
             throw new RuntimeException('Invalid bank account number.');
         }
@@ -55,6 +60,8 @@ class SandboxPaymentProvider implements PaymentProviderInterface
 
     public function createVirtualAccount(int $userId, string $currency, string $country, string $reference): array
     {
+        $this->assertSandboxEnvironment();
+
         return [
             'provider_account_id' => 'sandbox-va-'.$reference,
             'account_number' => (string) (9000000000 + $userId),
@@ -67,6 +74,7 @@ class SandboxPaymentProvider implements PaymentProviderInterface
 
     public function verifyWebhook(array $payload, string $rawBody, array $headers): bool
     {
+        $this->assertSandboxEnvironment();
         $secret = (string) config('services.sandbox_payments.webhook_secret', 'sandbox-secret');
         $header = $headers['x-sandbox-signature'] ?? $headers['X-Sandbox-Signature'] ?? '';
         $signature = is_array($header) ? (string) ($header[0] ?? '') : (string) $header;
@@ -76,6 +84,8 @@ class SandboxPaymentProvider implements PaymentProviderInterface
 
     public function normalizeWebhook(array $payload): array
     {
+        $this->assertSandboxEnvironment();
+
         return [
             'event_id' => (string) ($payload['event_id'] ?? $payload['id'] ?? ''),
             'event_type' => (string) ($payload['event_type'] ?? $payload['event'] ?? 'payment.success'),
@@ -92,9 +102,7 @@ class SandboxPaymentProvider implements PaymentProviderInterface
 
     public function initiateTransfer(array $payload): array
     {
-        if (!app()->environment(['local', 'testing'])) {
-            throw new RuntimeException('Sandbox payment provider cannot execute production transfers.');
-        }
+        $this->assertSandboxEnvironment();
 
         $reference = (string) ($payload['reference'] ?? $payload['idempotency_key'] ?? '');
 
@@ -106,16 +114,29 @@ class SandboxPaymentProvider implements PaymentProviderInterface
 
     public function verifyTransfer(string $reference): array
     {
+        $this->assertSandboxEnvironment();
+
         return ['provider_reference' => $reference, 'status' => 'SUCCESSFUL'];
     }
 
     public function getBalance(string $currency): string
     {
+        $this->assertSandboxEnvironment();
+
         return '0';
     }
 
     public function getTransferFee(string $currency, string $amount): string
     {
+        $this->assertSandboxEnvironment();
+
         return FinancialDecimal::normalize((string) config('fiat.fees.withdrawal_flat', '0'));
+    }
+
+    private function assertSandboxEnvironment(): void
+    {
+        if (!app()->environment(['local', 'testing'])) {
+            throw new RuntimeException('Sandbox payment provider is restricted to local and testing environments.');
+        }
     }
 }

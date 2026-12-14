@@ -17,16 +17,16 @@ class CopyRealtimeService
         return DB::transaction(function () use ($eventType, $payload, $stream, $userId): CopyRealtimeEvent {
             User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
 
-            $last = (int) CopyRealtimeEvent::query()
+            $sequence = app(RealtimeSequenceService::class)->next("copy:{$userId}:{$stream}", fn (): int => (int) CopyRealtimeEvent::query()
                 ->where('user_id', $userId)
                 ->where('stream', $stream)
-                ->max('sequence');
+                ->max('sequence'));
 
             $event = CopyRealtimeEvent::query()->create([
                 'event_id' => (string) Str::uuid(),
                 'user_id' => $userId,
                 'stream' => $stream,
-                'sequence' => $last + 1,
+                'sequence' => $sequence,
                 'event_type' => $eventType,
                 'payload' => $payload,
                 'published_at' => now(),

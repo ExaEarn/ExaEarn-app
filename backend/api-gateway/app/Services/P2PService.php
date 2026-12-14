@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Domain\P2P\Services\P2PEscrowService;
+use App\Domain\P2P\Services\CounterpartyRestrictionService;
 use App\Domain\P2P\Services\P2POrderEventService;
 use App\Domain\P2P\Services\P2PReputationService;
 use App\Domain\P2P\Services\P2PRiskEngine;
+use App\Domain\P2P\Services\P2PSettingsException;
 use App\Jobs\ExpireP2PTradeJob;
 use App\Jobs\ModerateP2PMessageJob;
 use App\Models\AuditLog;
@@ -19,8 +21,10 @@ use App\Models\P2PRating;
 use App\Models\P2PTrade;
 use App\Models\SuspiciousUser;
 use App\Models\User;
+use App\Services\PaymentMethodRegistryService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Contracts\Pagination\CursorPaginator as CursorPaginatorContract;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +44,8 @@ class P2PService
         private readonly P2PRiskEngine $risk,
         private readonly P2PReputationService $reputation,
         private readonly P2POrderEventService $events,
+        private readonly CounterpartyRestrictionService $counterparties,
+        private readonly PaymentMethodRegistryService $paymentMethodRegistry,
     ) {
     }
 
@@ -48,6 +54,38 @@ class P2PService
         $query = P2PAd::query()
             ->with('user')
             ->where('status', 'active');
+        $availableMethods = $this->paymentMethodRegistry->activeMethodTypes(
+            'p2p',
+            isset($filters['fiat_currency']) ? strtoupper((string) $filters['fiat_currency']) : null,
+            isset($filters['region']) && preg_match('/^[A-Za-z]{2,3}$/', (string) $filters['region']) === 1
+                ? strtoupper((string) $filters['region'])
+                : (isset($filters['fiat_currency'])
+                    ? $this->paymentMethodRegistry->countryForCurrency((string) $filters['fiat_currency'])
+                    : null)
+        );
+
+        if (!empty($filters['payment_method'])) {
+            if (!in_array((string) $filters['payment_method'], $availableMethods, true)) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->whereJsonContains('payment_methods', (string) $filters['payment_method']);
+            }
+        } elseif ($availableMethods === []) {
+            $query->whereRaw('1 = 0');
+        } else {
+            $query->where(function (Builder $methodQuery) use ($availableMethods): void {
+                foreach ($availableMethods as $method) {
+                    $methodQuery->orWhereJsonContains('payment_methods', $method);
+                }
+            });
+        }
+
+        if (!empty($filters['actor_user_id'])) {
+            $query = $this->counterparties->excludeRestrictedAds(
+                $query,
+                (int) $filters['actor_user_id']
+            );
+        }
 
         if (!empty($filters['type'])) {
             $query->where('type', strtolower((string) $filters['type']));
@@ -63,10 +101,6 @@ class P2PService
 
         if (!empty($filters['region'])) {
             $query->where('region', strtoupper((string) $filters['region']));
-        }
-
-        if (!empty($filters['payment_method'])) {
-            $query->whereJsonContains('payment_methods', (string) $filters['payment_method']);
         }
 
         if (!empty($filters['price_min'])) {
@@ -156,6 +190,21 @@ class P2PService
         /** @var P2PAd $ad */
         $ad = P2PAd::query()->where('user_id', $user->id)->findOrFail($adId);
 
+        if ($status === 'active') {
+            $country = isset($ad->region) && preg_match('/^[A-Za-z]{2,3}$/', (string) $ad->region) === 1
+                ? (string) $ad->region
+                : $this->paymentMethodRegistry->countryForCurrency((string) $ad->fiat_currency);
+
+            foreach ($ad->payment_methods ?? [] as $method) {
+                $this->paymentMethodRegistry->assertActive(
+                    (string) $method,
+                    'p2p',
+                    (string) $ad->fiat_currency,
+                    $country
+                );
+            }
+        }
+
         if ($status === 'active' && $ad->type === 'sell') {
             $this->assertSellAdLiquidityAvailable($user->id, $ad->asset, (string) $ad->available_amount, $ad->id);
         }
@@ -180,6 +229,14 @@ class P2PService
                 throw new RuntimeException('You cannot open a trade against your own advertisement.');
             }
 
+            if ($this->counterparties->isRestricted($user->id, $ad->user_id)) {
+                throw new P2PSettingsException(
+                    'COUNTERPARTY_RESTRICTED',
+                    'A counterparty restriction prevents this new trade.',
+                    422
+                );
+            }
+
             if ($ad->requires_kyc && !$user->kyc_verified_at) {
                 throw new RuntimeException('This advertisement requires KYC verification.');
             }
@@ -188,6 +245,10 @@ class P2PService
             if (!in_array($paymentMethod, $ad->payment_methods ?? [], true)) {
                 throw new RuntimeException('Selected payment method is not supported by this advertisement.');
             }
+            $country = isset($ad->region) && preg_match('/^[A-Za-z]{2,3}$/', (string) $ad->region) === 1
+                ? (string) $ad->region
+                : $this->paymentMethodRegistry->countryForCurrency((string) $ad->fiat_currency);
+            $this->paymentMethodRegistry->assertActive($paymentMethod, 'p2p', (string) $ad->fiat_currency, $country);
 
             $fiatAmount = (string) $payload['fiat_amount'];
             $this->guardUserRiskProfile($user, 'open_trade', $fiatAmount);
@@ -286,6 +347,23 @@ class P2PService
         }
 
         return $query->get()->map(fn (P2PTrade $trade) => $this->transformTrade($trade));
+    }
+
+    public function myTradesCursor(User $user, int $perPage, ?string $cursor = null, ?string $status = null): CursorPaginatorContract
+    {
+        $query = P2PTrade::query()
+            ->with(['ad.user', 'buyer', 'seller'])
+            ->where(function (Builder $builder) use ($user): void {
+                $builder->where('buyer_id', $user->id)->orWhere('seller_id', $user->id);
+            })
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+
+        if ($status) {
+            $query->where('status', $status);
+        }
+
+        return $query->cursorPaginate($perPage, ['*'], 'cursor', $cursor);
     }
 
     public function showTradeForUser(User $user, string $tradeUuid): array
@@ -708,6 +786,13 @@ class P2PService
             ->all();
 
         foreach ($paymentMethods as $paymentMethod) {
+            $this->paymentMethodRegistry->assertActive(
+                $paymentMethod,
+                'p2p',
+                $fiatCurrency,
+                $this->paymentMethodRegistry->countryForCurrency($fiatCurrency)
+            );
+
             if (!in_array($paymentMethod, $eligible, true)) {
                 throw new RuntimeException(sprintf('No eligible payment method is available for %s.', strtoupper($fiatCurrency)));
             }

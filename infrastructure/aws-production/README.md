@@ -22,6 +22,13 @@ The `m7g.large` is the only stable 8 GiB budget match. It is not a promise of
 safe commercial capacity: representative load testing and restore testing are
 mandatory before customer traffic.
 
+The existing Kubernetes manifests declare peak limits of roughly 19.5 vCPU and
+19.75 GiB, well above this single-host baseline. The Compose resource limits
+are intentionally capped to fit the budget, so this is not evidence that the
+full existing workload or any customer count is supported. Keep customer
+traffic, financial workers, custody, and blockchain execution disabled until
+production-shaped load, restore, and feature-level safety tests pass.
+
 If a 16 GiB host is mandatory from day one, the approved budget cannot satisfy
 it through on-demand EC2 plus storage, IPv4, backups and monitoring. A one-year
 Savings Plan or capacity reservation must be quoted before approval. Do not use
@@ -120,12 +127,31 @@ prevent a host/AZ outage.
 
 1. GitHub Actions assumes a dedicated AWS IAM role through OIDC.
 2. CI builds ARM64 API and blockchain images.
-3. CI validates tests, dependency audits and container scans.
+3. CI validates tests, dependency audits and container scans; the production
+   workflow rescans all five exact image digests and blocks HIGH/CRITICAL
+   findings, including unfixed findings, before calling SSM.
 4. CI publishes immutable digests to existing or newly approved ECR repositories.
 5. An approved deployer pulls digests through ECR on the host.
 6. Docker Compose deploy validates migration, health and rollback state.
 7. Queue and scheduler services use explicit approval profiles.
 8. Blockchain financial execution remains disabled until a separate approval.
+
+Before enabling the manual production workflow, configure the GitHub
+`production` environment to allow only `main` and require an authorized reviewer.
+Set the repository variables `AWS_PRODUCTION_INSTANCE_ID`,
+`AWS_PRODUCTION_BACKUP_BUCKET`, `AWS_PRODUCTION_DEPLOY_ROLE_ARN`,
+`AWS_PRODUCTION_DEPLOYMENT_ROLE_ARN`, `AWS_PRODUCTION_POSTGRES_IMAGE`,
+`AWS_PRODUCTION_REDIS_IMAGE`, and `AWS_PRODUCTION_NGINX_IMAGE`. The three
+service image values must be reviewed, scanned, and pinned by SHA-256 digest.
+Keep the environment variable `DEPLOY_PRODUCTION` unset or `false` until a
+separate production approval authorizes deployment. The protected host must
+already have the mode-600 environment file populated from SSM, the reviewed
+Cloudflare proxy ranges (set `TRUSTED_PROXIES` in the approved local secret
+source before provisioning), and origin TLS files. Workflow dispatch does not
+provision AWS resources, configure those protections, or enable financial
+operations. Secret provisioning requires an existing approved customer-managed
+KMS key ARN in `SSM_KMS_KEY_ID` and the matching scoped instance-role policy;
+the template does not create that key.
 
 No static AWS access key is stored in GitHub or on the host. The deployment
 role is limited to the ECR repositories and the approved SSM parameters. No

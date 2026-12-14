@@ -1,14 +1,7 @@
 /**
  * ResponsiveMarketPage.jsx
  * 
- * Responsive wrapper for the market/crypto markets pages.
- * This component wraps the existing Market component with the responsive layout system.
- * 
- * Demonstrates:
- * - Responsive navigation integration
- * - Adaptive content area sizing
- * - Proper safe area handling
- * - Mobile-first layout patterns
+ * Uses the Market screen directly on mobile and the desktop shell on larger screens.
  */
 
 import React, { useCallback } from 'react';
@@ -34,6 +27,7 @@ import '../../styles/layouts.css';
  * @prop {Function} onNotificationOpen - Notification callback
  * @prop {boolean} showAiQuickLaunch - Show AI assistant button
  * @prop {Function} onAiAssistantOpen - AI assistant callback
+ * @prop {Function} onOpenAssets - Assets navigation callback
  * @prop {...props} MarketComponent props - All props for the Market component
  */
 function ResponsiveMarketPage({
@@ -53,12 +47,13 @@ function ResponsiveMarketPage({
   onOpenFutures,
   onOpenP2P,
   onOpenCrypto,
+  onOpenAssets,
   ...marketProps
 }) {
   const { isMobile } = useResponsive();
 
-  const handleNavigateToTrade = useCallback(() => {
-    onOpenTrade?.();
+  const handleNavigateToTrade = useCallback((pair, side) => {
+    onOpenTrade?.(pair, side);
   }, [onOpenTrade]);
 
   const handleNavigateToFutures = useCallback(() => {
@@ -72,6 +67,21 @@ function ResponsiveMarketPage({
   const handleNavigateToCrypto = useCallback(() => {
     onOpenCrypto?.();
   }, [onOpenCrypto]);
+
+  const marketPage = MarketComponent ? (
+    <MarketComponent
+      {...marketProps}
+      user={user}
+      onOpenTrade={handleNavigateToTrade}
+      onOpenFutures={handleNavigateToFutures}
+      onOpenP2P={handleNavigateToP2P}
+      onOpenCrypto={handleNavigateToCrypto}
+      onOpenAssets={onOpenAssets}
+      onBack={onBack}
+    />
+  ) : null;
+
+  if (isMobile) return marketPage;
 
   return (
     <AppShell
@@ -145,16 +155,7 @@ function ResponsiveMarketPage({
 
         {/* Main content */}
         <div className={`${isMobile ? '' : 'max-w-content'}`}>
-          {MarketComponent && (
-            <MarketComponent
-              {...marketProps}
-              onOpenTrade={handleNavigateToTrade}
-              onOpenFutures={handleNavigateToFutures}
-              onOpenP2P={handleNavigateToP2P}
-              onOpenCrypto={handleNavigateToCrypto}
-              onBack={onBack}
-            />
-          )}
+          {marketPage}
         </div>
       </PageContainer>
     </AppShell>

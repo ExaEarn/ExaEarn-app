@@ -32,4 +32,7 @@ return [
         'channel' => env('TRADE_STREAM_CHANNEL', 'exaearn.market.stream'),
         'fallback_to_http' => filter_var(env('TRADE_STREAM_FALLBACK_TO_HTTP', true), FILTER_VALIDATE_BOOL),
     ],
+    'market_data' => [
+        'provider_timeout_seconds' => env('MARKET_DATA_PROVIDER_TIMEOUT_SECONDS', 15),
+    ],
 ];

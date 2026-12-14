@@ -23,6 +23,7 @@ condition = "AND"
 regexTarget = "line"
 commits = [
   '''b2766e32831d7987a519c81605e1aa8733c3d49b''',
+  '''0e68dc1ddc8838b92de10a2de63073fa96cd9f7d''',
   '''941fb4080e9b1113e646a377aca2ec5f0be0a367''',
   '''0b50919d050c724a630d282ab7c19395b0ee178b''',
   '''647d4096adf789d6cfb599c8e2257f4d53760aa7''',
@@ -42,11 +43,26 @@ paths = [
 regexes = ['''(?i)(Idempotency-Key|idempotency_key|idempotencyKey|\$idempotencyKey)''']
 
 [[allowlists]]
+description = "A historical, private-scalar-one EC key is a deterministic attestation test fixture."
+targetRules = ["private-key"]
+condition = "AND"
+regexTarget = "line"
+commits = [
+  '''e59b2c572d348af3653cc79d2e031182f889fb50''',
+  '''0e68dc1ddc8838b92de10a2de63073fa96cd9f7d'''
+]
+paths = ['''backend/api-gateway/tests/Unit/KeyBoundOfflineDeviceAttestationVerifierTest\.php$''']
+regexes = ['''-----BEGIN EC PRIVATE KEY-----''']
+
+[[allowlists]]
 description = "Twilio OAuth client ID is a public identifier, not a client secret."
 targetRules = ["generic-api-key"]
 condition = "AND"
 regexTarget = "line"
-commits = ['''b2766e32831d7987a519c81605e1aa8733c3d49b''']
+commits = [
+  '''b2766e32831d7987a519c81605e1aa8733c3d49b''',
+  '''0e68dc1ddc8838b92de10a2de63073fa96cd9f7d'''
+]
 paths = ['''.env\.example$''']
 regexes = ['''TWILIO_OAUTH_CLIENT_ID[ \t]*=[ \t]*[A-Za-z0-9_-]{34}''']
 

@@ -15,6 +15,35 @@ use RuntimeException;
 
 class ExaPayMerchantController extends Controller
 {
+    public function publicCapabilities(): JsonResponse
+    {
+        $offlineEnabled = (bool) config('exapay_offline.enabled', false);
+        $offlineRedemption = (bool) config('exapay_offline.redemption_enabled', false);
+
+        return response()->json([
+            'data' => [
+                'features' => [
+                    ['id' => 'send_receive', 'status' => 'simulation', 'label' => 'Send & Receive'],
+                    ['id' => 'scan_pay', 'status' => 'simulation', 'label' => 'Scan & Pay'],
+                    ['id' => 'merchant_payments', 'status' => 'sandbox', 'label' => 'Merchant Payments'],
+                    ['id' => 'bill_payments', 'status' => 'available', 'label' => 'Bill Payments'],
+                    ['id' => 'offline_payments', 'status' => $offlineEnabled ? 'beta' : 'unavailable', 'label' => 'Offline Payments'],
+                ],
+                'merchant' => [
+                    'application' => 'available',
+                    'sandbox_checkout' => 'available',
+                    'production_readiness' => 'requires_kyb_and_provider',
+                ],
+                'offline' => [
+                    'enabled' => $offlineEnabled,
+                    'redemption_enabled' => $offlineRedemption,
+                    'environment' => 'simulation',
+                ],
+                'assets' => ['USDT', 'USDC'],
+            ],
+        ]);
+    }
+
     public function apply(Request $request, ExaPayMerchantService $service): JsonResponse
     {
         $payload = $request->validate([

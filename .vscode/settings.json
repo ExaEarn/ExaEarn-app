@@ -1,0 +1,37 @@
+{
+    "typescript.tsdk": "node_modules/typescript/lib",
+    "typescript.enablePromptUseWorkspaceTsdk": true,
+    "tailwindCSS.lint.suggestCanonicalClasses": "ignore",
+    "tailwindCSS.experimental.configFile": {
+        "apps/web/src/styles/index.css": "apps/web/src/**",
+        "apps/admin/src/styles/index.css": "apps/admin/src/**"
+    },
+    "files.watcherExclude": {
+        "**/.git/objects/**": true,
+        "**/.git/subtree-cache/**": true,
+        "**/node_modules/**": true,
+        "**/vendor/**": true,
+        "**/.publish/**": true,
+        "**/.postgres-data/**": true,
+        "**/.codex/**": true,
+        "**/.tools/**": true,
+        "**/.edge-shot-preview/**": true,
+        "**/logs/**": true
+    },
+    "search.exclude": {
+        "**/node_modules/**": true,
+        "**/vendor/**": true,
+        "**/.publish/**": true,
+        "**/.postgres-data/**": true,
+        "**/.codex/**": true,
+        "**/.tools/**": true,
+        "**/.edge-shot-preview/**": true,
+        "**/logs/**": true
+    },
+    "files.exclude": {
+        "**/.publish": true,
+        "**/.postgres-data": true,
+        "**/.codex": true,
+        "**/.edge-shot-preview": true
+    }
+}

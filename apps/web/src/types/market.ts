@@ -11,6 +11,7 @@
   high24h?: number;
   low24h?: number;
   status?: string;
+  can_trade?: boolean;
   source?: string;
   synced_at?: string;
   price_precision?: number | string;

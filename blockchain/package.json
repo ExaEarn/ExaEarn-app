@@ -4,8 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "compile": "hardhat compile",
-    "test": "hardhat test",
-    "deploy:sepolia": "hardhat run scripts/deploy.js --network sepolia"
+    "compile": "pnpm --dir ../backend/services/blockchain-service run contracts:compile",
+    "test": "pnpm --dir ../backend/services/blockchain-service run contracts:test",
+    "deploy:sepolia": "pnpm --dir ../backend/services/blockchain-service run contracts:deploy:sepolia"
   }
 }

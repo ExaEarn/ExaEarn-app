@@ -7,7 +7,11 @@ export type ContractCallInput = {
 };
 
 export async function sendTransaction({ contract, method, params = [] }: ContractCallInput) {
-  const tx = await contract[method](...params);
+  const writeMethods = new Set(['enterLottery', 'drawLottery', 'mintFinancialNft']);
+  if (!writeMethods.has(method)) {
+    throw new Error(`Contract method is not allowed: ${method}`);
+  }
+  const tx = await contract.getFunction(method)(...params);
 
   return {
     txHash: tx.hash,
@@ -16,7 +20,11 @@ export async function sendTransaction({ contract, method, params = [] }: Contrac
 }
 
 export async function callContract({ contract, method, params = [] }: ContractCallInput) {
-  return contract[method](...params);
+  const readMethods = new Set(['lotteryRounds', 'getLotteryPlayers', 'ownerOf', 'tokenURI']);
+  if (!readMethods.has(method)) {
+    throw new Error(`Contract method is not allowed: ${method}`);
+  }
+  return contract.getFunction(method)(...params);
 }
 
 export async function getTransactionStatus(provider: ethers.Provider, txHash: string) {
