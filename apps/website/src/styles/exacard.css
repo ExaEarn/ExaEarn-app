@@ -1,0 +1,125 @@
+.exacard-page { --card-bg:#0b1220; --card-surface:#151f30; --card-input:#0b1220; --card-gold:#e8b94f; --card-muted:#a6b3c6; --card-service:#6f8faf; --card-border:#253247; width:100%; background:var(--card-bg); color:#fff; }
+.exacard-page button,.exacard-page input,.exacard-page select { font:inherit; }
+.exacard-page button { color:inherit; }
+.exacard-product-nav { width:min(calc(100% - 40px),1280px); min-height:48px; margin:0 auto; display:flex; align-items:stretch; gap:28px; overflow-x:auto; border-bottom:1px solid var(--card-border); scrollbar-width:none; }
+.exacard-product-nav button { position:relative; min-height:48px; padding:0; flex:0 0 auto; border:0; background:transparent; color:var(--card-muted); font-size:11px; font-weight:750; white-space:nowrap; cursor:pointer; }
+.exacard-product-nav button.active { color:var(--card-gold); }
+.exacard-product-nav button.active::after { position:absolute; right:0; bottom:-1px; left:0; height:2px; background:var(--card-gold); content:""; }
+.exacard-hero { width:min(calc(100% - 40px),1280px); min-height:410px; margin:0 auto; padding:52px 0 42px; display:grid; grid-template-columns:1.1fr .9fr; align-items:center; gap:64px; }
+.exacard-hero > div:first-child > span { display:block; margin-bottom:10px; color:var(--card-gold); font-size:10px; font-weight:850; letter-spacing:.15em; }
+.exacard-hero h1 { margin:0 0 14px; font-size:clamp(38px,5vw,58px); line-height:1.04; letter-spacing:-.035em; }
+.exacard-hero p { max-width:620px; margin:0; color:var(--card-muted); font-size:14px; }
+.exacard-hero > div:first-child > div { margin-top:24px; display:flex; gap:9px; }
+.exacard-hero > div:first-child > div a,.exacard-hero > div:first-child > div button { min-height:44px; padding:0 16px; display:inline-flex; align-items:center; gap:7px; border:1px solid var(--card-border); border-radius:7px; background:transparent; color:#dce5ef; font-size:11px; font-weight:800; cursor:pointer; }
+.exacard-hero > div:first-child > div a:first-child { border-color:var(--card-gold); background:var(--card-gold); color:#15110a; }
+.exacard-hero-art { position:relative; min-height:300px; }
+.exacard-artwork { position:relative; width:270px; height:170px; overflow:hidden; border:1px solid #6f8faf; border-radius:12px; background:#192536; box-shadow:0 24px 58px rgba(0,0,0,.38); }
+.exacard-artwork.is-physical { position:absolute; right:4%; bottom:2%; z-index:2; border-color:var(--card-gold); background:#090e18; transform:rotate(-8deg); }
+.exacard-artwork.is-virtual { position:absolute; top:8%; left:8%; z-index:1; transform:rotate(11deg); }
+.exacard-artwork.is-virtual-preview { position:relative; top:auto; left:auto; width:100%; max-width:360px; height:210px; transform:none; }
+.exacard-artwork-brand { position:absolute; top:22px; left:20px; color:var(--card-gold); font-size:18px; font-weight:850; }
+.exacard-artwork.is-virtual .exacard-artwork-brand { color:#fff; }
+.exacard-artwork-number { position:absolute; bottom:48px; left:20px; color:#d7dbe2; font-size:12px; letter-spacing:.16em; }
+.exacard-artwork-type { position:absolute; right:18px; bottom:18px; color:var(--card-gold); font-size:9px; letter-spacing:.15em; }
+.exacard-artwork.is-virtual .exacard-artwork-type { color:#a6b3c6; }
+.exacard-chip { position:absolute; top:62px; left:20px; width:34px; height:26px; display:grid; grid-template-columns:1fr 1fr; border:1px solid #806b45; border-radius:4px; background:#bfa36a; }
+.exacard-chip i { border-right:1px solid #806b45; }
+.exacard-artwork-line { position:absolute; width:280px; height:1px; background:rgba(232,185,79,.17); transform:rotate(-45deg); transform-origin:left; }
+.exacard-artwork.is-virtual .exacard-artwork-line { background:rgba(111,143,175,.25); }
+.line-one { top:0; left:130px; }.line-two { top:30px; left:150px; }.line-three { top:60px; left:170px; }
+.exacard-feature-grid { width:min(calc(100% - 40px),1280px); margin:0 auto; padding:22px 0 58px; display:grid; grid-template-columns:repeat(3,1fr); gap:12px; border-top:1px solid var(--card-border); }
+.exacard-feature-grid article { min-height:108px; padding:16px; border:1px solid var(--card-border); border-radius:9px; background:#111a28; }
+.exacard-feature-grid article > span { width:34px; height:34px; display:grid; place-items:center; border:1px solid #34506c; border-radius:7px; color:var(--card-service); }
+.exacard-feature-grid h3 { margin:11px 0 5px; font-size:12px; }
+.exacard-feature-grid p { margin:0; color:var(--card-muted); font-size:9px; line-height:1.55; }
+.exacard-products,.exacard-comparison,.exacard-control,.exacard-lifestyle,.exacard-wallet,.exacard-fees,.exacard-country,.exacard-steps,.exacard-security,.exacard-faq,.exacard-final { width:min(calc(100% - 40px),1280px); margin:0 auto; }
+.exacard-products,.exacard-comparison,.exacard-control,.exacard-lifestyle,.exacard-wallet,.exacard-fees,.exacard-country,.exacard-steps,.exacard-security,.exacard-faq { padding-top:72px; }
+.exacard-section-heading { max-width:680px; margin-bottom:24px; }
+.exacard-section-heading > span { display:block; margin-bottom:8px; color:var(--card-gold); font-size:9px; font-weight:850; letter-spacing:.14em; }
+.exacard-section-heading h2 { margin:0 0 9px; font-size:clamp(24px,3vw,34px); }
+.exacard-section-heading p { margin:0; color:var(--card-muted); font-size:11px; }
+.exacard-product-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.exacard-product-grid article { min-height:430px; padding:18px; display:flex; flex-direction:column; border:1px solid var(--card-border); border-radius:10px; background:var(--card-surface); }
+.exacard-product-grid article > div:first-of-type { margin-top:18px; }
+.exacard-product-grid article > div:first-of-type span { color:var(--card-gold); font-size:9px; font-weight:850; letter-spacing:.12em; }
+.exacard-product-grid h3 { margin:7px 0 7px; font-size:17px; }
+.exacard-product-grid p { margin:0; color:var(--card-muted); font-size:10px; }
+.exacard-product-grid small { margin-top:14px; color:#d5a757; font-size:9px; }
+.exacard-product-grid small.is-available { color:#65d28d; }
+.exacard-product-grid a,.exacard-product-grid button { min-height:42px; margin-top:auto; display:flex; align-items:center; justify-content:center; gap:6px; border:1px solid var(--card-gold); border-radius:7px; background:var(--card-gold); color:#15110a; font-size:10px; font-weight:850; }
+.exacard-product-grid button:disabled { border-color:var(--card-border); background:#111a28; color:var(--card-muted); cursor:not-allowed; }
+.exacard-skeleton { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.exacard-skeleton i { height:430px; border-radius:10px; background:linear-gradient(90deg,#111a28,#1a2638,#111a28); background-size:200% 100%; animation:exacard-shimmer 1.2s infinite; }
+@keyframes exacard-shimmer { to { background-position:-200% 0; } }
+.exacard-state-error { margin-bottom:12px; padding:10px; border:1px solid #724b32; border-radius:7px; color:#e7bd72; font-size:10px; }
+.exacard-comparison-table { border:1px solid var(--card-border); border-radius:9px; overflow:hidden; background:#111a28; }
+.exacard-comparison-table > div { min-height:48px; padding:0 14px; display:grid; grid-template-columns:1.2fr 1fr 1fr; align-items:center; gap:12px; border-bottom:1px solid rgba(37,50,71,.72); font-size:9px; }
+.exacard-comparison-table > div:first-child { min-height:38px; color:var(--card-muted); }
+.exacard-comparison-table > div:last-child { border-bottom:0; }
+.exacard-comparison-table strong { font-size:10px; }
+.exacard-comparison-table span { color:#d7dfe9; }
+.exacard-control > div:last-child { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.exacard-control-preview { padding:18px; border:1px solid var(--card-border); border-radius:10px; background:var(--card-surface); }
+.exacard-control-preview > div:nth-child(2) { margin-top:16px; display:grid; gap:4px; }
+.exacard-control-preview > div:nth-child(2) span { color:var(--card-muted); font-size:9px; }
+.exacard-control-preview > div:nth-child(2) strong { font-size:16px; }
+.exacard-control-preview > div:last-child { margin-top:14px; display:flex; gap:8px; }
+.exacard-control-preview button { min-height:34px; padding:0 10px; border:1px solid var(--card-border); border-radius:6px; background:#111a28; color:#dce5ef; font-size:9px; }
+.exacard-control-list { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.exacard-control-list article { min-height:74px; padding:13px; display:flex; align-items:flex-start; gap:9px; border:1px solid var(--card-border); border-radius:8px; background:#111a28; }
+.exacard-control-list svg { flex:0 0 auto; color:var(--card-service); }
+.exacard-control-list span { display:grid; gap:4px; }
+.exacard-control-list strong { font-size:10px; }
+.exacard-control-list small { color:var(--card-muted); font-size:8px; }
+.exacard-lifestyle > div:last-child { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+.exacard-lifestyle article { min-height:136px; padding:16px; border:1px solid var(--card-border); border-radius:9px; background:#111a28; }
+.exacard-lifestyle article > span { width:34px; height:34px; display:grid; place-items:center; border:1px solid #34506c; border-radius:7px; color:var(--card-service); }
+.exacard-lifestyle h3 { margin:12px 0 6px; font-size:12px; }
+.exacard-lifestyle p { margin:0; color:var(--card-muted); font-size:9px; line-height:1.55; }
+.exacard-wallet .exacard-flow { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+.exacard-flow span { min-height:74px; padding:12px; display:flex; align-items:center; gap:7px; border:1px solid var(--card-border); border-radius:8px; background:#111a28; color:var(--card-service); }
+.exacard-flow strong { color:#dce5ef; font-size:10px; }
+.exacard-flow svg:last-child { margin-left:auto; color:var(--card-gold); }
+.exacard-wallet > p { margin:12px 0 0; color:var(--card-muted); font-size:9px; }
+.exacard-fee-table { border:1px solid var(--card-border); border-radius:9px; overflow:hidden; background:#111a28; }
+.exacard-fee-table > div { min-height:46px; padding:0 14px; display:grid; grid-template-columns:1.2fr 1fr 1fr; align-items:center; gap:12px; border-bottom:1px solid rgba(37,50,71,.72); font-size:9px; }
+.exacard-fee-table > div:first-child { min-height:38px; color:var(--card-muted); }
+.exacard-fee-table > div:last-child { border-bottom:0; }
+.exacard-fee-table strong { font-size:10px; }
+.exacard-country label { display:grid; gap:6px; max-width:260px; }
+.exacard-country label span { color:var(--card-muted); font-size:9px; }
+.exacard-country select { min-height:40px; padding:0 10px; border:1px solid var(--card-border); border-radius:7px; background:var(--card-input); color:#fff; font-size:10px; }
+.exacard-country > div:last-child { margin-top:12px; padding:14px; border:1px solid var(--card-border); border-radius:8px; background:#111a28; }
+.exacard-country > div:last-child strong { font-size:14px; }
+.exacard-country > div:last-child p { margin:6px 0; color:var(--card-muted); font-size:9px; }
+.exacard-country > div:last-child small { color:var(--card-gold); font-size:8px; }
+.exacard-steps > div:last-child { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+.exacard-steps article { padding:17px; border:1px solid var(--card-border); border-radius:9px; background:#111a28; }
+.exacard-steps article > span { color:var(--card-gold); font-size:10px; font-weight:850; }
+.exacard-steps h3 { margin:12px 0 7px; font-size:12px; }
+.exacard-steps p { margin:0; color:var(--card-muted); font-size:9px; line-height:1.55; }
+.exacard-security > div:last-child { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.exacard-security article { min-height:74px; padding:13px; display:flex; align-items:flex-start; gap:9px; border:1px solid var(--card-border); border-radius:8px; background:#111a28; }
+.exacard-security svg { flex:0 0 auto; color:var(--card-service); }
+.exacard-security span { display:grid; gap:4px; }
+.exacard-security strong { font-size:10px; }
+.exacard-security small { color:var(--card-muted); font-size:8px; }
+.exacard-faq > div:last-child { border-top:1px solid var(--card-border); }
+.exacard-faq details { border-bottom:1px solid var(--card-border); }
+.exacard-faq summary { min-height:52px; display:flex; align-items:center; justify-content:space-between; gap:12px; list-style:none; cursor:pointer; font-size:11px; font-weight:750; }
+.exacard-faq summary::-webkit-details-marker { display:none; }
+.exacard-faq details[open] summary svg { transform:rotate(180deg); }
+.exacard-faq p { margin:-3px 0 14px; color:var(--card-muted); font-size:9px; line-height:1.55; }
+.exacard-final { margin-top:70px; padding:28px; display:flex; align-items:center; justify-content:space-between; gap:24px; border:1px solid var(--card-border); border-radius:10px; background:#111a28; }
+.exacard-final > div:first-child > span { color:var(--card-gold); font-size:9px; font-weight:850; letter-spacing:.14em; }
+.exacard-final h2 { margin:8px 0 7px; font-size:clamp(22px,3vw,31px); }
+.exacard-final p { margin:0; color:var(--card-muted); font-size:10px; }
+.exacard-final > div:last-child { display:flex; gap:8px; }
+.exacard-final a { min-height:44px; padding:0 15px; display:inline-flex; align-items:center; gap:7px; border:1px solid var(--card-border); border-radius:7px; color:#dce5ef; font-size:10px; font-weight:800; }
+.exacard-final a:first-child { border-color:var(--card-gold); background:var(--card-gold); color:#15110a; }
+.exacard-refresh { margin:14px auto 0; padding:7px 10px; display:flex; align-items:center; gap:6px; border:1px solid var(--card-border); border-radius:7px; background:#111a28; color:var(--card-muted); font-size:9px; cursor:pointer; }
+.exacard-refresh:disabled { opacity:.55; cursor:wait; }
+.is-spinning { animation:exacard-spin .8s linear infinite; }
+@keyframes exacard-spin { to { transform:rotate(360deg); } }
+@media(max-width:900px){.exacard-hero{grid-template-columns:1fr;gap:24px}.exacard-hero-art{max-width:520px;width:100%}.exacard-product-grid,.exacard-control>div:last-child{grid-template-columns:1fr}.exacard-lifestyle>div:last-child{grid-template-columns:1fr 1fr}.exacard-wallet .exacard-flow{grid-template-columns:1fr 1fr}.exacard-steps>div:last-child{grid-template-columns:1fr 1fr}.exacard-security>div:last-child{grid-template-columns:1fr 1fr}}
+@media(max-width:620px){.exacard-product-nav,.exacard-hero,.exacard-feature-grid,.exacard-products,.exacard-comparison,.exacard-control,.exacard-lifestyle,.exacard-wallet,.exacard-fees,.exacard-country,.exacard-steps,.exacard-security,.exacard-faq,.exacard-final{width:calc(100% - 28px)}.exacard-product-nav{gap:20px}.exacard-hero{min-height:0;padding-top:34px}.exacard-hero h1{font-size:34px}.exacard-hero-art{min-height:260px}.exacard-artwork{width:235px;height:150px}.exacard-feature-grid,.exacard-lifestyle>div:last-child,.exacard-security>div:last-child{grid-template-columns:1fr}.exacard-product-grid,.exacard-skeleton{grid-template-columns:1fr}.exacard-comparison-table,.exacard-fee-table{overflow-x:auto}.exacard-comparison-table>div,.exacard-fee-table>div{min-width:620px}.exacard-control-list{grid-template-columns:1fr}.exacard-wallet .exacard-flow{grid-template-columns:1fr}.exacard-steps>div:last-child{grid-template-columns:1fr}.exacard-final{align-items:flex-start;flex-direction:column}.exacard-final>div:last-child{width:100%;flex-direction:column}.exacard-final a{justify-content:center}}

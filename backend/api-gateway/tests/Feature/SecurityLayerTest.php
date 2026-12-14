@@ -204,6 +204,22 @@ class SecurityLayerTest extends TestCase
         }
     }
 
+    public function test_security_middleware_rejects_missing_signature_when_required(): void
+    {
+        config()->set('security.api.signature_required', true);
+        config()->set('security.api.signature_secret', 'test-secret');
+
+        $request = Request::create('/api/admin/treasury/wallets', 'POST');
+        $middleware = app(SecurityMiddleware::class);
+
+        try {
+            $middleware->handle($request, fn () => response()->json(['ok' => true], 200));
+            $this->fail('Expected unsigned sensitive request to be rejected.');
+        } catch (HttpResponseException $e) {
+            $this->assertSame(403, $e->getResponse()->getStatusCode());
+        }
+    }
+
     public function test_security_middleware_enforces_sensitive_api_rate_limit(): void
     {
         config()->set('security.api.signature_required', false);

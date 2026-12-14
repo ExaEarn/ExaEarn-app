@@ -23,7 +23,7 @@ const handleSseMessage = (event) => {
   }
 };
 
-export const initializeWebSocket = (baseUrl) => {
+export const initializeWebSocket = (baseUrl, authenticatedUserId = null) => {
   const nodeBaseUrl = getNodeServiceUrl();
 
   if (isLocalApiPreview()) {
@@ -47,9 +47,7 @@ export const initializeWebSocket = (baseUrl) => {
 
     socket.on('connect', () => {
       try {
-        const raw = localStorage.getItem('exaearn_auth_user');
-        const parsed = raw ? JSON.parse(raw) : null;
-        const userId = Number(parsed?.id || parsed?.user?.id);
+        const userId = Number(authenticatedUserId);
 
         if (Number.isFinite(userId) && userId > 0) {
           socket.emit('subscribe:user', { user_id: userId });
@@ -129,12 +127,12 @@ export const useWebSocketEvent = (eventName, callback) => {
   }, [eventName, callback]);
 };
 
-export const useWebSocketConnection = (baseUrl) => {
+export const useWebSocketConnection = (baseUrl, authenticatedUserId = null) => {
   useEffect(() => {
-    initializeWebSocket(baseUrl);
+    initializeWebSocket(baseUrl, authenticatedUserId);
 
     return () => {
       closeWebSocket();
     };
-  }, [baseUrl]);
+  }, [baseUrl, authenticatedUserId]);
 };

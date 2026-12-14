@@ -16,11 +16,11 @@ class InstitutionalRealtimeService
         return DB::transaction(function () use ($eventType, $payload, $stream, $userId): DeveloperRealtimeEvent {
             User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
 
-            $last = DeveloperRealtimeEvent::query()
+            $sequence = app(RealtimeSequenceService::class)->next("institutional:{$userId}:{$stream}", fn (): int => (int) DeveloperRealtimeEvent::query()
                 ->whereNull('project_id')
                 ->where('user_id', $userId)
                 ->where('stream', $stream)
-                ->max('sequence');
+                ->max('sequence'));
 
             return DeveloperRealtimeEvent::query()->create([
                 'event_id' => (string) Str::uuid(),
@@ -28,7 +28,7 @@ class InstitutionalRealtimeService
                 'project_id' => null,
                 'environment' => app()->environment('production') ? 'production' : 'sandbox',
                 'stream' => $stream,
-                'sequence' => ((int) $last) + 1,
+                'sequence' => $sequence,
                 'event_type' => $eventType,
                 'payload' => $payload,
                 'created_at' => now(),

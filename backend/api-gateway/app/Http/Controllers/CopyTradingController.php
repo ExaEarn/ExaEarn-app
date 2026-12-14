@@ -7,9 +7,11 @@ namespace App\Http\Controllers;
 use App\Models\CopyOrder;
 use App\Models\CopyStrategyPosition;
 use App\Models\CopyRelationship;
+use App\Models\CopyTerm;
 use App\Models\Trader;
 use App\Services\CopyRealtimeService;
 use App\Services\CopyTradingService;
+use App\Services\CopyPublicModeService;
 use App\Services\PublicCopyTradingEligibilityService;
 use App\Services\PublicCopyTradingService;
 use Illuminate\Http\JsonResponse;
@@ -20,6 +22,72 @@ class CopyTradingController extends Controller
 {
     public function __construct(private readonly CopyTradingService $copyTrading)
     {
+    }
+
+    public function publicLeaders(Request $request, CopyPublicModeService $mode): JsonResponse
+    {
+        if (!$mode->isPubliclyUsable()) {
+            return response()->json([
+                'message' => 'Copy Trading public discovery is not enabled.',
+                'data' => [],
+            ], 503);
+        }
+
+        $category = (string) $request->query('category', 'top');
+        $product = strtolower((string) $request->query('product', 'all'));
+        $query = Trader::query()
+            ->where('is_master_trader', true)
+            ->where('status', 'active')
+            ->whereNotNull('approved_at');
+        if ($product !== 'all') {
+            $query->whereJsonContains('supported_products', $product);
+        }
+
+        match ($category) {
+            'low_risk' => $query->orderBy('risk_score')->orderByDesc('performance_score'),
+            'most_copied' => $query->orderByDesc('followers_count'),
+            'trending' => $query->orderByDesc('copy_aum')->orderByDesc('performance_score'),
+            'new' => $query->latest('approved_at'),
+            default => $query->orderByDesc('performance_score')->orderBy('risk_score'),
+        };
+
+        $rows = $query->paginate((int) $request->query('per_page', 20));
+        $rows->getCollection()->transform(fn (Trader $trader): array => $this->publicTraderPayload($trader));
+
+        return response()->json(['data' => $rows]);
+    }
+
+    public function publicLeader(int $id, CopyPublicModeService $mode): JsonResponse
+    {
+        if (!$mode->isPubliclyUsable()) {
+            return response()->json(['message' => 'Copy Trading public discovery is not enabled.'], 503);
+        }
+
+        $trader = Trader::query()
+            ->where('is_master_trader', true)
+            ->where('status', 'active')
+            ->whereNotNull('approved_at')
+            ->findOrFail($id);
+
+        return response()->json(['data' => $this->publicTraderPayload($trader)]);
+    }
+
+    private function publicTraderPayload(Trader $trader): array
+    {
+        return [
+            'id' => $trader->id,
+            'lead_trader_uuid' => $trader->lead_trader_uuid,
+            'display_name' => $trader->display_name,
+            'bio' => $trader->bio,
+            'status' => $trader->status,
+            'supported_products' => $trader->supported_products ?? [],
+            'performance_score' => $trader->performance_score,
+            'risk_score' => $trader->risk_score,
+            'followers_count' => $trader->followers_count,
+            'copy_aum' => $trader->copy_aum,
+            'profit_share_rate' => $trader->profit_share_rate,
+            'approved_at' => $trader->approved_at?->toISOString(),
+        ];
     }
 
     public function leaders(Request $request): JsonResponse
@@ -55,22 +123,44 @@ class CopyTradingController extends Controller
             'trader_id' => ['required', 'integer', 'exists:traders,id'],
             'amount_allocated' => ['required', 'numeric', 'gt:0'],
             'risk_level' => ['nullable', 'string', 'in:low,medium,high'],
-            'product_scope' => ['nullable', 'string', 'in:spot,futures,all'],
-            'copy_mode' => ['nullable', 'string', 'in:fixed_amount,proportional,fixed_ratio'],
-            'fixed_amount_per_trade' => ['nullable', 'numeric', 'gt:0'],
-            'fixed_ratio' => ['nullable', 'numeric', 'gt:0'],
-            'max_amount_per_trade' => ['nullable', 'numeric', 'gt:0'],
-            'max_daily_loss' => ['nullable', 'numeric', 'gt:0'],
-            'max_drawdown' => ['nullable', 'numeric', 'gt:0'],
+            'product_scope' => ['required', 'string', 'in:spot,futures'],
+            'copy_mode' => ['required', 'string', 'in:fixed_amount'],
+            'fixed_amount_per_trade' => ['required', 'numeric', 'gt:0', 'lte:amount_allocated'],
+            'max_amount_per_trade' => ['nullable', 'numeric', 'gt:0', 'gte:fixed_amount_per_trade', 'lte:amount_allocated'],
+            'max_daily_loss' => ['prohibited'],
+            'max_drawdown' => ['prohibited'],
             'max_leverage' => ['nullable', 'integer', 'min:1', 'max:125'],
             'margin_preference' => ['nullable', 'string', 'in:isolated,cross,follow_lead'],
-            'allowed_symbols' => ['nullable', 'array'],
-            'country' => ['nullable', 'string', 'size:2'],
+            'allowed_symbols' => ['required', 'array', 'min:1', 'max:100'],
+            'allowed_symbols.*' => ['required', 'string', 'regex:/^[A-Za-z0-9]{2,30}$/'],
         ]);
+        $payload['allowed_symbols'] = array_values(array_unique(array_map('strtoupper', $payload['allowed_symbols'])));
 
         $eligibility = app(PublicCopyTradingEligibilityService::class)->evaluate($request->user(), $payload);
         if (!in_array($eligibility['status'], ['ALLOWED', 'ALLOWED_WITH_LIMITS'], true)) {
             return response()->json(['message' => 'Copy Trading is not available for this account.', 'eligibility' => $eligibility], 403);
+        }
+        $trader = Trader::query()
+            ->where('is_master_trader', true)
+            ->where('status', 'active')
+            ->findOrFail((int) $payload['trader_id']);
+        if (!in_array($payload['product_scope'], (array) $trader->supported_products, true)) {
+            return response()->json([
+                'code' => 'COPY_PRODUCT_NOT_SUPPORTED',
+                'message' => 'This lead trader does not support the selected product.',
+            ], 422);
+        }
+        if (($payload['product_scope'] ?? 'spot') === 'futures') {
+            $jurisdictionMaxLeverage = (int) data_get($eligibility, 'limits.jurisdiction_max_leverage', 0);
+            $requestedMaxLeverage = (int) ($payload['max_leverage'] ?? min((int) config('copy_trading.default_max_leverage', 3), $jurisdictionMaxLeverage));
+            if ($requestedMaxLeverage < 1 || $requestedMaxLeverage > $jurisdictionMaxLeverage) {
+                return response()->json([
+                    'code' => 'COPY_MAX_LEVERAGE_EXCEEDS_JURISDICTION_LIMIT',
+                    'message' => 'The requested leverage exceeds the jurisdiction limit.',
+                    'maximum_leverage' => $jurisdictionMaxLeverage,
+                ], 422);
+            }
+            $payload['max_leverage'] = $requestedMaxLeverage;
         }
 
         try {
@@ -151,11 +241,41 @@ class CopyTradingController extends Controller
     {
         $payload = $request->validate([
             'product_scope' => ['nullable', 'string', 'in:spot,futures,all'],
-            'country' => ['nullable', 'string', 'size:2'],
             'allowed_symbols' => ['nullable', 'array'],
         ]);
 
         return response()->json(['data' => $eligibility->evaluate($request->user(), $payload)]);
+    }
+
+    public function terms(Request $request): JsonResponse
+    {
+        $payload = $request->validate([
+            'product_scope' => ['nullable', 'string', 'in:spot,futures,all'],
+        ]);
+        $product = strtolower((string) ($payload['product_scope'] ?? 'spot'));
+        $types = ['copy_trading_terms', 'risk_disclosure'];
+
+        if (in_array($product, ['futures', 'all'], true)) {
+            $types[] = 'futures_copy_disclosure';
+        }
+        if (in_array(app(\App\Services\CopyPublicModeService::class)->flag('PROFIT_SHARE_PUBLIC'), ['LIMITED', 'ENABLED'], true)) {
+            $types[] = 'profit_share_terms';
+        }
+
+        $terms = collect($types)
+            ->map(fn (string $type): ?CopyTerm => CopyTerm::query()
+                ->where('type', $type)
+                ->where('status', 'ACTIVE')
+                ->latest('id')
+                ->first(['type', 'version', 'summary']))
+            ->filter()
+            ->values();
+
+        return response()->json(['data' => [
+            'product_scope' => $product,
+            'terms' => $terms,
+            'missing_types' => array_values(array_diff($types, $terms->pluck('type')->all())),
+        ]]);
     }
 
     public function acceptTerms(Request $request, PublicCopyTradingService $public): JsonResponse
@@ -172,13 +292,56 @@ class CopyTradingController extends Controller
     {
         $relationship = CopyRelationship::query()->where('follower_id', $request->user()->id)->findOrFail($id);
         $payload = $request->validate([
-            'max_amount_per_trade' => ['nullable', 'numeric', 'gt:0'],
-            'max_daily_loss' => ['nullable', 'numeric', 'gt:0'],
-            'max_drawdown' => ['nullable', 'numeric', 'gt:0'],
+            'max_amount_per_trade' => [
+                'nullable',
+                'numeric',
+                'gt:0',
+                'gte:' . ($relationship->fixed_amount_per_trade ?? '0'),
+                'lte:' . $relationship->amount_allocated,
+            ],
+            'max_daily_loss' => ['prohibited'],
+            'max_drawdown' => ['prohibited'],
             'max_leverage' => ['nullable', 'integer', 'min:1', 'max:125'],
-            'allowed_symbols' => ['nullable', 'array'],
+            'allowed_symbols' => ['sometimes', 'array', 'min:1', 'max:100'],
+            'allowed_symbols.*' => ['required', 'string', 'regex:/^[A-Za-z0-9]{2,30}$/'],
             'status' => ['nullable', 'string', 'in:active,paused'],
         ]);
+        if (array_key_exists('allowed_symbols', $payload)) {
+            $payload['allowed_symbols'] = array_values(array_unique(array_map('strtoupper', $payload['allowed_symbols'])));
+        }
+
+        if (
+            ($payload['status'] ?? null) === 'active'
+            || array_key_exists('max_leverage', $payload)
+            || array_key_exists('allowed_symbols', $payload)
+        ) {
+            $eligibility = app(PublicCopyTradingEligibilityService::class)->evaluate($request->user(), [
+                'product_scope' => $relationship->product_scope,
+                'allowed_symbols' => $payload['allowed_symbols'] ?? $relationship->allowed_symbols ?? [],
+            ]);
+            if (
+                (($payload['status'] ?? null) === 'active' || array_key_exists('allowed_symbols', $payload))
+                && !in_array($eligibility['status'], ['ALLOWED', 'ALLOWED_WITH_LIMITS'], true)
+            ) {
+                return response()->json([
+                    'message' => 'Copy Trading is not available for this account.',
+                    'eligibility' => $eligibility,
+                ], 403);
+            }
+            if ($relationship->product_scope === 'futures') {
+                $jurisdictionMaxLeverage = (int) data_get($eligibility, 'limits.jurisdiction_max_leverage', 0);
+                $requestedMaxLeverage = (int) ($payload['max_leverage'] ?? $relationship->max_leverage);
+                if ($requestedMaxLeverage < 1 || $requestedMaxLeverage > $jurisdictionMaxLeverage) {
+                    return response()->json([
+                        'code' => 'COPY_MAX_LEVERAGE_EXCEEDS_JURISDICTION_LIMIT',
+                        'message' => 'The configured leverage exceeds the jurisdiction limit.',
+                        'maximum_leverage' => $jurisdictionMaxLeverage,
+                        'eligibility' => $eligibility,
+                    ], 422);
+                }
+            }
+        }
+
         $relationship->fill($payload)->save();
 
         return response()->json(['data' => $relationship->fresh()]);

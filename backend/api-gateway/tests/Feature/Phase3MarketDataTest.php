@@ -14,6 +14,7 @@ use App\Services\Spot\SpotRealtimeSequenceService;
 use App\Services\TradeService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
@@ -32,7 +33,7 @@ class Phase3MarketDataTest extends TestCase
         Queue::fake([CalculateRewardJob::class]);
         Redis::shouldReceive('publish')->zeroOrMoreTimes();
         Http::fake([
-            'api.binance.com/api/v3/ticker/24hr*' => Http::response([
+            'api.binance.com/api/v3/ticker/24hr?symbol=*' => Http::response([
                 'lastPrice' => '101000.50',
                 'openPrice' => '100000.00',
                 'priceChange' => '1000.50',
@@ -73,6 +74,22 @@ class Phase3MarketDataTest extends TestCase
         $this->assertTrue($book['is_internal']);
         $this->assertSame('99000.00000000', $book['bids'][0]['price']);
         $this->assertSame('101000.00000000', $book['asks'][0]['price']);
+    }
+
+    public function test_tickers_fall_back_to_non_tradable_reference_catalogue_when_no_markets_are_active(): void
+    {
+        Market::query()->delete();
+        Http::fake([
+            'api.binance.com/api/v3/ticker/24hr' => Http::response([
+                ['symbol' => 'BTCUSDT', 'lastPrice' => '101000.00', 'quoteVolume' => '1000000'],
+                ['symbol' => 'ETHUSDT', 'lastPrice' => '3000.00', 'quoteVolume' => '500000'],
+            ]),
+        ]);
+
+        $response = $this->getJson('/api/v1/market/tickers')->assertOk();
+        $response->assertJsonPath('data.0.pair', 'BTC/USDT');
+        $response->assertJsonPath('data.0.status', 'REFERENCE_ONLY');
+        $response->assertJsonPath('data.0.can_trade', false);
     }
 
     public function test_recent_trades_ticker_and_candles_use_exaearn_executions(): void
@@ -117,6 +134,53 @@ class Phase3MarketDataTest extends TestCase
         $this->getJson('/api/v1/market/order-book/BTC-USDT')->assertOk()->assertJsonStructure(['data' => ['symbol', 'bids', 'asks', 'source']]);
         $this->getJson('/api/v1/market/trades/BTC-USDT')->assertOk();
         $this->getJson('/api/v1/market/klines/BTC-USDT?interval=1m')->assertOk();
+    }
+
+    public function test_public_buy_crypto_capabilities_and_indicative_quote_are_available(): void
+    {
+        Http::fake([
+            'open.er-api.com/v6/latest/NGN' => Http::response([
+                'rates' => ['USD' => '0.000731676'],
+            ]),
+        ]);
+
+        $this->getJson('/api/v1/buy-crypto/capabilities')
+            ->assertOk()
+            ->assertJsonPath('data.defaults.fiat_currency', 'NGN')
+            ->assertJsonPath('data.defaults.crypto_asset', 'USDT')
+            ->assertJsonPath('data.payment_methods.0.id', 'bank_transfer');
+
+        $this->postJson('/api/v1/buy-crypto/indicative', [
+            'from_currency' => 'NGN',
+            'to_currency' => 'USDT',
+            'amount' => '10000',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.from_currency', 'NGN')
+            ->assertJsonPath('data.to_currency', 'USDT')
+            ->assertJsonPath('data.indicative', true)
+            ->assertJsonStructure(['data' => ['rate', 'receive_amount', 'fee', 'capacity']]);
+    }
+
+    public function test_reference_ticker_catalogue_is_public_and_never_advertises_tradeability(): void
+    {
+        Cache::forget('market.reference-tickers.v1');
+        Http::fake([
+            'api.binance.com/api/v3/ticker/24hr' => Http::response([
+                ['symbol' => 'BTCUSDT', 'lastPrice' => '100000', 'priceChangePercent' => '1.5', 'quoteVolume' => '9000000'],
+                ['symbol' => 'DOGEUSDT', 'lastPrice' => '0.2', 'priceChangePercent' => '-2', 'quoteVolume' => '4000000'],
+                ['symbol' => 'BTCFDUSD', 'lastPrice' => '100100', 'priceChangePercent' => '1', 'quoteVolume' => '2000000'],
+            ]),
+        ]);
+
+        $this->getJson('/api/v1/market/reference-tickers')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.symbol', 'BTC/USDT')
+            ->assertJsonPath('data.0.can_trade', false)
+            ->assertJsonPath('data.0.source_type', 'reference')
+            ->assertJsonPath('data.1.symbol', 'DOGE/USDT')
+            ->assertJsonPath('data.1.price_change_percent', '-2');
     }
 
     public function test_exchange_aggregator_compatible_market_aliases_are_public(): void

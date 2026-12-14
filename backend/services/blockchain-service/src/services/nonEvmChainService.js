@@ -41,6 +41,10 @@ class NonEvmChainService {
   async broadcastWithdrawal({ network, toAddress, amount }) {
     const normalized = this.normalizeNetwork(network);
 
+    if (String(config.nodeEnv).toLowerCase() === 'production') {
+      throw new Error('In-process production signing is prohibited; use the isolated custody signing gateway.');
+    }
+
     switch (normalized) {
       case 'xrpl':
         return this.broadcastXrplWithdrawal(toAddress, amount);

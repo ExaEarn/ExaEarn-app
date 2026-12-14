@@ -2,6 +2,45 @@ import { adminHttp } from "./http";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+export async function getCustodyOverview() {
+  const response = await adminHttp.get("/admin/v1/custody/overview");
+  return response.data?.data ?? response.data;
+}
+
+export async function getCustodyWallets() {
+  const response = await adminHttp.get("/admin/v1/custody/wallets");
+  return response.data?.data ?? [];
+}
+
+export async function getCustodyWithdrawals() {
+  const response = await adminHttp.get("/admin/v1/custody/withdrawals");
+  return response.data?.data ?? [];
+}
+
+export async function getCustodyReconciliation() {
+  const response = await adminHttp.get("/admin/v1/custody/reconciliation");
+  return response.data?.data ?? null;
+}
+
+export async function enrollCustodyWallet(payload) {
+  const response = await adminHttp.post("/admin/v1/custody/wallets/enroll", payload);
+  return response.data?.data ?? response.data;
+}
+
+export async function activateCustodyWallet(walletId, approverIds) {
+  const response = await adminHttp.post(`/admin/v1/custody/wallets/${encodeURIComponent(walletId)}/activate`, {
+    approver_ids: approverIds,
+  });
+  return response.data?.data ?? response.data;
+}
+
+export async function suspendCustodyWallet(walletId, reason) {
+  const response = await adminHttp.post(`/admin/v1/custody/wallets/${encodeURIComponent(walletId)}/suspend`, {
+    reason,
+  });
+  return response.data?.data ?? response.data;
+}
+
 const defaultModuleActions = {
   users: ["view profile", "remove profile image", "suspend profile images", "freeze account", "reset 2FA", "review risk", "open wallet"],
   wallets: ["view ledger", "freeze wallet", "queue sweep", "reconcile"],
@@ -493,11 +532,13 @@ export async function fetchAdminBootstrap() {
         "dashboard.view", "users.view", "wallets.view", "transactions.view", "trade.manage", "listing.manage", "institutional.manage", "liquidity.manage", "staking.manage", "reward.manage",
         "nft.manage", "agri.manage", "sports.manage", "edtech.manage", "crowdfunding.manage", "lottery.manage", "games.view", "games.manage", "games.pause", "games.risk", "games.reconcile", "games.responsible_gaming", "games.settings", "giftcard.manage",
         "campaign.manage", "kyc.review", "notifications.send", "logs.view", "security.view", "settings.manage", "system.view",
+        "exapay.offline.view", "exapay.offline.manage",
+        "exalaunch.view", "exalaunch.operations", "exalaunch.distribution.review", "exalaunch.governance.approve",
       ],
       moderator: [
         "dashboard.view", "users.view", "transactions.view", "trade.manage", "listing.manage", "institutional.manage", "liquidity.manage", "reward.manage", "staking.manage",
         "nft.manage", "agri.manage", "sports.manage", "edtech.manage", "crowdfunding.manage", "lottery.manage", "games.view", "games.reconcile",
-        "giftcard.manage", "campaign.manage", "kyc.review", "logs.view", "security.view", "system.view",
+        "giftcard.manage", "campaign.manage", "kyc.review", "logs.view", "security.view", "system.view", "exapay.offline.view",
       ],
       support: ["dashboard.view", "users.view", "transactions.view", "kyc.review", "logs.view", "notifications.send"],
     },
@@ -507,6 +548,56 @@ export async function fetchAdminBootstrap() {
 export async function fetchModuleData(path) {
   const moduleKey = getModuleKeyFromPath(path);
   try {
+    if (path === "/admin/wallets" || path === "/admin/treasury") {
+      const [overview, wallets, withdrawals, reconciliation] = await Promise.all([
+        adminHttp.get("/admin/v1/custody/overview"),
+        adminHttp.get("/admin/v1/custody/wallets"),
+        adminHttp.get("/admin/v1/custody/withdrawals"),
+        adminHttp.get("/admin/v1/custody/reconciliation"),
+      ]);
+      const overviewData = overview.data?.data ?? {};
+      const walletRows = wallets.data?.data ?? [];
+      const withdrawalRows = withdrawals.data?.data ?? [];
+      const reconciliationData = reconciliation.data?.data ?? {};
+
+      return {
+        headline: path === "/admin/wallets"
+          ? "Custody wallet inventory and lifecycle"
+          : "Custody treasury and withdrawal operations",
+        rows: path === "/admin/wallets"
+          ? walletRows.map((wallet) => ({
+              wallet_id: wallet.wallet_id,
+              network: wallet.network,
+              asset: wallet.asset,
+              classification: wallet.classification,
+              address: wallet.address,
+              status: wallet.status,
+              target_balance: wallet.target_balance,
+            }))
+          : withdrawalRows.map((withdrawal) => ({
+              withdrawal_id: withdrawal.withdrawal_id,
+              network: withdrawal.network,
+              asset: withdrawal.asset,
+              amount: withdrawal.amount,
+              destination_address: withdrawal.destination_address,
+              status: withdrawal.status,
+              risk_decision: withdrawal.risk_decision,
+              tx_hash: withdrawal.tx_hash,
+            })),
+        actions: path === "/admin/wallets"
+          ? ["enroll wallet", "activate wallet", "suspend wallet", "run reconciliation"]
+          : ["approve withdrawal", "recover unknown broadcast", "run reconciliation"],
+        stats: [
+          { label: "Production Enabled", value: overviewData.readiness?.production_enabled ? "yes" : "no" },
+          { label: "Signer", value: overviewData.readiness?.signer_provider ?? "unknown" },
+          { label: "Pending Withdrawals", value: `${overviewData.pending_withdrawals ?? 0}` },
+          { label: "Pending Deposits", value: `${overviewData.pending_deposits ?? 0}` },
+          { label: "Reconciliation", value: reconciliationData.status ?? "unknown" },
+        ],
+        source: "api",
+      };
+    }
+
     if (path === "/admin/exacard") {
       const [overview, cards, transactions, providers, revenue] = await Promise.all([
         adminHttp.get("/v1/exacard/overview"),
@@ -783,6 +874,27 @@ export async function fetchModuleData(path) {
 
 export async function runModuleAction(path, action, row, note = "") {
   try {
+    if (path === "/admin/wallets" && action === "suspend wallet") {
+      return await suspendCustodyWallet(row.wallet_id, note || "Suspended by authorized custodian.");
+    }
+    if (path === "/admin/wallets" && action === "activate wallet") {
+      const approverIds = String(note)
+        .split(",")
+        .map((value) => Number(value.trim()))
+        .filter((value) => Number.isInteger(value) && value > 0);
+      if (approverIds.length < 2) {
+        return { status: "failed", message: "Provide at least two distinct approver IDs in the action note." };
+      }
+      return await activateCustodyWallet(row.wallet_id, approverIds);
+    }
+    if (path === "/admin/wallets" && action === "enroll wallet") {
+      return { status: "failed", message: "Wallet enrollment is handled by the dedicated custody enrollment form." };
+    }
+    if (path === "/admin/treasury" && action === "approve withdrawal") {
+      const response = await adminHttp.post(`/admin/v1/custody/withdrawals/${encodeURIComponent(row.withdrawal_id)}/approve`);
+      return response.data ?? response;
+    }
+
     if (path === "/admin/users" && action === "remove profile image") {
       const response = await adminHttp.post(`/users/${row.id}/profile-image/remove`, {
         reason: note || "Removed by administrator.",

@@ -1,16 +1,27 @@
 require('dotenv').config();
 
-const evmNetworks = ['base', 'ethereum', 'bsc', 'polygon'];
+const evmNetworks = ['base', 'ethereum', 'bsc', 'polygon', 'arbitrum'];
 
 function numberEnv(name, fallback) {
   return Number(process.env[name] || fallback);
+}
+
+function resolveHeliusProviderUrl(url) {
+  if (!url || !url.includes('${HELIUS_API_KEY}')) {
+    return url || '';
+  }
+
+  const apiKey = process.env.HELIUS_API_KEY;
+  return apiKey ? url.replace(/\$\{HELIUS_API_KEY\}/g, encodeURIComponent(apiKey)) : '';
 }
 
 function networkConfig(name, defaults) {
   const prefix = name.toUpperCase();
   return {
     rpcUrl: process.env[`${prefix}_RPC_URL`] || defaults.rpcUrl,
-    wssUrl: process.env[`${prefix}_RPC_WSS`] || process.env[`${prefix}_WSS`] || '',
+    wssUrl: process.env[`${prefix}_WSS_URL`] || process.env[`${prefix}_RPC_WSS`] || process.env[`${prefix}_WSS`] || '',
+    rpcBackup: process.env[`${prefix}_RPC_BACKUP`] || '',
+    wssBackup: process.env[`${prefix}_WSS_BACKUP`] || '',
     chainId: numberEnv(`${prefix}_CHAIN_ID`, defaults.chainId),
     minConfirmations: numberEnv(`${prefix}_MIN_CONFIRMATIONS`, defaults.minConfirmations),
     hotWallet: {
@@ -41,6 +52,11 @@ const networks = {
     chainId: 137,
     minConfirmations: 20,
   }),
+  arbitrum: networkConfig('arbitrum', {
+    rpcUrl: 'https://arb1.arbitrum.io/rpc',
+    chainId: 42161,
+    minConfirmations: 20,
+  }),
 };
 
 const tokenContracts = {
@@ -68,6 +84,7 @@ const chainFamilies = {
   base: 'evm',
   bsc: 'evm',
   polygon: 'evm',
+  arbitrum: 'evm',
   bitcoin: 'utxo',
   xrpl: 'tagged',
   tron: 'account',
@@ -80,6 +97,7 @@ const coinTypes = {
   base: 60,
   bsc: 60,
   polygon: 60,
+  arbitrum: 60,
   bitcoin: 0,
   xrpl: 144,
   tron: 195,
@@ -128,8 +146,11 @@ module.exports = {
   ethereum: networks.ethereum,
   bsc: networks.bsc,
   polygon: networks.polygon,
+  arbitrum: networks.arbitrum,
   bitcoin: {
     rpcUrl: process.env.BITCOIN_RPC_URL || '',
+    rpcBackup: process.env.BTC_RPC_BACKUP || process.env.BTC_RPC_ || '',
+    authToken: process.env.BTC_RPC_AUTH_TOKEN || '',
     network: process.env.BITCOIN_NETWORK || 'mainnet',
     hotWallet: {
       wif: process.env.BITCOIN_HOT_WALLET_WIF || '',
@@ -140,6 +161,8 @@ module.exports = {
   xrpl: {
     rpcUrl: process.env.XRPL_RPC_URL || 'https://s1.ripple.com:51234',
     wssUrl: process.env.XRPL_WSS || 'wss://s1.ripple.com',
+    rpcBackup: process.env.XRP_RPC_BACKUP_URL || process.env.XRPL_RPC_BACKUP || '',
+    wssBackup: process.env.XRP_RPC_BACKUP_WSS_URL || '',
     hotWallet: {
       secret: process.env.XRPL_HOT_WALLET_SECRET || '',
       address: process.env.XRPL_HOT_WALLET_ADDRESS || '',
@@ -149,6 +172,8 @@ module.exports = {
   tron: {
     rpcUrl: process.env.TRON_RPC_URL || '',
     fullHost: process.env.TRON_FULL_HOST || process.env.TRON_RPC_URL || '',
+    rpcBackup: process.env.TRON_RPC_BACKUP || '',
+    apiKey: process.env.TRON_API_KEY || '',
     hotWallet: {
       privateKey: process.env.TRON_HOT_WALLET_PRIVATE_KEY || '',
       address: process.env.TRON_HOT_WALLET_ADDRESS || '',
@@ -157,6 +182,8 @@ module.exports = {
   },
   solana: {
     rpcUrl: process.env.SOLANA_RPC_URL || '',
+    rpcBackup: process.env.SOL_RPC_BACKUP || '',
+    wssUrl: resolveHeliusProviderUrl(process.env.SOL_WSS_URL || ''),
     hotWallet: {
       secretKey: process.env.SOLANA_HOT_WALLET_SECRET_KEY || '',
       address: process.env.SOLANA_HOT_WALLET_ADDRESS || '',
@@ -165,6 +192,7 @@ module.exports = {
   },
   ton: {
     rpcUrl: process.env.TON_RPC_URL || '',
+    rpcBackup: process.env.TON_RPC_BACKUP_API_KEY || '',
     hotWallet: {
       mnemonic: process.env.TON_HOT_WALLET_MNEMONIC || '',
       address: process.env.TON_HOT_WALLET_ADDRESS || '',

@@ -21,6 +21,8 @@ export default function AppShell({
   onProfileOpen,
   showAiQuickLaunch,
   onAiAssistantOpen,
+  hideHeader = false,
+  className = "",
 }) {
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [isTablet, setIsTablet] = useState(window.innerWidth < 1024 && window.innerWidth >= 768);
@@ -45,7 +47,7 @@ export default function AppShell({
   }, []);
 
   return (
-    <div className={`app-shell ${isDesktop && sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
+    <div className={`app-shell ${className} ${isDesktop && sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
       {/* Desktop/Tablet Sidebar Navigation */}
       {isDesktop && (
         <ResponsiveNav
@@ -65,9 +67,9 @@ export default function AppShell({
       )}
 
       {/* Main Content Area */}
-      <div className={`app-main ${isDesktop ? "app-main-desktop" : "app-main-mobile"}`}>
+      <div className={`app-main ${isDesktop ? "app-main-desktop" : "app-main-mobile"} ${hideHeader ? "app-main-no-header" : ""}`}>
         {/* Desktop Header */}
-        {isDesktop && (
+        {isDesktop && !hideHeader && (
           <ResponsiveNav
             currentPage={currentPage}
             onPageChange={onPageChange}
@@ -85,7 +87,7 @@ export default function AppShell({
         )}
 
         {/* Mobile Header */}
-        {isMobile && (
+        {isMobile && !hideHeader && (
           <ResponsiveNav
             currentPage={currentPage}
             onPageChange={onPageChange}
@@ -101,7 +103,7 @@ export default function AppShell({
         )}
 
         {/* Page Content Container */}
-        <main className="app-content-container">
+        <main className={`app-content-container ${hideHeader ? "app-content-container-no-header" : ""}`}>
           <div className="app-content">
             {children}
           </div>

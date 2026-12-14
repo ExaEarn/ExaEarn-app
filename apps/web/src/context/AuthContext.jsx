@@ -1,39 +1,58 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { useGoogleLogin } from "@react-oauth/google";
 import { useWebSocketConnection } from "../services/webSocketService";
 import { getApiBaseUrl, isDemoAuthEnabled, isLocalApiPreview } from "../config/apiConfig";
+import { primeCsrfCookie, readXsrfHeader } from "../../../../packages/auth/src/csrf.js";
+import SupportWidget from "../components/support/SupportWidget.jsx";
+import { readDemoUsers, writeDemoUsers } from "../services/previewDemoAccounts.js";
 
 const AuthContext = createContext(null);
-const AUTH_USER_KEY = "exaearn_auth_user";
-const AUTH_TOKEN_KEY = "exaearn_auth_token";
-const DEMO_USERS_KEY = "exaearn_demo_users";
 const API_UNREACHABLE_MESSAGE = "Unable to reach the API. Check that the backend is running.";
 const API_NOT_CONFIGURED_MESSAGE = "API URL is not configured. Set VITE_API_URL or /env.js to your deployed Laravel backend URL.";
 const API_TIMEOUT_MESSAGE = "The request took too long. Please try again.";
 
-function readStoredUser() {
-  try {
-    const storedUser = localStorage.getItem(AUTH_USER_KEY);
-    return storedUser ? JSON.parse(storedUser) : null;
-  } catch {
-    return null;
+async function hashDemoPassword(password, salt) {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error("Secure preview password hashing is unavailable in this browser.");
   }
+  const encoder = new TextEncoder();
+  const importedKey = await globalThis.crypto.subtle.importKey(
+    "raw",
+    encoder.encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const derived = await globalThis.crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: encoder.encode(salt),
+      iterations: 100_000,
+      hash: "SHA-256",
+    },
+    importedKey,
+    256,
+  );
+  return Array.from(new Uint8Array(derived), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function readDemoUsers() {
-  try {
-    return JSON.parse(localStorage.getItem(DEMO_USERS_KEY) || "[]");
-  } catch {
-    return [];
+async function createDemoPassword(password) {
+  const saltBytes = globalThis.crypto?.getRandomValues
+    ? globalThis.crypto.getRandomValues(new Uint8Array(16))
+    : null;
+  if (!saltBytes) {
+    throw new Error("Secure preview password hashing is unavailable in this browser.");
   }
+  const salt = Array.from(saltBytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return {
+    passwordSalt: salt,
+    passwordHash: await hashDemoPassword(password, salt),
+  };
 }
 
-function writeDemoUsers(users) {
-  try {
-    localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(users));
-  } catch {
-    // ignore localStorage failures
-  }
+async function verifyDemoPassword(demoUser, password) {
+  if (!demoUser?.passwordSalt || !demoUser?.passwordHash) return false;
+  const candidateHash = await hashDemoPassword(password, demoUser.passwordSalt);
+  return candidateHash === demoUser.passwordHash;
 }
 
 function isPreviewFallbackError(error) {
@@ -51,52 +70,34 @@ function createDemoUser({ name, email }) {
 }
 
 function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => readStoredUser());
-  const [token, setToken] = useState(() => {
-    try {
-      return localStorage.getItem(AUTH_TOKEN_KEY) || "";
-    } catch {
-      return "";
-    }
-  });
-  const [isGoogleAuthLoading, setIsGoogleAuthLoading] = useState(false);
+  const [user, setUser] = useState(null);
+  const [token, setToken] = useState("");
+  const isGoogleAuthLoading = false;
   const [googleAuthError, setGoogleAuthError] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState("");
   const [authReady, setAuthReady] = useState(false);
+  const [supportWidgetHidden, setSupportWidgetHidden] = useState(true);
 
   const apiBaseUrl = getApiBaseUrl();
   const demoAuthEnabled = isDemoAuthEnabled();
   const localApiPreview = isLocalApiPreview();
 
-  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim();
-  const isGoogleConfigured = Boolean(googleClientId);
+  // Google OAuth currently has no server-side identity exchange endpoint. Keep it disabled rather than
+  // treating a Google profile response as an ExaEarn-authenticated account.
+  const isGoogleConfigured = false;
 
   useEffect(() => {
     try {
-      if (user) {
-        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
-      } else {
-        localStorage.removeItem(AUTH_USER_KEY);
-      }
+      localStorage.removeItem("exaearn_auth_token");
+      localStorage.removeItem("exaearn_auth_user");
+      localStorage.removeItem("exaearn_demo_users");
     } catch {
       // ignore localStorage failures
     }
-  }, [user]);
+  }, []);
 
-  useEffect(() => {
-    try {
-      if (token) {
-        localStorage.setItem(AUTH_TOKEN_KEY, token);
-      } else {
-        localStorage.removeItem(AUTH_TOKEN_KEY);
-      }
-    } catch {
-      // ignore localStorage failures
-    }
-  }, [token]);
-
-  useWebSocketConnection(apiBaseUrl);
+  useWebSocketConnection(apiBaseUrl, user?.id);
 
   const request = useCallback(
     async (path, options = {}) => {
@@ -107,7 +108,8 @@ function AuthProvider({ children }) {
       }
       const requestUrl = `${normalizedBase}${normalizedPath}`;
 
-      const { headers: optionHeaders, timeoutMs = localApiPreview ? 5000 : (apiBaseUrl.includes("127.0.0.1") || apiBaseUrl.includes("localhost") ? 60000 : 15000), signal: externalSignal, ...restOptions } = options || {};
+      const { headers: optionHeaders, timeoutMs = localApiPreview ? 30000 : (apiBaseUrl.includes("127.0.0.1") || apiBaseUrl.includes("localhost") ? 60000 : 15000), signal: externalSignal, ...restOptions } = options || {};
+      const method = String(restOptions.method || "GET").toUpperCase();
 
       const headers = {
         Accept: "application/json",
@@ -115,6 +117,15 @@ function AuthProvider({ children }) {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(optionHeaders || {}),
       };
+
+      if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+        let xsrfHeaders = readXsrfHeader();
+        if (!xsrfHeaders["X-XSRF-TOKEN"]) {
+          await primeCsrfCookie(normalizedBase);
+          xsrfHeaders = readXsrfHeader();
+        }
+        Object.assign(headers, xsrfHeaders);
+      }
 
       if (restOptions.body && typeof FormData !== "undefined" && restOptions.body instanceof FormData) {
         delete headers["Content-Type"];
@@ -164,14 +175,7 @@ function AuthProvider({ children }) {
   );
 
   const fetchMe = useCallback(async () => {
-    if (!token) {
-      setUser(null);
-      setAuthReady(true);
-      return;
-    }
-
     if (demoAuthEnabled && token.startsWith("demo-local-")) {
-      setUser(readStoredUser());
       setAuthReady(true);
       return;
     }
@@ -187,10 +191,8 @@ function AuthProvider({ children }) {
         setUser(null);
         setToken("");
       } else {
-        const storedUser = readStoredUser();
-        if (storedUser) {
-          setUser(storedUser);
-        }
+        // A cached profile is not proof of a current authenticated session.
+        setUser(null);
       }
     } finally {
       setAuthReady(true);
@@ -201,79 +203,24 @@ function AuthProvider({ children }) {
     fetchMe();
   }, [fetchMe]);
 
-  const googleLogin = useGoogleLogin({
-    scope: "openid profile email",
-    onSuccess: async (tokenResponse) => {
-      try {
-        const response = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-          headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
-        });
-
-        if (!response.ok) {
-          throw new Error(`Failed to fetch Google profile: ${response.status}`);
-        }
-
-        const profile = await response.json();
-        const googleUser = {
-          name: profile.name ?? "",
-          email: profile.email ?? "",
-          picture: profile.picture ?? "",
-        };
-        setUser(googleUser);
-        setToken(`google-local-${Date.now()}`);
-        setGoogleAuthError("");
-      } catch (error) {
-        console.error("Google auth profile fetch failed:", error);
-        setGoogleAuthError("Unable to fetch Google profile. Please try again.");
-      } finally {
-        setIsGoogleAuthLoading(false);
-      }
-    },
-    onError: (errorResponse) => {
-      console.warn("Google login failed:", errorResponse);
-      setGoogleAuthError("Google login failed. Please try again.");
-      setIsGoogleAuthLoading(false);
-    },
-    onNonOAuthError: (nonOAuthError) => {
-      console.warn("Google login was interrupted:", nonOAuthError);
-      setGoogleAuthError("Google login was interrupted. Please try again.");
-      setIsGoogleAuthLoading(false);
-    },
-  });
-
   const startGoogleLogin = useCallback(() => {
-    if (!isGoogleConfigured) {
-      console.warn("Missing VITE_GOOGLE_CLIENT_ID. Google login cannot start.");
-      setGoogleAuthError("Google login is not configured. Add VITE_GOOGLE_CLIENT_ID to your .env file.");
-      return;
-    }
-
-    setGoogleAuthError("");
-    setIsGoogleAuthLoading(true);
-
-    try {
-      googleLogin();
-    } catch (error) {
-      console.error("Google login start failed:", error);
-      setGoogleAuthError("Unable to start Google login.");
-      setIsGoogleAuthLoading(false);
-    }
-  }, [isGoogleConfigured, googleLogin]);
+    setGoogleAuthError("Google sign-in is unavailable until ExaEarn Identity verifies the account server-side.");
+  }, []);
 
   const login = useCallback(
-    async ({ email, password }) => {
+    async ({ email, password, twoFactorCode }) => {
       setAuthError("");
       setAuthLoading(true);
       try {
         if (demoAuthEnabled && !apiBaseUrl) {
           const normalizedEmail = email.trim().toLowerCase();
           const demoUser = readDemoUsers().find((item) => item.email === normalizedEmail);
-          if (!demoUser || demoUser.password !== password) {
+          if (!demoUser || !(await verifyDemoPassword(demoUser, password))) {
             setAuthError("No preview account found for this email. Please sign up first.");
             return { success: false };
           }
 
-          const { password: _password, ...safeUser } = demoUser;
+          const { passwordSalt: _passwordSalt, passwordHash: _passwordHash, ...safeUser } = demoUser;
           setUser(safeUser);
           setToken(`demo-local-${Date.now()}`);
           setAuthReady(true);
@@ -282,18 +229,14 @@ function AuthProvider({ children }) {
 
         const payload = await request("/api/login", {
           method: "POST",
-          body: JSON.stringify({ email, password }),
-          timeoutMs: localApiPreview ? 4000 : 45000,
+          body: JSON.stringify({ email, password, two_factor_code: twoFactorCode || undefined }),
+          timeoutMs: localApiPreview ? 30000 : 45000,
         });
 
         const succeeded = payload.success === true || payload.status === "success";
         if (!succeeded) {
           setAuthError(payload.message || "Login failed.");
           return { success: false };
-        }
-
-        if (payload.token) {
-          setToken(payload.token);
         }
 
         if (payload.user || payload.data?.user) {
@@ -308,8 +251,8 @@ function AuthProvider({ children }) {
         if (demoAuthEnabled && isPreviewFallbackError(error)) {
           const normalizedEmail = email.trim().toLowerCase();
           const demoUser = readDemoUsers().find((item) => item.email === normalizedEmail);
-          if (demoUser && demoUser.password === password) {
-            const { password: _password, ...safeUser } = demoUser;
+          if (demoUser && await verifyDemoPassword(demoUser, password)) {
+            const { passwordSalt: _passwordSalt, passwordHash: _passwordHash, ...safeUser } = demoUser;
             setUser(safeUser);
             setToken(`demo-local-${Date.now()}`);
             setAuthReady(true);
@@ -318,7 +261,7 @@ function AuthProvider({ children }) {
         }
 
         setAuthError(error.message || "Login failed.");
-        return { success: false };
+        return { success: false, code: error.code || "", requiresTwoFactor: error.code === "2FA_REQUIRED" };
       } finally {
         setAuthLoading(false);
       }
@@ -355,7 +298,7 @@ function AuthProvider({ children }) {
                 }
               : {}),
           }),
-          timeoutMs: localApiPreview ? 4000 : 45000,
+          timeoutMs: localApiPreview ? 30000 : 45000,
         });
 
         return {
@@ -399,7 +342,8 @@ function AuthProvider({ children }) {
           }
 
           const safeUser = createDemoUser({ name, email: normalizedEmail });
-          writeDemoUsers([...demoUsers, { ...safeUser, password }]);
+          const passwordCredential = await createDemoPassword(password);
+          writeDemoUsers([...demoUsers, { ...safeUser, ...passwordCredential }]);
           setUser(safeUser);
           setToken(`demo-local-${Date.now()}`);
           setAuthReady(true);
@@ -416,7 +360,7 @@ function AuthProvider({ children }) {
             referral_code: referralCode || undefined,
             dashboard_preferences: dashboardPreferences || undefined,
           }),
-          timeoutMs: localApiPreview ? 4000 : 45000,
+          timeoutMs: localApiPreview ? 30000 : 45000,
         });
 
         const succeeded = payload.success === true || payload.status === "success";
@@ -425,9 +369,6 @@ function AuthProvider({ children }) {
           return { success: false };
         }
 
-        if (payload.token) {
-          setToken(payload.token);
-        }
         if (payload.user || payload.data?.user) {
           setUser(payload.user ?? payload.data.user);
         }
@@ -444,7 +385,8 @@ function AuthProvider({ children }) {
           }
 
           const safeUser = createDemoUser({ name, email: normalizedEmail });
-          writeDemoUsers([...demoUsers, { ...safeUser, password }]);
+          const passwordCredential = await createDemoPassword(password);
+          writeDemoUsers([...demoUsers, { ...safeUser, ...passwordCredential }]);
           setUser(safeUser);
           setToken(`demo-local-${Date.now()}`);
           setAuthReady(true);
@@ -458,6 +400,67 @@ function AuthProvider({ children }) {
       }
     },
     [apiBaseUrl, demoAuthEnabled, localApiPreview, request]
+  );
+
+  const forgotPassword = useCallback(
+    async (email) => {
+      setAuthError("");
+      setAuthLoading(true);
+      try {
+        const payload = await request("/api/forgot-password", {
+          method: "POST",
+          body: JSON.stringify({ email: email.trim().toLowerCase() }),
+          timeoutMs: localApiPreview ? 15000 : 45000,
+        });
+        const succeeded = payload.status === "ok" || payload.status === "success" || payload.success === true;
+        if (!succeeded) {
+          const message = payload.message || "Unable to send reset instructions.";
+          setAuthError(message);
+          return { success: false, message };
+        }
+        return { success: true };
+      } catch (error) {
+        const message = error.message || "Unable to send reset instructions.";
+        setAuthError(message);
+        return { success: false, message };
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [localApiPreview, request]
+  );
+
+  const resetPassword = useCallback(
+    async ({ email, token: resetToken, password, passwordConfirmation }) => {
+      setAuthError("");
+      setAuthLoading(true);
+      try {
+        const payload = await request("/api/reset-password", {
+          method: "POST",
+          body: JSON.stringify({
+            email: email.trim().toLowerCase(),
+            token: resetToken.trim(),
+            password,
+            password_confirmation: passwordConfirmation,
+          }),
+          timeoutMs: localApiPreview ? 15000 : 45000,
+        });
+        const succeeded = payload.status === "ok" || payload.status === "success" || payload.success === true;
+        if (!succeeded) {
+          const message = payload.message || "Unable to reset your password.";
+          setAuthError(message);
+          return { success: false, message };
+        }
+        return { success: true };
+      } catch (error) {
+        const message = error.message || "Unable to reset your password.";
+        setAuthError(message);
+        return { success: false, message };
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [localApiPreview, request]
   );
 
   const logout = useCallback(async () => {
@@ -478,6 +481,7 @@ function AuthProvider({ children }) {
       setUser,
       token,
       setToken,
+      setAuthReady,
       authReady,
       authLoading,
       authError,
@@ -487,11 +491,14 @@ function AuthProvider({ children }) {
       login,
       checkAccountAvailability,
       register,
+      forgotPassword,
+      resetPassword,
       logout,
       isGoogleAuthLoading,
       googleAuthError,
       isGoogleConfigured,
       startGoogleLogin,
+      setSupportWidgetHidden,
     }),
     [
       user,
@@ -505,15 +512,18 @@ function AuthProvider({ children }) {
       login,
       checkAccountAvailability,
       register,
+      forgotPassword,
+      resetPassword,
       logout,
       isGoogleAuthLoading,
       googleAuthError,
       isGoogleConfigured,
       startGoogleLogin,
+      setSupportWidgetHidden,
     ]
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={value}>{children}<SupportWidget request={request} user={user} hidden={supportWidgetHidden} /></AuthContext.Provider>;
 }
 
 function useAuth() {

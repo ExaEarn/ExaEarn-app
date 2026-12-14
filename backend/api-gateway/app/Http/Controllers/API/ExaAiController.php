@@ -22,6 +22,11 @@ class ExaAiController extends Controller
     {
     }
 
+    public function publicMarketplace(): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => $this->exaAi->publicMarketplace()]);
+    }
+
     public function overview(Request $request): JsonResponse
     {
         return response()->json(['success' => true, 'data' => $this->exaAi->getOverview($request->user())]);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 return [
     'production_enabled' => (bool) env('FIAT_PRODUCTION_ENABLED', false),
     'low_capital_mode' => (bool) env('FIAT_LOW_CAPITAL_MODE', true),
+    'provider_health_max_age_seconds' => (int) env('FIAT_PROVIDER_HEALTH_MAX_AGE_SECONDS', 300),
 
     'currencies' => [
         'NGN' => [

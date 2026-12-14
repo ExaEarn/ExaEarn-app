@@ -32,6 +32,8 @@ type StakingDashboardProps = {
   dailyRewardBusy?: boolean;
   onClaimDailyReward?: () => void;
   onOpenDailyRewards?: () => void;
+  initialProductSlug?: string;
+  initialAmount?: string;
 };
 
 type WalletBalance = {
@@ -91,7 +93,7 @@ function pathToView(): ViewState {
   return { name: "dashboard" };
 }
 
-function StakingDashboard({ onBack, dailyRewardProgress, dailyRewardHistory, dailyRewardLoading = false, dailyRewardBusy = false, onClaimDailyReward, onOpenDailyRewards }: StakingDashboardProps) {
+function StakingDashboard({ onBack, dailyRewardProgress, dailyRewardHistory, dailyRewardLoading = false, dailyRewardBusy = false, onClaimDailyReward, onOpenDailyRewards, initialProductSlug, initialAmount }: StakingDashboardProps) {
   const auth = useAuth() as { request: <T = unknown>(path: string, options?: RequestInit) => Promise<T>; user?: { email?: string; unique_user_id?: string } | null };
   const data = useStakingData(auth.request);
   const [view, setView] = useState<ViewState>(() => pathToView());
@@ -102,6 +104,7 @@ function StakingDashboard({ onBack, dailyRewardProgress, dailyRewardHistory, dai
   const [autoCompound, setAutoCompound] = useState<StakingPosition | null>(null);
   const [walletBalances, setWalletBalances] = useState<WalletBalance[]>([]);
   const [notice, setNotice] = useState("");
+  const appliedInitialPreset = useRef(false);
 
   useEffect(() => {
     const handlePop = () => setView(pathToView());
@@ -143,6 +146,16 @@ function StakingDashboard({ onBack, dailyRewardProgress, dailyRewardHistory, dai
     setStakeSeedAmount(amount);
     setSelectedProduct(product);
   }, []);
+
+  useEffect(() => {
+    if (appliedInitialPreset.current || data.loading || !initialProductSlug) return;
+    const product = data.products.find((item) => item.slug === initialProductSlug);
+    if (!product) return;
+    appliedInitialPreset.current = true;
+    openView({ name: "products", slug: product.slug });
+    setStakeSeedAmount(initialAmount || "");
+    setSelectedProduct(product);
+  }, [data.loading, data.products, initialAmount, initialProductSlug, openView]);
 
   if (view.name === "products") {
     const product = data.products.find((item) => item.slug === view.slug);

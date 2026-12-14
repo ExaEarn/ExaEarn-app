@@ -20,15 +20,15 @@ class ExaAiRealtimeService
                 DB::select('SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))', ['exaai-realtime', $stream]);
             }
 
-            $last = ExaAiRealtimeEvent::query()
+            $sequence = app(RealtimeSequenceService::class)->next('exaai:'.($userId ?? 'system').":{$stream}", fn (): int => (int) ExaAiRealtimeEvent::query()
                 ->where('user_id', $userId)
                 ->where('stream', $stream)
-                ->max('sequence');
+                ->max('sequence'));
 
             return ExaAiRealtimeEvent::query()->create([
                 'user_id' => $userId,
                 'stream' => $stream,
-                'sequence' => ((int) $last) + 1,
+                'sequence' => $sequence,
                 'event_type' => $eventType,
                 'payload' => $payload,
                 'published_at' => now(),

@@ -4,17 +4,20 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Domain\P2P\Services\P2PReconciliationService;
+use App\Domain\P2P\BlockTrade\BlockTradeService;
+use App\Domain\P2P\Express\P2PExpressQuoteService;
 use App\Domain\P2P\Services\P2POperationalReadinessService;
+use App\Domain\P2P\Services\P2PReconciliationService;
 use App\Models\LedgerTransaction;
 use App\Models\P2PAd;
 use App\Models\P2PPaymentMethod;
-use App\Models\P2PTrade;
+use App\Models\PaymentMethodRegistry;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Services\BalanceProjectionService;
 use App\Services\LedgerService;
 use App\Services\P2PService;
+use App\Services\PaymentMethodRegistryService;
 use App\Services\WalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -26,6 +29,133 @@ use Tests\TestCase;
 class Phase11P2PMarketplaceInfrastructureTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_payment_method_registry_requires_each_requested_mode_to_be_approved(): void
+    {
+        PaymentMethodRegistry::query()->updateOrCreate(
+            ['method_type' => 'Bank Transfer'],
+            [
+                'provider_name' => 'Bank Transfer',
+                'display_name' => 'Bank Transfer',
+                'countries' => ['NG'],
+                'currencies' => ['NGN'],
+                'supported_modes' => ['p2p', 'express', 'block_trade'],
+                'status' => 'ACTIVE',
+                'provider_approval_status' => 'APPROVED',
+            ]
+        );
+        PaymentMethodRegistry::query()->updateOrCreate(
+            ['method_type' => 'Opay'],
+            [
+                'provider_name' => 'Opay',
+                'display_name' => 'Opay',
+                'countries' => ['NG'],
+                'currencies' => ['NGN'],
+                'supported_modes' => ['p2p'],
+                'status' => 'ACTIVE',
+                'provider_approval_status' => 'APPROVED',
+            ]
+        );
+
+        $methods = app(PaymentMethodRegistryService::class)
+            ->activeMethodTypesForModes(['p2p', 'express', 'block_trade'], 'NGN', 'NG');
+
+        $this->assertSame(['Bank Transfer'], $methods);
+    }
+
+    public function test_express_and_block_trade_methods_use_the_unified_registry(): void
+    {
+        $user = User::factory()->create();
+        config(['p2p_express.approved_payment_methods' => ['Bank Transfer', 'Opay']]);
+        foreach ([
+            ['Bank Transfer', ['p2p', 'express', 'block_trade']],
+            ['Opay', ['p2p']],
+        ] as [$methodType, $modes]) {
+            PaymentMethodRegistry::query()->updateOrCreate(
+                ['method_type' => $methodType],
+                [
+                    'provider_name' => $methodType,
+                    'display_name' => $methodType,
+                    'countries' => ['NG'],
+                    'currencies' => ['NGN'],
+                    'supported_modes' => $modes,
+                    'status' => 'ACTIVE',
+                    'provider_approval_status' => 'APPROVED',
+                ]
+            );
+            P2PPaymentMethod::query()->create([
+                'user_id' => $user->id,
+                'method_type' => $methodType,
+                'fiat_currency' => 'NGN',
+                'display_name' => $methodType,
+                'bank_name' => 'Test Bank',
+                'account_name' => $user->name,
+                'account_number' => '0123456789',
+                'is_default' => $methodType === 'Bank Transfer',
+                'is_enabled' => true,
+            ]);
+        }
+
+        $expressMethods = app(P2PExpressQuoteService::class)->paymentMethods($user);
+        $blockTradeMethods = app(BlockTradeService::class)->paymentMethods($user);
+
+        $this->assertSame(['Bank Transfer'], $expressMethods['approved_payment_methods']);
+        $this->assertSame(['Bank Transfer'], $blockTradeMethods['approved_payment_methods']);
+        $this->assertSame(['Bank Transfer'], array_column($expressMethods['my_receiving_methods'], 'method_type'));
+        $this->assertSame(['Bank Transfer'], array_column($blockTradeMethods['my_receiving_methods'], 'method_type'));
+    }
+
+    public function test_block_trade_ads_are_filtered_by_currency_registry_approval(): void
+    {
+        config([
+            'block_trade.enabled' => true,
+            'block_trade.marketplace_enabled' => true,
+            'block_trade.institutional_merchants_enabled' => true,
+            'block_trade.settlement_enabled' => true,
+            'block_trade.enhanced_risk_enabled' => true,
+            'p2p.compliance_approval' => 'approved',
+            'p2p.merchant_operations_status' => 'staffed',
+            'p2p.dispute_operations_status' => 'staffed',
+            'p2p.payment_verification_mode' => 'manual_only',
+        ]);
+        PaymentMethodRegistry::query()->updateOrCreate(
+            ['method_type' => 'Bank Transfer'],
+            [
+                'provider_name' => 'Bank Transfer',
+                'display_name' => 'Bank Transfer',
+                'countries' => ['NG'],
+                'currencies' => ['NGN'],
+                'supported_modes' => ['p2p', 'block_trade'],
+                'status' => 'ACTIVE',
+                'provider_approval_status' => 'APPROVED',
+            ]
+        );
+        $viewer = User::factory()->create();
+        foreach (['NGN', 'USD'] as $currency) {
+            $seller = User::factory()->create();
+            P2PAd::query()->create([
+                'ad_uuid' => (string) Str::uuid(),
+                'user_id' => $seller->id,
+                'type' => 'sell',
+                'asset' => 'USDT',
+                'fiat_currency' => $currency,
+                'price' => '1',
+                'min_limit' => '1',
+                'max_limit' => '100000',
+                'available_amount' => '100',
+                'payment_methods' => ['Bank Transfer'],
+                'payment_time_limit_minutes' => 15,
+                'status' => 'active',
+                'block_trade_enabled' => true,
+            ]);
+        }
+
+        $ads = app(BlockTradeService::class)->ads($viewer);
+
+        $this->assertCount(1, $ads['data']);
+        $this->assertSame('NGN', $ads['data'][0]['fiat_currency']);
+        $this->assertSame(['Bank Transfer'], $ads['data'][0]['payment_methods']);
+    }
 
     public function test_order_creation_creates_canonical_reservation_and_escrow_record(): void
     {
@@ -68,7 +198,7 @@ class Phase11P2PMarketplaceInfrastructureTest extends TestCase
         $this->actingAs($seller)->postJson("/api/p2p/trades/{$trade->trade_uuid}/release")->assertOk();
         $this->actingAs($seller)->postJson("/api/p2p/trades/{$trade->trade_uuid}/release")->assertStatus(422);
 
-        $this->assertSame(1, LedgerTransaction::query()->where('reference', 'p2p:release:' . $trade->trade_uuid)->count());
+        $this->assertSame(1, LedgerTransaction::query()->where('reference', 'p2p:release:'.$trade->trade_uuid)->count());
         $this->assertDatabaseHas('reservations', [
             'reservation_id' => $trade->fresh()->escrow_reservation_id,
             'status' => Reservation::STATUS_CONSUMED,
@@ -184,6 +314,21 @@ class Phase11P2PMarketplaceInfrastructureTest extends TestCase
 
     private function createBankTransferPaymentMethod(User $user): P2PPaymentMethod
     {
+        PaymentMethodRegistry::query()->updateOrCreate(
+            ['method_type' => 'Bank Transfer'],
+            [
+                'provider_name' => 'Bank Transfer',
+                'display_name' => 'Bank Transfer',
+                'countries' => ['NG'],
+                'currencies' => ['NGN'],
+                'supported_modes' => ['p2p'],
+                'capabilities' => ['manual_transfer' => true],
+                'status' => 'ACTIVE',
+                'provider_approval_status' => 'APPROVED',
+                'provider_approval_reference' => 'test-provider-approval',
+            ]
+        );
+
         return P2PPaymentMethod::query()->create([
             'user_id' => $user->id,
             'method_type' => 'Bank Transfer',

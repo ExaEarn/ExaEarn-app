@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import { resolveAssetPairForType } from "./swapModel.js";
 
 const PRODUCT_TABS = ["Convert", "Spot", "Futures", "Options", "TradFi"];
 const PERCENTAGES = [25, 50, 75, 100];
@@ -156,6 +157,7 @@ function Swap({ onBack, onOpenTrade, onOpenFutures, onOpenOptions, onOpenTradFi 
   const [fromCode, setFromCode] = useState("");
   const [toCode, setToCode] = useState("");
   const [amount, setAmount] = useState("");
+  const [typeSwitchError, setTypeSwitchError] = useState("");
   const [selectorRole, setSelectorRole] = useState("");
   const [selectorSearch, setSelectorSearch] = useState("");
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -263,12 +265,16 @@ function Swap({ onBack, onOpenTrade, onOpenFutures, onOpenOptions, onOpenTradFi 
 
         const presetFrom = preset?.fromCode;
         const presetTo = preset?.toCode;
+        const presetAmount = preset?.amount;
         const hasPresetFrom = presetFrom && availableCodes.includes(presetFrom);
         const hasPresetTo = presetTo && availableCodes.includes(presetTo);
         const nextFrom = hasPresetFrom ? presetFrom : recentAvailable[0] || (availableCodes.includes(defaultFrom) ? defaultFrom : merged[0]?.code) || "";
         const nextToCandidate = hasPresetTo ? presetTo : recentAvailable[1] || (availableCodes.includes(defaultTo) ? defaultTo : merged.find((item) => item.code !== nextFrom)?.code) || "";
         setFromCode((prev) => prev || nextFrom);
         setToCode((prev) => prev || (nextToCandidate === nextFrom ? merged.find((item) => item.code !== nextFrom)?.code || "" : nextToCandidate));
+        if (presetAmount && /^\d+(?:\.\d{1,18})?$/.test(String(presetAmount)) && Number(presetAmount) > 0) {
+          setAmount((prev) => prev || String(presetAmount));
+        }
         if (hasPresetFrom || hasPresetTo) {
           try { localStorage.removeItem(CONVERT_PRESET_KEY); } catch { /* ignore local preset cleanup errors */ }
         }
@@ -289,18 +295,23 @@ function Swap({ onBack, onOpenTrade, onOpenFutures, onOpenOptions, onOpenTradFi 
       setQuote(null);
       setQuoteError(sameAsset ? "Choose two different assets." : "");
       setExpiresIn(0);
+      setQuoteLoading(false);
       return;
     }
     if (insufficientBalance) {
       setQuote(null);
       setQuoteError("Insufficient available balance for this conversion.");
       setExpiresIn(0);
+      setQuoteLoading(false);
       return;
     }
 
     let cancelled = false;
+    setQuote(null);
+    setQuoteError("");
+    setExpiresIn(0);
+    setQuoteLoading(true);
     const timer = window.setTimeout(async () => {
-      setQuoteLoading(true);
       try {
         const payload = await request("/api/swap/quote", {
           method: "POST",
@@ -319,7 +330,7 @@ function Swap({ onBack, onOpenTrade, onOpenFutures, onOpenOptions, onOpenTradFi 
       } finally {
         if (!cancelled) setQuoteLoading(false);
       }
-    }, 350);
+    }, 100);
 
     return () => {
       cancelled = true;
@@ -381,22 +392,48 @@ function Swap({ onBack, onOpenTrade, onOpenFutures, onOpenOptions, onOpenTradFi 
       setToCode(code);
       setRecentCodes((prev) => persistRecent([fromCode, code, ...prev]));
     }
+    setQuote(null);
+    setQuoteError("");
+    setTypeSwitchError("");
+    setExpiresIn(0);
     setSelectorRole("");
     setSelectorSearch("");
   };
 
   const handleTypeChange = (role, type) => {
-    const source = type === "fiat" ? supportedFiat : supportedCrypto;
-    const fallback = source.find((item) => item.code !== (role === "from" ? toCode : fromCode)) || source[0];
-    if (!fallback) return;
-    if (role === "from") setFromCode(fallback.code);
-    if (role === "to") setToCode(fallback.code);
+    const currentCode = role === "from" ? fromCode : toCode;
+    const otherCode = role === "from" ? toCode : fromCode;
+    const nextPair = resolveAssetPairForType(assets, type, currentCode, otherCode);
+    if (!nextPair) {
+      setTypeSwitchError(`No supported ${type} assets are currently available.`);
+      return;
+    }
+    if (nextPair.currentCode === currentCode && nextPair.otherCode === otherCode) {
+      setTypeSwitchError("");
+      return;
+    }
+    if (role === "from") {
+      setFromCode(nextPair.currentCode);
+      setToCode(nextPair.otherCode);
+    }
+    if (role === "to") {
+      setToCode(nextPair.currentCode);
+      setFromCode(nextPair.otherCode);
+    }
+    setTypeSwitchError("");
+    setQuote(null);
+    setQuoteError("");
+    setExpiresIn(0);
   };
 
   const handleReverse = () => {
     if (!fromCode || !toCode) return;
     setFromCode(toCode);
     setToCode(fromCode);
+    setTypeSwitchError("");
+    setQuote(null);
+    setQuoteError("");
+    setExpiresIn(0);
   };
 
   const handlePercent = (percent) => {
@@ -463,6 +500,7 @@ function Swap({ onBack, onOpenTrade, onOpenFutures, onOpenOptions, onOpenTradFi 
 
               <CompactPanel label="To" type={toType} onTypeChange={(type) => handleTypeChange("to", type)} asset={toAsset} onOpenSelector={() => setSelectorRole("to")} quoteSide="to" estimatedReceive={receiveDisplay} rateLine={rateDisplay} capacityLine={capacityDisplay} quoteLoading={quoteLoading} expiresIn={expiresIn} />
 
+              {typeSwitchError ? <InlineMessage tone="warning" text={typeSwitchError} /> : null}
               <div className="rounded-2xl border border-white/8 bg-[#070d16] p-3">
                 <SummaryRow label="Rate" value={rateDisplay} />
                 <SummaryRow label="Fee" value={feeDisplay} />
@@ -506,7 +544,7 @@ function Swap({ onBack, onOpenTrade, onOpenFutures, onOpenOptions, onOpenTradFi 
 }
 
 function ProductNav({ onBack, onOpenTrade, onOpenFutures, onOpenOptions, onOpenTradFi }) {
-  return <div className="flex items-center gap-3 overflow-x-auto border-b border-white/8 pb-2"><button type="button" onClick={onBack} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/8 bg-white/[0.03] text-slate-300"><ArrowLeft className="h-4 w-4" /></button>{PRODUCT_TABS.map((tab) => { const active = tab === "Convert"; const handler = tab === "Spot" ? onOpenTrade : tab === "Futures" ? onOpenFutures : tab === "Options" ? onOpenOptions : tab === "TradFi" ? onOpenTradFi : undefined; return <button key={tab} type="button" onClick={handler} className={`relative shrink-0 whitespace-nowrap pb-2 text-sm ${active ? "text-white" : "text-slate-500"}`}>{tab}{active ? <span className="absolute bottom-0 left-0 h-0.5 w-full rounded-full bg-amber-400" /> : null}</button>; })}</div>;
+  return <div className="flex items-center gap-3 overflow-x-auto border-b border-white/8 pb-2"><button type="button" onClick={onBack} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/8 bg-white/[0.03] text-slate-300"><ArrowLeft className="h-4 w-4" /></button>{PRODUCT_TABS.map((tab) => { const active = tab === "Convert"; const handler = tab === "Spot" ? onOpenTrade : tab === "Futures" ? onOpenFutures : tab === "Options" ? onOpenOptions : tab === "TradFi" ? onOpenTradFi : undefined; return <button key={tab} type="button" aria-current={active ? "page" : undefined} disabled={!active && !handler} onClick={handler} className={`relative shrink-0 whitespace-nowrap pb-2 text-sm disabled:cursor-not-allowed disabled:opacity-50 ${active ? "text-white" : "text-slate-500"}`}>{tab}{active ? <span className="absolute bottom-0 left-0 h-0.5 w-full rounded-full bg-amber-400" /> : null}</button>; })}</div>;
 }
 
 function CompactPanel({ label, type, onTypeChange, asset, onOpenSelector, amount, onAmountChange, onMax, percentages, onPercent, balanceLabel, estimatedReceive, rateLine, capacityLine, quoteLoading, expiresIn, quoteSide }) {

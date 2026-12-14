@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowUpDown, ChevronDown, X } from "lucide-react";
 import { ExaButton, ExaField } from "./ui";
 import { useLanguage } from "../context/LanguageContext.jsx";
+import { isValidTransferAmount } from "./transferModel.js";
 
 function createIdempotencyKey() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
   return `exa-transfer-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-function TransferModal({ isOpen, onClose, onTransfer, assets = [], balances = [] }) {
+function TransferModal({ isOpen, onClose, onTransfer, assets = [], balances = [], hideBalances = false }) {
   const { t } = useLanguage();
   const [fromWallet, setFromWallet] = useState("funding");
   const [toWallet, setToWallet] = useState("unified_trading");
@@ -31,11 +32,33 @@ function TransferModal({ isOpen, onClose, onTransfer, assets = [], balances = []
   }, [asset, assets, sourceAccountAssets]);
 
   useEffect(() => {
-    if (fromWallet === toWallet && wallets.length > 1) setToWallet(wallets.find((wallet) => wallet !== fromWallet) || wallets[0]);
+    if (!wallets.length) return;
+    const nextFrom = wallets.includes(fromWallet) ? fromWallet : wallets[0];
+    const nextTo = wallets.includes(toWallet) && toWallet !== nextFrom
+      ? toWallet
+      : wallets.find((wallet) => wallet !== nextFrom) || nextFrom;
+    if (nextFrom !== fromWallet) setFromWallet(nextFrom);
+    if (nextTo !== toWallet) setToWallet(nextTo);
   }, [fromWallet, toWallet, wallets]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (wallets.length < 2) {
+      setError("Funding and Unified Trading account balances are unavailable.");
+      return;
+    }
+    if (fromWallet === toWallet) {
+      setError("Choose different source and destination accounts.");
+      return;
+    }
+    if (!isValidTransferAmount(amount)) {
+      setError("Enter a valid amount greater than zero.");
+      return;
+    }
+    if (!asset || (sourceAccountAssets.length && !sourceAccountAssets.includes(asset))) {
+      setError("Choose an asset available in the source account.");
+      return;
+    }
     setSubmitting(true);
     setError("");
     try {
@@ -65,12 +88,12 @@ function TransferModal({ isOpen, onClose, onTransfer, assets = [], balances = []
           </button>
         </div>
 
-        {error ? <div className="mb-4 rounded-xl border border-rose-400/20 bg-rose-400/10 px-3 py-2 text-sm text-rose-100">{error}</div> : null}
+        {error ? <div className="mb-4 rounded-xl border border-rose-400/20 bg-rose-400/10 px-3 py-2 text-sm text-rose-100" role="alert">{error}</div> : null}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <ExaField label={t("transfer.fromAccount")}>
             <select value={fromWallet} onChange={(event) => setFromWallet(event.target.value)} className="w-full bg-transparent text-sm text-[var(--exa-text-primary)] outline-none">
-              {wallets.map((wallet) => <option key={wallet} value={wallet} disabled={wallet === toWallet}>{wallet === "unified_trading" ? t("transfer.unifiedTradingAccount") : t("transfer.fundingAccount")}</option>)}
+              {wallets.map((wallet) => <option key={wallet} value={wallet} disabled={wallet === toWallet}>{accountMap.get(wallet)?.label || (wallet === "unified_trading" ? t("transfer.unifiedTradingAccount") : wallet === "funding" ? t("transfer.fundingAccount") : wallet)}</option>)}
             </select>
           </ExaField>
 
@@ -82,7 +105,7 @@ function TransferModal({ isOpen, onClose, onTransfer, assets = [], balances = []
 
           <ExaField label={t("transfer.toAccount")}>
             <select value={toWallet} onChange={(event) => setToWallet(event.target.value)} className="w-full bg-transparent text-sm text-[var(--exa-text-primary)] outline-none">
-              {wallets.map((wallet) => <option key={wallet} value={wallet} disabled={wallet === fromWallet}>{wallet === "unified_trading" ? t("transfer.unifiedTradingAccount") : t("transfer.fundingAccount")}</option>)}
+              {wallets.map((wallet) => <option key={wallet} value={wallet} disabled={wallet === fromWallet}>{accountMap.get(wallet)?.label || (wallet === "unified_trading" ? t("transfer.unifiedTradingAccount") : wallet === "funding" ? t("transfer.fundingAccount") : wallet)}</option>)}
             </select>
           </ExaField>
 
@@ -96,18 +119,19 @@ function TransferModal({ isOpen, onClose, onTransfer, assets = [], balances = []
             <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--exa-gold-light)]/80">{t("transfer.amount")}</span>
             <div className="rounded-2xl border border-[var(--exa-border-subtle)] bg-white/[0.035] p-3 transition focus-within:border-[var(--exa-border-active)] focus-within:shadow-[var(--exa-focus-ring)]">
               <div className="flex items-center gap-3">
-                <input type="number" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" step="0.00000001" className="min-w-0 flex-1 bg-transparent text-lg font-semibold text-[var(--exa-text-primary)] outline-none placeholder:text-[var(--exa-text-disabled)]" />
+                <input type="number" min="0" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" step="any" aria-label={t("transfer.amount")} className="min-w-0 flex-1 bg-transparent text-lg font-semibold text-[var(--exa-text-primary)] outline-none placeholder:text-[var(--exa-text-disabled)]" />
                 <button type="button" onClick={() => setAmount(String(availableBalance || "0"))} className="rounded-full border border-[var(--exa-border-active)] bg-[var(--exa-gold-surface)] px-3 py-1 text-xs font-semibold text-[var(--exa-gold-light)] exa-focusable">{t("transfer.max")}</button>
                 <span className="text-sm font-medium text-[var(--exa-text-secondary)]">{asset}</span>
               </div>
               <div className="mt-3 flex items-center justify-between gap-3 text-xs text-[var(--exa-text-muted)]">
-                <span>{fromWallet === "funding" ? t("transfer.available") : t("transfer.transferable")}: {availableBalance} {asset}</span>
-                <span>{t("transfer.inUse")}: {inUseBalance} {asset}</span>
+                <span>{fromWallet === "funding" ? t("transfer.available") : t("transfer.transferable")}: {hideBalances ? "••••" : `${availableBalance} ${asset}`}</span>
+                <span>{t("transfer.inUse")}: {hideBalances ? "••••" : `${inUseBalance} ${asset}`}</span>
               </div>
             </div>
           </label>
 
-          <ExaButton type="submit" loading={submitting} disabled={submitting || !amount || fromWallet === toWallet} className="w-full">
+          {wallets.length < 2 ? <p className="text-sm text-[var(--exa-text-muted)]" role="status">Account balances are unavailable. Refresh your assets and try again.</p> : null}
+          <ExaButton type="submit" loading={submitting} disabled={submitting || wallets.length < 2 || !isValidTransferAmount(amount) || fromWallet === toWallet} className="w-full">
             {submitting ? t("transfer.transferring") : t("transfer.transferNow")}
           </ExaButton>
         </form>

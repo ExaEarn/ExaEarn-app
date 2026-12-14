@@ -1,0 +1,1 @@
+const fs=require(`"fs"`);let b=fs.readFileSync(`"p2p-test.txt"`);let s=(b.length>1&&b[1]==0)?b.toString(`"utf16le"`):b.toString(`"utf8"`);console.log(s.slice(-12000));

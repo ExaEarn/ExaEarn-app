@@ -6,6 +6,17 @@ use Tests\TestCase;
 
 class StagingSafetyTest extends TestCase
 {
+    public function test_financial_webhooks_reject_missing_service_authentication(): void
+    {
+        config()->set('wallet.node.secret', 'production-only-test-secret');
+
+        $this->postJson('/api/webhooks/deposits', [])
+            ->assertUnauthorized();
+
+        $this->postJson('/api/webhooks/withdrawals/confirm', [])
+            ->assertUnauthorized();
+    }
+
     public function test_staging_rejects_login_with_the_financial_safety_lock_code(): void
     {
         config()->set('app.env', 'staging');

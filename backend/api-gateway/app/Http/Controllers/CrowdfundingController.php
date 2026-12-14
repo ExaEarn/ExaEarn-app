@@ -13,6 +13,114 @@ use RuntimeException;
 
 class CrowdfundingController extends Controller
 {
+    public function publicIndex(Request $request): JsonResponse
+    {
+        if (!(bool) config('crowdfunding.public_enabled', true)) {
+            return response()->json(['data' => ['data' => []]], 503);
+        }
+
+        $allowed = collect((array) config('crowdfunding.classifications.non_investment', []))
+            ->map(fn ($value) => strtoupper((string) $value))
+            ->all();
+        $perPage = max(1, min(50, (int) $request->query('per_page', 20)));
+        $campaigns = CrowdfundingCampaign::query()
+            ->with('creator:id,display_name,country,verification_state')
+            ->whereIn('status', ['LIVE', 'GOAL_REACHED', 'FUNDING_ENDED', 'MILESTONE_EXECUTION', 'COMPLETED'])
+            ->whereIn('classification', $allowed)
+            ->when($request->filled('category'), fn ($query) => $query->where('category', (string) $request->query('category')))
+            ->when($request->filled('country'), fn ($query) => $query->where('country', strtoupper((string) $request->query('country'))))
+            ->when($request->filled('status'), fn ($query) => $query->where('status', strtoupper((string) $request->query('status'))))
+            ->latest('published_at')
+            ->paginate($perPage);
+
+        $campaigns->getCollection()->transform(function (CrowdfundingCampaign $campaign): array {
+            return [
+                'public_id' => $campaign->public_id,
+                'title' => $campaign->title,
+                'slug' => $campaign->slug,
+                'summary' => $campaign->summary,
+                'description' => $campaign->description,
+                'category' => $campaign->category,
+                'country' => $campaign->country,
+                'classification' => $campaign->classification,
+                'funding_model' => $campaign->funding_model,
+                'asset' => $campaign->asset,
+                'funding_goal' => $campaign->funding_goal,
+                'raised_amount' => $campaign->raised_amount,
+                'minimum_pledge' => $campaign->minimum_pledge,
+                'maximum_pledge' => $campaign->maximum_pledge,
+                'ends_at' => $campaign->ends_at,
+                'starts_at' => $campaign->starts_at,
+                'status' => $campaign->status,
+                'published_at' => $campaign->published_at,
+                'creator' => [
+                    'display_name' => $campaign->creator?->display_name,
+                    'country' => $campaign->creator?->country,
+                    'verification_state' => $campaign->creator?->verification_state,
+                ],
+            ];
+        });
+
+        return response()->json(['data' => $campaigns]);
+    }
+
+    public function publicShow(string $campaign): JsonResponse
+    {
+        if (!(bool) config('crowdfunding.public_enabled', true)) {
+            return response()->json(['message' => 'Public crowdfunding is temporarily unavailable.'], 503);
+        }
+
+        $record = CrowdfundingCampaign::query()
+            ->with([
+                'creator:id,display_name,country,verification_state',
+                'milestones:id,campaign_id,title,description,status,created_at',
+                'updates:id,campaign_id,title,body,published_at',
+                'documents' => fn ($query) => $query->where('visibility', 'PUBLIC')->where('status', 'APPROVED')
+                    ->select('id', 'campaign_id', 'document_type', 'visibility', 'status', 'created_at'),
+            ])
+            ->whereIn('status', ['LIVE', 'GOAL_REACHED', 'FUNDING_ENDED', 'MILESTONE_EXECUTION', 'COMPLETED'])
+            ->where(fn ($query) => $query->where('public_id', $campaign)->orWhere('slug', $campaign))
+            ->first();
+
+        if (!$record) {
+            return response()->json(['message' => 'Campaign not found.'], 404);
+        }
+        $allowed = collect((array) config('crowdfunding.classifications.non_investment', []))
+            ->map(fn ($value) => strtoupper((string) $value));
+        if (!$allowed->contains(strtoupper((string) $record->classification))) {
+            return response()->json(['message' => 'This campaign is not publicly available.'], 404);
+        }
+
+        return response()->json(['data' => [
+            'public_id' => $record->public_id,
+            'title' => $record->title,
+            'slug' => $record->slug,
+            'summary' => $record->summary,
+            'description' => $record->description,
+            'category' => $record->category,
+            'country' => $record->country,
+            'classification' => $record->classification,
+            'funding_model' => $record->funding_model,
+            'asset' => $record->asset,
+            'funding_goal' => $record->funding_goal,
+            'raised_amount' => $record->raised_amount,
+            'minimum_pledge' => $record->minimum_pledge,
+            'maximum_pledge' => $record->maximum_pledge,
+            'ends_at' => $record->ends_at,
+            'starts_at' => $record->starts_at,
+            'status' => $record->status,
+            'published_at' => $record->published_at,
+            'creator' => [
+                'display_name' => $record->creator?->display_name,
+                'country' => $record->creator?->country,
+                'verification_state' => $record->creator?->verification_state,
+            ],
+            'milestones' => $record->milestones,
+            'updates' => $record->updates,
+            'documents' => $record->documents,
+        ]]);
+    }
+
     public function index(Request $request, CrowdfundingService $crowdfunding): JsonResponse
     {
         return response()->json(['data' => $crowdfunding->list($request->query())]);

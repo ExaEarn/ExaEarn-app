@@ -22,7 +22,8 @@ class Verify2FA
             return $next($request);
         }
 
-        $code = (string) $request->input('2fa_code', '');
+        $code = trim((string) $request->input('2fa_code', ''))
+            ?: trim((string) $request->header('X-2FA-Code', ''));
 
         if ($code === '') {
             return response()->json([

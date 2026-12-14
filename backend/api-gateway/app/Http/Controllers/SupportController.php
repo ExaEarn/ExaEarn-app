@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\SupportTicket;
+use App\Models\KbArticle;
+use App\Models\SupportArticleFeedback;
 use App\Services\SupportLiveChatService;
 use App\Services\SupportService;
 use Illuminate\Http\JsonResponse;
@@ -114,6 +116,56 @@ class SupportController extends Controller
 
     public function kb(Request $request, SupportService $support): JsonResponse
     {
-        return response()->json(['data' => $support->searchKnowledgeBase((string) $request->query('q', ''), (string) $request->query('locale', 'en'))]);
+        $query = $request->validate([
+            'q' => ['nullable', 'string', 'max:120'],
+            'locale' => ['nullable', 'string', 'regex:/^[A-Za-z]{2,3}(?:-[A-Za-z]{2})?$/', 'max:12'],
+        ]);
+
+        return response()->json(['data' => $support->searchKnowledgeBase((string) ($query['q'] ?? ''), (string) ($query['locale'] ?? 'en'))]);
+    }
+
+    public function article(string $slug, Request $request): JsonResponse
+    {
+        $query = $request->validate([
+            'locale' => ['nullable', 'string', 'regex:/^[A-Za-z]{2,3}(?:-[A-Za-z]{2})?$/', 'max:12'],
+        ]);
+        $locale = (string) ($query['locale'] ?? 'en');
+        $article = KbArticle::query()
+            ->with('category')
+            ->where('slug', $slug)
+            ->where('locale', $locale)
+            ->where('status', 'PUBLISHED')
+            ->firstOrFail();
+        $version = $article->versions()->where('version', $article->current_version)->first();
+
+        return response()->json(['data' => [
+            'id' => $article->id,
+            'slug' => $article->slug,
+            'locale' => $article->locale,
+            'title' => $article->title,
+            'summary' => $article->summary,
+            'category' => $article->category?->name,
+            'updated_at' => $article->updated_at,
+            'body' => $version?->body,
+        ]]);
+    }
+
+    public function articleFeedback(Request $request, KbArticle $article): JsonResponse
+    {
+        abort_unless($article->status === 'PUBLISHED', 404);
+        $payload = $request->validate([
+            'helpful' => ['required', 'boolean'],
+            'comment' => ['nullable', 'string', 'max:1000'],
+        ]);
+        $identity = $request->user()
+            ? 'user:'.$request->user()->getAuthIdentifier()
+            : 'guest:'.hash_hmac('sha256', (string) $request->ip(), (string) config('app.key'));
+
+        SupportArticleFeedback::query()->updateOrCreate(
+            ['article_id' => $article->id, 'actor_hash' => hash('sha256', $identity)],
+            ['user_id' => $request->user()?->getAuthIdentifier(), 'helpful' => $payload['helpful'], 'comment' => $payload['comment'] ?? null]
+        );
+
+        return response()->json(['data' => ['recorded' => true]]);
     }
 }

@@ -4,19 +4,45 @@ import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AnimatedPressable } from "./AnimatedPressable";
 import { colors, fonts } from "../theme/colors";
 
-type Key = "crypto_exchange"|"exaai"|"earn"|"giftcards"|"games"|"exaskills"|"crowdfund"|"nft_marketplace"|"agritech";
+type Key = "trade_invest"|"earn_grow"|"pay_spend"|"learn_build"|"explore_opportunities"|"play_earn"|"crypto_exchange"|"exaai"|"earn"|"giftcards"|"games"|"exaskills"|"crowdfund"|"nft_marketplace"|"agritech";
 type Preferences = { mode:"all"|"personalized"; primary_interest:Key|null; selected_interests:Key[]; hidden_widgets:string[]; widget_order:string[]; onboarding_completed:boolean };
 const registry: Record<Key,{label:string;description:string;panel:string}> = {
+  trade_invest:{label:"Trade & Invest",description:"Prioritize markets, buying, trading, and intelligent tools.",panel:"Trade"}, earn_grow:{label:"Earn & Grow",description:"Prioritize Earn products, rewards, and long-term opportunities.",panel:"ExaEarn Staking"}, pay_spend:{label:"Pay & Spend",description:"Prioritize funding, transfers, ExaPay, and ExaCard.",panel:"ExaPay"}, learn_build:{label:"Learn & Build",description:"Prioritize education, guided discovery, and developer tools.",panel:"ExaSkills"}, explore_opportunities:{label:"Explore Opportunities",description:"Prioritize the broader ExaEarn ecosystem.",panel:"Services"}, play_earn:{label:"Play & Earn",description:"Prioritize games, rewards, and eligible earning experiences.",panel:"Games"},
   crypto_exchange:{label:"Crypto Exchange",description:"Markets, conversion, orders, and P2P.",panel:"Trade"}, exaai:{label:"ExaAI",description:"Strategies, allocations, sessions, and performance.",panel:"ExaAI"}, earn:{label:"Earn",description:"Supported staking positions and rewards.",panel:"ExaEarn Staking"}, giftcards:{label:"Gift Cards",description:"Buy, submit, and track card settlement.",panel:"Gift Cards"}, games:{label:"Games",description:"Flight game and recent bet activity.",panel:"Games"}, exaskills:{label:"ExaSkills",description:"Courses, credentials, and challenges.",panel:"ExaSkills"}, crowdfund:{label:"Crowdfund",description:"Discover community campaigns.",panel:"Crowdfund"}, nft_marketplace:{label:"NFT Marketplace",description:"Collections, ownership, and listings.",panel:"NFT Market"}, agritech:{label:"Agritech",description:"Projects and agricultural participation.",panel:"Agritech"},
 };
 const defaults:Preferences={mode:"all",primary_interest:null,selected_interests:[],hidden_widgets:[],widget_order:[],onboarding_completed:false};
+function asRecord(value:unknown):Record<string,unknown>|null{return value&&typeof value==="object"&&!Array.isArray(value)?value as Record<string,unknown>:null;}
+function isKey(value:unknown):value is Key{return typeof value==="string"&&Object.prototype.hasOwnProperty.call(registry,value);}
+function normalizePreferences(value:unknown):Preferences{
+  const record=asRecord(value);
+  const selected=Array.isArray(record?.selected_interests)?record.selected_interests.filter(isKey):[];
+  const primary=isKey(record?.primary_interest)&&selected.includes(record.primary_interest)?record.primary_interest:selected[0]||null;
+  return{
+    mode:record?.mode==="personalized"&&selected.length?"personalized":"all",
+    primary_interest:primary,
+    selected_interests:selected,
+    hidden_widgets:Array.isArray(record?.hidden_widgets)?record.hidden_widgets.filter((item):item is string=>typeof item==="string"):[],
+    widget_order:Array.isArray(record?.widget_order)?record.widget_order.filter((item):item is string=>typeof item==="string"):[],
+    onboarding_completed:record?.onboarding_completed===true,
+  };
+}
+function normalizeState(value:unknown):Record<string,Record<string,number>>{
+  const record=asRecord(value);
+  if(!record)return{};
+  return Object.fromEntries(Object.entries(record).flatMap(([key,metrics])=>{
+    const metricRecord=asRecord(metrics);
+    if(!metricRecord)return[];
+    const normalized=Object.fromEntries(Object.entries(metricRecord).filter((entry):entry is [string,number]=>typeof entry[1]==="number"&&Number.isFinite(entry[1])));
+    return[[key,normalized]];
+  }));
+}
 type RequestOptions={method?:string;headers?:Record<string,string>;body?:string};
 type Request=<T>(path:string,options?:RequestOptions)=>Promise<T>;
 
 export function DashboardPersonalization({request,onOpenPanel}:{request:Request;onOpenPanel:(panel:string)=>void}) {
   const [preferences,setPreferences]=useState(defaults); const [draft,setDraft]=useState(defaults); const [state,setState]=useState<Record<string,Record<string,number>>>({}); const [open,setOpen]=useState(false); const [busy,setBusy]=useState(false);
-  useEffect(()=>{request<{data:{preferences:Preferences;state:Record<string,Record<string,number>>}}>("/api/dashboard").then(({data})=>{setPreferences(data.preferences);setDraft(data.preferences);setState(data.state||{});}).catch(()=>undefined);},[request]);
-  const experiences=useMemo(()=>preferences.mode==="personalized"?[...preferences.selected_interests].sort((a,b)=>a===preferences.primary_interest?-1:b===preferences.primary_interest?1:0):[],[preferences]);
+  useEffect(()=>{let active=true;request<unknown>("/api/dashboard").then(payload=>{if(!active)return;const data=asRecord(asRecord(payload)?.data);const next=normalizePreferences(data?.preferences);setPreferences(next);setDraft(next);setState(normalizeState(data?.state));}).catch(()=>undefined);return()=>{active=false;};},[request]);
+  const experiences=useMemo(()=>preferences.mode==="personalized"?preferences.selected_interests.filter(isKey).sort((a,b)=>a===preferences.primary_interest?-1:b===preferences.primary_interest?1:0):[],[preferences]);
   const toggle=(key:Key)=>setDraft(current=>{const values=current.selected_interests;const next=values.includes(key)?values.filter(item=>item!==key):values.length<3?[...values,key]:values;return{...current,mode:next.length?"personalized":"all",selected_interests:next,primary_interest:next.includes(current.primary_interest as Key)?current.primary_interest:next[0]||null};});
   const save=async()=>{setBusy(true);try{const result=await request<{data:Preferences}>("/api/preferences/dashboard",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({...draft,onboarding_completed:true})});setPreferences(result.data);setOpen(false);}finally{setBusy(false);}};
   const reset=async()=>{setBusy(true);try{await request("/api/preferences/dashboard",{method:"DELETE"});setPreferences(defaults);setDraft(defaults);setOpen(false);}finally{setBusy(false);}};

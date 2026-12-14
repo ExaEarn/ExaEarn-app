@@ -1,9 +1,13 @@
 import React, { lazy, useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowUp,
+  ArrowLeftRight,
   BarChart3,
   Bell,
   Coins,
+  CreditCard,
+  Eye,
+  EyeOff,
   Flame,
   Gamepad2,
   Gem,
@@ -11,6 +15,7 @@ import {
   GraduationCap,
   HandCoins,
   Handshake,
+  House,
   Leaf,
   LogOut,
   ShieldCheck,
@@ -18,6 +23,7 @@ import {
   Loader2,
   MoreHorizontal,
   Plus,
+  ReceiptText,
   Search,
   Settings,
   Sparkles,
@@ -25,6 +31,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { SERVICE_HUB_ROUTE } from "./pages/More/serviceHubRoute.js";
 import Image from "./assets/Image";
 import SplashScreen from "./components/SplashScreen";
 import LanguageSwitcher from "./components/language/LanguageSwitcher.jsx";
@@ -38,12 +45,13 @@ import Register from "./pages/auth/Register";
 import { isLocalApiPreview } from "./config/apiConfig";
 import DashboardCustomizer from "./features/dashboard/DashboardCustomizer";
 import { defaultDashboardPreferences, loadDashboard, resetDashboard, saveDashboard } from "./features/dashboard/dashboardApi";
-import ResponsiveDashboard from "./features/dashboard/ResponsiveDashboard";
 import UniversalHome from "./features/home/UniversalHome";
+import MoneyHome from "./features/money/MoneyHome";
+import BillPaymentsPage from "./features/money/BillPaymentsPage";
 import ForYouFeed from "./features/home/ForYouFeed";
 import { usePersonalizedContent } from "./features/home/usePersonalizedContent";
 import { resolveHomeConfiguration } from "./features/home/homePersonalization";
-import { useResponsive } from "./hooks/useResponsive";
+import { readSecurityPreferences, SECURITY_PREFERENCES_EVENT } from "./security/securityPreferences";
 import "./features/dashboard/dashboard.css";
 import "./features/dashboard/criticalAlerts.css";
 import "./styles/App.css";
@@ -73,6 +81,7 @@ const StartLearningEarn = lazy(() => import("./pages/EdTech/StartLearningEarn"))
 const UploadedCourses = lazy(() => import("./pages/EdTech/UploadedCourses"));
 const StakingDashboard = lazy(() => import("./pages/staking/StakingDashboard.jsx"));
 const P2PMarketplace = lazy(() => import("./pages/P2PMarketplace/P2PMarketplace"));
+const CopyTradingPage = lazy(() => import("./pages/CopyTrading/CopyTradingPage"));
 const Transactions = lazy(() => import("./pages/Transactions/Transactions"));
 const Rewards = lazy(() => import("./pages/Rewards/Rewards"));
 const Assets = lazy(() => import("./pages/Assets/Assets"));
@@ -94,25 +103,33 @@ const CurrencyPreferencePage = lazy(() => import("./pages/Settings/CurrencyPrefe
 const MarketAnalyticsPage = lazy(() => import("./pages/Settings/MarketAnalyticsPage"));
 const PaymentCurrencyPage = lazy(() => import("./pages/Settings/PaymentCurrencyPage"));
 const PaymentMethodsPage = lazy(() => import("./pages/Settings/PaymentMethodsPage"));
+const PhoneVerification = lazy(() => import("./pages/Security/PhoneVerification"));
 const AddFundsPage = lazy(() => import("./pages/AddFunds/AddFundsPage"));
 const Send = lazy(() => import("./pages/Send/Send"));
 const Swap = lazy(() => import("./pages/Swap/Swap"));
 const Withdraw = lazy(() => import("./pages/Withdraw/Withdraw"));
 const FiatWithdrawalPage = lazy(() => import("./pages/Withdraw/FiatWithdrawalPage"));
-const MorePage = lazy(() => import("./pages/More/MorePage"));
+const MorePage = lazy(() => import("./pages/More/ServicesHub"));
 const ExaCardPage = lazy(() => import("./pages/ExaCard/ExaCardPage"));
 const ExaPayMerchantPage = lazy(() => import("./pages/ExaPay/ExaPayMerchantPage"));
+const ExaPayHomePage = lazy(() => import("./pages/ExaPay/ExaPayHomePage"));
+const ExaPayOfflinePayPage = lazy(() => import("./pages/ExaPay/ExaPayOfflinePayPage"));
+const ExaPayNearbyDevicesPage = lazy(() => import("./pages/ExaPay/ExaPayNearbyDevicesPage"));
+const ExaPaySyncRedeemPage = lazy(() => import("./pages/ExaPay/ExaPaySyncRedeemPage"));
+const ExaPayTransferDraftPage = lazy(() => import("./pages/ExaPay/ExaPayTransferDraftPage"));
+const ExaPayPaymentReviewPage = lazy(() => import("./pages/ExaPay/ExaPayPaymentReviewPage"));
+const ExaPayPaymentResultPage = lazy(() => import("./pages/ExaPay/ExaPayPaymentResultPage"));
 const AITradingAssistantPage = lazy(() => import("./pages/AI/AITradingAssistantPage"));
 const SupportCenter = lazy(() => import("./pages/Support/SupportCenter"));
 const LiveSupportChat = lazy(() => import("./pages/Support/LiveSupportChat"));
-const HelpSupportCenter = lazy(() => import("./pages/Support/HelpSupportCenter"));
+const HelpSupportCenter = lazy(() => import("./pages/Support/IntegratedHelpCenter"));
 const KYCVerification = lazy(() => import("./pages/KYC/KYCVerification"));
 const ReferralProgram = lazy(() => import("./pages/Referral/ReferralProgram"));
 const NotificationSettings = lazy(() => import("./pages/Notifications/NotificationSettings"));
 const ActivityCenter = lazy(() => import("./pages/Notifications/ActivityCenter"));
 const AboutExaEarn = lazy(() => import("./pages/About/AboutExaEarn"));
+const SecurityCenter = lazy(() => import("./pages/Security/SecurityCenter"));
 const ChangePassword = lazy(() => import("./pages/Security/ChangePassword"));
-const LoginDevices = lazy(() => import("./pages/Security/LoginDevices"));
 const ActivityLogs = lazy(() => import("./pages/Security/ActivityLogs"));
 const Market = lazy(() => import("./pages/market/Market"));
 const CryptoMarkets = lazy(() => import("./pages/market/CryptoMarkets"));
@@ -125,6 +142,7 @@ const Options = lazy(() => import("./pages/futures/Options"));
 const SmartMoney = lazy(() => import("./pages/futures/SmartMoney"));
 const Margin = lazy(() => import("./pages/margin/Margin"));
 const InstitutionalHub = lazy(() => import("./pages/Institutional/InstitutionalHub"));
+const ExaLaunchApp = lazy(() => import("./pages/ExaLaunch/ExaLaunchApp"));
 
 function AnimatedCounter({ end = 125480, duration = 0.8 }) {
   const target = Number(end);
@@ -326,6 +344,7 @@ const ecosystemFeatureMap = {
   crowdfund: "Crowdfund",
   agritech: "Agritech",
   exaskills: "ExaSkills",
+  exalaunch: "ExaLaunch",
 };
 
 const ecosystemClassMap = {
@@ -338,6 +357,7 @@ const ecosystemClassMap = {
   crowdfund: "crowdfund",
   nft_marketplace: "nft",
   agritech: "agritech",
+  exalaunch: "launch",
 };
 
 const marketAssets = [
@@ -439,14 +459,155 @@ function getAuthUrl(page) {
   return null;
 }
 
+function getInitialCurrentPageFromLocation() {
+  try {
+    const segments = window.location.pathname.split("/").filter(Boolean).map((segment) => segment.toLowerCase());
+    const lastSegment = segments.at(-1);
+    if (segments.includes("launchpad")) return "launchpad";
+    if (segments.includes("staking")) return "staking";
+    if (segments.includes("exaai")) return "aiAssistant";
+    if (segments.includes("exacard")) return "exacard";
+    if (segments.includes("exapay")) return "exapay";
+    if (lastSegment === "convert") return "swap";
+    if (lastSegment === "buy-crypto") return "addFunds";
+    return "home";
+  } catch {
+    return "home";
+  }
+}
+
+function getExaPayReturnParams() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("returnTo") !== "/exapay") return null;
+    const mode = params.get("mode")?.trim().toLowerCase() || "";
+    const asset = params.get("asset")?.trim().toUpperCase() || "";
+    const amount = params.get("amount")?.trim() || "";
+    const recipient = params.get("recipient")?.trim() || "";
+    if (!["send", "receive", "scan", "merchant", "offline", "bills"].includes(mode)) return null;
+    if (asset && !/^[A-Z0-9]{2,12}$/.test(asset)) return null;
+    if (amount && (!/^\d+(?:\.\d{1,2})?$/.test(amount) || Number(amount) <= 0)) return null;
+    if (recipient && !/^[A-Za-z0-9._-]{3,30}$/.test(recipient)) return null;
+    return { mode, asset, amount, recipient };
+  } catch {
+    return null;
+  }
+}
+
+function getExaCardReturnParams() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("returnTo") !== "/exacard") return null;
+    const product = params.get("product")?.trim().toUpperCase() || "";
+    if (!/^[A-Z0-9_]{2,32}$/.test(product)) return null;
+    return { product };
+  } catch {
+    return null;
+  }
+}
+
+function getExaAiReturnParams() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("returnTo") !== "/exaai") return null;
+    const strategy = params.get("strategy")?.trim() || "";
+    const plan = params.get("plan")?.trim().toLowerCase() || "";
+    if (strategy && !/^[a-z0-9][a-z0-9_-]{1,99}$/i.test(strategy)) return null;
+    if (plan && !/^[a-z0-9_-]{1,32}$/i.test(plan)) return null;
+    return { strategy, plan };
+  } catch {
+    return null;
+  }
+}
+
+function getEarnReturnParams() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("returnTo") !== "/earn") return null;
+    const product = params.get("product")?.trim() || "";
+    const asset = params.get("asset")?.trim().toUpperCase() || "";
+    const amount = params.get("amount")?.trim() || "";
+    const duration = params.get("duration")?.trim().toLowerCase() || "";
+    const validSlug = /^[a-z0-9][a-z0-9_-]{1,99}$/i.test(product);
+    const validAsset = /^[A-Z0-9]{2,12}$/.test(asset);
+    const validAmount = /^\d+(?:\.\d{1,18})?$/.test(amount) && Number(amount) > 0;
+    if (!product) return { product: null, asset: null, amount: null, duration: null };
+    if (!validSlug || !validAsset || !validAmount || !duration) return null;
+    return { product, asset, amount, duration };
+  } catch {
+    return null;
+  }
+}
+
+function getBuyCryptoReturnParams() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("returnTo") !== "/buy-crypto") return null;
+
+    const direction = params.get("direction")?.toLowerCase();
+    const fiat = params.get("fiat")?.trim().toUpperCase() || "";
+    const crypto = params.get("crypto")?.trim().toUpperCase() || "";
+    const amount = params.get("amount")?.trim() || "";
+    const paymentMethod = params.get("paymentMethod")?.trim() || "";
+    const validCode = (code) => /^[A-Z0-9]{2,12}$/.test(code);
+    const validAmount = /^\d+(?:\.\d{1,18})?$/.test(amount) && Number(amount) > 0;
+
+    if (!["buy", "sell"].includes(direction) || !validCode(fiat) || !validCode(crypto) || !validAmount) return null;
+    return { direction, fiat, crypto, amount, paymentMethod };
+  } catch {
+    return null;
+  }
+}
+
+function getConvertReturnParams() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("returnTo") !== "/convert") return null;
+
+    const from = params.get("from")?.trim().toUpperCase() || "";
+    const to = params.get("to")?.trim().toUpperCase() || "";
+    const amount = params.get("amount")?.trim() || "";
+    const mode = params.get("mode")?.trim().toLowerCase() || "";
+    const validCode = (code) => /^[A-Z0-9]{2,12}$/.test(code);
+    const validAmount = /^\d+(?:\.\d{1,18})?$/.test(amount) && Number(amount) > 0;
+
+    if (!validCode(from) || !validCode(to) || !validAmount || mode !== "instant") return null;
+    return { fromCode: from, toCode: to, amount, mode };
+  } catch {
+    return null;
+  }
+}
+
+function getBillPaymentsReturnParams() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("returnTo") !== "/bill-payment") return null;
+
+    const categoryId = params.get("billCategory")?.trim().toLowerCase() || "";
+    const amount = params.get("billAmount")?.trim() || "";
+    const validCategories = new Set([
+      "airtime", "mobile-data", "electricity", "cable-tv", "internet", "water",
+      "education", "transportation", "government", "insurance", "healthcare",
+      "betting", "waste", "other",
+    ]);
+    const validAmount = amount === "" || (/^\d{1,12}(?:\.\d{1,2})?$/.test(amount) && Number(amount) > 0);
+
+    if (!validCategories.has(categoryId) || !validAmount) return null;
+    return { categoryId, amount };
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
-  const { user, setUser, logout, apiBaseUrl, request } = useAuth();
+  const { user, setUser, logout, apiBaseUrl, request, setSupportWidgetHidden } = useAuth();
   const personalizedContent = usePersonalizedContent(request, Boolean(user));
-  const { isDesktop } = useResponsive();
   const { t } = useLanguage();
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [authPage, setAuthPageState] = useState(getAuthPageFromLocation);
   const [portfolioValue, setPortfolioValue] = useState("0");
+  const [securityPreferences, setSecurityPreferences] = useState(() => readSecurityPreferences().preferences);
+  const [portfolioRevealed, setPortfolioRevealed] = useState(false);
   const [portfolioCurrency, setPortfolioCurrency] = useState("USDT");
   const [portfolioDayPnl, setPortfolioDayPnl] = useState(null);
   const [portfolioDayPnlPercent, setPortfolioDayPnlPercent] = useState(null);
@@ -454,7 +615,26 @@ export default function App() {
   const [portfolioError, setPortfolioError] = useState("");
   const [earnApy, setEarnApy] = useState(null);
   const [showSplash, setShowSplash] = useState(false);
-  const [currentPage, setCurrentPage] = useState("home");
+  const [currentPage, setCurrentPage] = useState(getInitialCurrentPageFromLocation);
+  const [exaAiPreset, setExaAiPreset] = useState(null);
+  const [stakingPreset, setStakingPreset] = useState(null);
+  const [exaCardPreset, setExaCardPreset] = useState("");
+  const [billPaymentsReturnPage, setBillPaymentsReturnPage] = useState("home");
+  const [billPaymentsPreset, setBillPaymentsPreset] = useState(null);
+  const [addFundsReturnPage, setAddFundsReturnPage] = useState("home");
+  const [sendReturnPage, setSendReturnPage] = useState("home");
+  const [sendInitialAsset, setSendInitialAsset] = useState(null);
+  const [sendQrPrefill, setSendQrPrefill] = useState(null);
+  const [homeMode, setHomeMode] = useState("exchange");
+  const [moneyHomeVisited, setMoneyHomeVisited] = useState(false);
+  const [moneyTab, setMoneyTab] = useState("Home");
+  const [exapayOfflineMethod, setExapayOfflineMethod] = useState("bluetooth");
+  const [exapayTransferMode, setExapayTransferMode] = useState("online");
+  const [exapayTransferReturnPage, setExapayTransferReturnPage] = useState("exapay");
+  const [exapayPaymentDraft, setExapayPaymentDraft] = useState(null);
+  const [exapayPaymentResult, setExapayPaymentResult] = useState(null);
+  const [exapayReviewReturnPage, setExapayReviewReturnPage] = useState("exapay");
+  const [transactionsReturnPage, setTransactionsReturnPage] = useState("home");
   const [p2pInitialSide, setP2pInitialSide] = useState("buy");
   const [showGiftcardChoice, setShowGiftcardChoice] = useState(false);
   const [activeNewsIndex, setActiveNewsIndex] = useState(0);
@@ -467,6 +647,9 @@ export default function App() {
   const [helpReturnPage, setHelpReturnPage] = useState("home");
   const [chatReturnPage, setChatReturnPage] = useState("supportCenter");
   const [activityLogsReturnPage, setActivityLogsReturnPage] = useState("profile");
+  const [securityReturnPage, setSecurityReturnPage] = useState("settings");
+  const [tradeNavigation, setTradeNavigation] = useState({ pair: null, side: "buy", returnPage: "home" });
+  const [passwordReturnPage, setPasswordReturnPage] = useState("profile");
   const [rewardProgress, setRewardProgress] = useState(null);
   const [rewardHistory, setRewardHistory] = useState(null);
   const [rewardModalOpen, setRewardModalOpen] = useState(false);
@@ -474,6 +657,7 @@ export default function App() {
   const [rewardBusy, setRewardBusy] = useState(false);
   const [lastReward, setLastReward] = useState(null);
   const [notifications, setNotifications] = useState([]);
+  const [notificationError, setNotificationError] = useState("");
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [dashboardPreferences, setDashboardPreferences] = useState(defaultDashboardPreferences);
@@ -483,10 +667,198 @@ export default function App() {
   const [dashboardPreferenceBusy, setDashboardPreferenceBusy] = useState(false);
   const localApiPreview = isLocalApiPreview();
   const [notificationLoading, setNotificationLoading] = useState(false);
-  const { pairs: livePairs, setPairs: setLivePairs, loading: marketLoading, offline: marketOffline, refresh: refreshMarkets } = useMarketData();
+  const { pairs: livePairs, setPairs: setLivePairs, loading: marketLoading, offline: marketOffline, refresh: refreshMarkets } = useMarketData({ enabled: Boolean(user) });
   const [homeMarketFilter, setHomeMarketFilter] = useState("Top");
   const [homeMarketPickerOpen, setHomeMarketPickerOpen] = useState(false);
   const [homeMarketSearch, setHomeMarketSearch] = useState("");
+
+  useEffect(() => {
+    setHomeMode("exchange");
+    setMoneyHomeVisited(false);
+    setMoneyTab("Home");
+  }, [user?.id]);
+
+  useEffect(() => {
+    setSupportWidgetHidden(authPage === "login" || (Boolean(user) && currentPage === "home"));
+  }, [authPage, currentPage, setSupportWidgetHidden, user]);
+
+  useEffect(() => {
+    if (!user) return;
+    const exaPayParams = getExaPayReturnParams();
+    if (exaPayParams) {
+      if (exaPayParams.mode === "send") {
+        const amountMinor = Math.round(Number(exaPayParams.amount || "0") * 100);
+        const username = exaPayParams.recipient || "recipient";
+        setExapayPaymentDraft({
+          idempotencyKey: `exapay-public-${Date.now()}`,
+          reference: `PAY-${Date.now()}`,
+          channel: "online",
+          sourceAccount: { label: "ExaEarn Wallet" },
+          recipient: {
+            id: `entered:${username.toLowerCase()}`,
+            displayName: `@${username}`,
+            username,
+            initials: username.slice(0, 2).toUpperCase(),
+            verification: "user-entered",
+          },
+          amountMinor,
+          feeMinor: null,
+          asset: { symbol: exaPayParams.asset === "USDT" ? "simUSDT" : exaPayParams.asset || "simUSDT", precision: 2 },
+          message: "",
+          createdAt: Date.now(),
+          expiresAt: null,
+          simulation: true,
+        });
+        setExapayTransferMode("online");
+        setExapayTransferReturnPage("exapay");
+        setCurrentPage("exapayTransferDraft");
+      } else if (exaPayParams.mode === "scan") {
+        setExapayTransferMode("qr");
+        setExapayTransferReturnPage("exapay");
+        setCurrentPage("exapayTransferDraft");
+      } else if (exaPayParams.mode === "merchant") {
+        setCurrentPage("exapayMerchant");
+      } else if (exaPayParams.mode === "offline") {
+        setExapayOfflineMethod("bluetooth");
+        setCurrentPage("exapayOffline");
+      } else if (exaPayParams.mode === "bills") {
+        setCurrentPage("billPayments");
+      } else {
+        setCurrentPage("exapay");
+      }
+      window.history.replaceState({}, "", "/exapay");
+      return;
+    }
+
+    const exaCardParams = getExaCardReturnParams();
+    if (exaCardParams) {
+      setExaCardPreset(exaCardParams.product);
+      setCurrentPage("exacard");
+      window.history.replaceState({}, "", "/exacard");
+      return;
+    }
+
+    const exaAiParams = getExaAiReturnParams();
+    if (exaAiParams) {
+      setExaAiPreset(exaAiParams);
+      setCurrentPage("aiAssistant");
+      window.history.replaceState({}, "", "/exaai");
+      return;
+    }
+
+    const earnParams = getEarnReturnParams();
+    if (earnParams) {
+      if (earnParams.product) {
+        setStakingPreset({
+          productSlug: earnParams.product,
+          amount: earnParams.amount,
+        });
+        window.history.replaceState({}, "", `/staking/products/${encodeURIComponent(earnParams.product)}`);
+      } else {
+        setStakingPreset(null);
+        window.history.replaceState({}, "", "/staking");
+      }
+      setCurrentPage("staking");
+      return;
+    }
+
+    const billPaymentsParams = getBillPaymentsReturnParams();
+    if (billPaymentsParams) {
+      setBillPaymentsPreset(billPaymentsParams);
+      setBillPaymentsReturnPage("home");
+      setCurrentPage("billPayments");
+      const billPaymentPath = window.location.pathname.replace(/\/(login|register)\/?$/i, "/bill-payment");
+      window.history.replaceState({}, "", billPaymentPath);
+      return;
+    }
+
+    const buyCryptoParams = getBuyCryptoReturnParams();
+    if (buyCryptoParams) {
+      try {
+        if (buyCryptoParams.direction === "buy") {
+          window.localStorage.setItem("exaearn_buy_crypto_preset", JSON.stringify({
+            direction: buyCryptoParams.direction,
+            fiatCode: buyCryptoParams.fiat,
+            cryptoCode: buyCryptoParams.crypto,
+            amount: buyCryptoParams.amount,
+            paymentMethodId: buyCryptoParams.paymentMethod,
+          }));
+          setCurrentPage("addFunds");
+        } else {
+          window.localStorage.setItem("exaearn_convert_preset", JSON.stringify({
+            fromCode: buyCryptoParams.crypto,
+            toCode: buyCryptoParams.fiat,
+            amount: buyCryptoParams.amount,
+            mode: "instant",
+          }));
+          setCurrentPage("swap");
+        }
+      } catch {
+        // The URL parameters remain available for the current navigation.
+      }
+      const buyCryptoPath = window.location.pathname.replace(/\/(login|register)\/?$/i, "/buy-crypto");
+      window.history.replaceState({}, "", buyCryptoPath);
+      return;
+    }
+
+    const convertParams = getConvertReturnParams();
+    if (!convertParams) return;
+
+    try {
+      window.localStorage.setItem("exaearn_convert_preset", JSON.stringify({
+        fromCode: convertParams.fromCode,
+        toCode: convertParams.toCode,
+        amount: convertParams.amount,
+        mode: convertParams.mode,
+      }));
+    } catch {
+      // The URL parameters remain available for the current navigation.
+    }
+
+    setCurrentPage("swap");
+    const convertPath = window.location.pathname.replace(/\/(login|register)\/?$/i, "/convert");
+    window.history.replaceState({}, "", convertPath);
+  }, [user]);
+
+  const changeHomeMode = (mode) => {
+    if (mode === "money") setMoneyHomeVisited(true);
+    setHomeMode(mode);
+  };
+
+  useEffect(() => {
+    const handleSupportNavigate = (event) => {
+      const page = event.detail?.page;
+      if (!['supportCenter', 'helpSupportCenter', 'liveSupportChat'].includes(page)) return;
+      setHelpReturnPage(currentPage);
+      setCurrentPage(page);
+    };
+    window.addEventListener("exaearn:support:navigate", handleSupportNavigate);
+    return () => window.removeEventListener("exaearn:support:navigate", handleSupportNavigate);
+  }, [currentPage]);
+
+  useEffect(() => {
+    const updatePreferences = (event) => {
+      setSecurityPreferences(event.detail || readSecurityPreferences().preferences);
+      setPortfolioRevealed(false);
+    };
+    const updateStoredPreferences = (event) => {
+      if (event.key === "exaearn-security-preferences-v1") {
+        setSecurityPreferences(readSecurityPreferences().preferences);
+        setPortfolioRevealed(false);
+      }
+    };
+    const hideWhileBackgrounded = () => {
+      if (document.visibilityState !== "visible") setPortfolioRevealed(false);
+    };
+    window.addEventListener(SECURITY_PREFERENCES_EVENT, updatePreferences);
+    window.addEventListener("storage", updateStoredPreferences);
+    document.addEventListener("visibilitychange", hideWhileBackgrounded);
+    return () => {
+      window.removeEventListener(SECURITY_PREFERENCES_EVENT, updatePreferences);
+      window.removeEventListener("storage", updateStoredPreferences);
+      document.removeEventListener("visibilitychange", hideWhileBackgrounded);
+    };
+  }, []);
   const [homeMarketPairKeys, setHomeMarketPairKeys] = useState(() => readStoredArray(HOME_MARKET_SELECTION_KEY) ?? DEFAULT_HOME_MARKET_PAIR_KEYS);
   const [homeMarketFavoriteKeys, setHomeMarketFavoriteKeys] = useState(() => readStoredArray(HOME_MARKET_FAVORITES_KEY) ?? DEFAULT_HOME_MARKET_FAVORITES);
   const isAuthenticated = Boolean(user);
@@ -537,6 +909,51 @@ export default function App() {
     setP2pInitialSide(side === "sell" ? "sell" : "buy");
     setCurrentPage("p2pMarketplace");
   }, []);
+
+  const openBillPayments = useCallback((returnPage = "home") => {
+    setBillPaymentsReturnPage(returnPage);
+    setCurrentPage("billPayments");
+  }, []);
+
+  const openAddFunds = useCallback((returnPage = "home") => {
+    setAddFundsReturnPage(returnPage);
+    setCurrentPage("addFunds");
+  }, []);
+
+  const openSendPage = useCallback((returnPage = "home", initialAsset = null, qrPrefill = null) => {
+    setSendReturnPage(returnPage);
+    setSendInitialAsset(initialAsset);
+    setSendQrPrefill(qrPrefill);
+    setCurrentPage("send");
+  }, []);
+
+  const openTradePage = useCallback((pair = null, side = "buy", returnPage = "home") => {
+    setTradeNavigation({ pair, side: side === "sell" ? "sell" : "buy", returnPage });
+    setCurrentPage("trade");
+  }, []);
+
+  const openExapayTransferDraft = useCallback((mode = "online", returnPage = "exapay") => {
+    setExapayPaymentDraft(null);
+    setExapayPaymentResult(null);
+    setSendQrPrefill(null);
+    setExapayTransferMode(mode);
+    setExapayTransferReturnPage(returnPage);
+    setCurrentPage("exapayTransferDraft");
+  }, []);
+
+  const navigateHomePage = useCallback((page) => {
+    if (page === "billPayments") {
+      openBillPayments("home");
+    } else if (page === "addFunds") {
+      openAddFunds("home");
+    } else if (page === "trade") {
+      openTradePage(null, "buy", "home");
+    } else if (page === "send") {
+      openSendPage("home");
+    } else {
+      setCurrentPage(page);
+    }
+  }, [openAddFunds, openBillPayments, openSendPage, openTradePage]);
 
   const setAuthPage = useCallback((page) => {
     setAuthPageState(page);
@@ -794,15 +1211,17 @@ export default function App() {
   const loadNotifications = useCallback(async () => {
     if (!user) {
       setNotifications([]);
+      setNotificationError("");
       return;
     }
 
     setNotificationLoading(true);
+    setNotificationError("");
     try {
       const payload = await request("/api/notifications?per_page=8", { method: "GET" });
       setNotifications(normalizeNotifications(payload));
-    } catch {
-      setNotifications([]);
+    } catch (error) {
+      setNotificationError(error?.message || "Notifications are temporarily unavailable.");
     } finally {
       setNotificationLoading(false);
     }
@@ -825,13 +1244,19 @@ export default function App() {
     setCurrentPage("activityCenter");
   }, [loadNotifications]);
 
+  const toggleNotificationTray = useCallback(() => {
+    if (!notificationOpen) void loadNotifications();
+    setNotificationOpen((open) => !open);
+  }, [loadNotifications, notificationOpen]);
+
   const openNotification = useCallback(async (notification) => {
     if (!notification?.id) return;
 
     try {
       await request(`/api/notifications/${notification.id}/read`, { method: "PUT" });
-    } catch {
-      // Keep the tray usable even if the read receipt fails.
+    } catch (error) {
+      setNotificationError(error?.message || "Unable to update this notification.");
+      return;
     }
 
     setNotifications((items) =>
@@ -908,7 +1333,10 @@ export default function App() {
       <Login
         onCreateAccount={() => setAuthPage("register")}
         onForgotPassword={() => setAuthPage("forgotPassword")}
-        onNeedHelp={() => setAuthPage("needHelp")}
+        onOfflinePay={() => {
+          setExapayOfflineMethod("bluetooth");
+          setCurrentPage("exapayOffline");
+        }}
         onSuccess={() => {
           setShowSplash(true);
           setTimeout(() => {
@@ -931,6 +1359,23 @@ export default function App() {
     );
   }
 
+  const historyShortcut = (
+    <button
+      type="button"
+      onClick={() => {
+        setTransactionsReturnPage(currentPage);
+        setCurrentPage("transactions");
+      }}
+      aria-label="Open transaction history"
+      title="Transaction history"
+      className="history-shortcut fixed bottom-5 right-5 z-40 inline-flex h-12 items-center gap-2 rounded-full px-4 text-sm font-semibold shadow-xl transition hover:-translate-y-0.5 focus:outline-none focus:ring-2"
+    >
+      <ReceiptText className="h-4 w-4" aria-hidden="true" />
+      <span className="hidden sm:inline">History</span>
+    </button>
+  );
+  const withHistoryShortcut = (page) => <>{page}{historyShortcut}</>;
+
   if (currentPage === "game") {
     return <Game onBack={() => setCurrentPage("home")} />;
   }
@@ -949,8 +1394,9 @@ export default function App() {
         unreadNotifications={unreadNotificationCount}
         onNavigate={setCurrentPage}
         onBack={() => setCurrentPage("home")}
-        onOpenTrade={() => setCurrentPage("trade")}
+        onOpenTrade={(pair, side) => openTradePage(pair, side, "market")}
         onOpenFutures={() => setCurrentPage("futures")}
+        onOpenAssets={() => setCurrentPage("assets")}
         onNotificationOpen={() => setNotificationOpen(true)}
         showAiQuickLaunch={showAiQuickLaunch}
         onAiAssistantOpen={() => setCurrentPage("aiAssistant")}
@@ -970,7 +1416,7 @@ export default function App() {
         unreadNotifications={unreadNotificationCount}
         onNavigate={setCurrentPage}
         onBack={() => setCurrentPage("market")}
-        onOpenTrade={() => setCurrentPage("trade")}
+        onOpenTrade={() => openTradePage(null, "buy", "cryptoMarkets")}
         onOpenFutures={() => setCurrentPage("futures")}
         onNotificationOpen={() => setNotificationOpen(true)}
         showAiQuickLaunch={showAiQuickLaunch}
@@ -980,7 +1426,7 @@ export default function App() {
     );
   }
   if (currentPage === "trade") {
-    return (
+    return withHistoryShortcut(
       <ResponsiveTradePage
         TradeComponent={Trade}
         user={user}
@@ -989,7 +1435,9 @@ export default function App() {
         portfolioLoading={portfolioLoading}
         unreadNotifications={unreadNotificationCount}
         onNavigate={setCurrentPage}
-        onBack={() => setCurrentPage("home")}
+        initialPair={tradeNavigation.pair}
+        initialSide={tradeNavigation.side}
+        onBack={() => setCurrentPage(tradeNavigation.returnPage)}
         onOpenConvert={() => setCurrentPage("swap")}
         onOpenFutures={() => setCurrentPage("futures")}
         onOpenMargin={() => setCurrentPage("margin")}
@@ -1002,11 +1450,11 @@ export default function App() {
     );
   }
   if (currentPage === "futures") {
-    return (
+    return withHistoryShortcut(
       <Futures
         onBack={() => setCurrentPage("home")}
         onOpenConvert={() => setCurrentPage("swap")}
-        onOpenSpot={() => setCurrentPage("trade")}
+        onOpenSpot={() => openTradePage(null, "buy", "futures")}
         onOpenMargin={() => setCurrentPage("margin")}
         onOpenOptions={() => setCurrentPage("options")}
         onOpenTradFi={() => setCurrentPage("smartMoney")}
@@ -1014,22 +1462,25 @@ export default function App() {
       />
     );
   }
+  if (currentPage === "copyTrading") {
+    return withHistoryShortcut(<CopyTradingPage request={request} onBack={() => setCurrentPage("home")} />);
+  }
   if (currentPage === "margin") {
-    return <Margin onBack={() => setCurrentPage("trade")} onOpenSpot={() => setCurrentPage("trade")} onOpenFutures={() => setCurrentPage("futures")} />;
+    return withHistoryShortcut(<Margin onBack={() => openTradePage(null, "buy", "margin")} onOpenSpot={() => openTradePage(null, "buy", "margin")} onOpenFutures={() => setCurrentPage("futures")} />);
   }
   if (currentPage === "options") {
-    return <Options onBack={() => setCurrentPage("futures")} onOpenSmartMoney={() => setCurrentPage("smartMoney")} />;
+    return withHistoryShortcut(<Options onBack={() => setCurrentPage("futures")} onOpenSmartMoney={() => setCurrentPage("smartMoney")} />);
   }
   if (currentPage === "smartMoney") {
-    return <SmartMoney onBack={() => setCurrentPage("futures")} onOpenOptions={() => setCurrentPage("options")} />;
+    return withHistoryShortcut(<SmartMoney onBack={() => setCurrentPage("futures")} onOpenOptions={() => setCurrentPage("options")} />);
   }
 
   if (currentPage === "giftcard") {
-    return <Giftcard onBack={() => setCurrentPage("home")} />;
+    return withHistoryShortcut(<Giftcard onBack={() => setCurrentPage("home")} />);
   }
 
   if (currentPage === "buyGiftcard") {
-    return <BuyGiftcard onBack={() => setCurrentPage("home")} />;
+    return withHistoryShortcut(<BuyGiftcard onBack={() => setCurrentPage("home")} />);
   }
 
   if (currentPage === "nftMarketplace") {
@@ -1177,6 +1628,8 @@ export default function App() {
     return <>
       <StakingDashboard
         onBack={() => setCurrentPage("home")}
+        initialProductSlug={stakingPreset?.productSlug}
+        initialAmount={stakingPreset?.amount}
         dailyRewardProgress={rewardProgress}
         dailyRewardHistory={rewardHistory}
         dailyRewardLoading={rewardLoading}
@@ -1185,20 +1638,37 @@ export default function App() {
         onOpenDailyRewards={() => { setRewardModalOpen(true); loadRewardHistory(); }}
       />
       {rewardModalOpen ? <DailyRewardModal progress={rewardProgress} history={rewardHistory} lastReward={lastReward} busy={rewardBusy} onClose={() => setRewardModalOpen(false)} onClaim={claimReward} onOpenMystery={openMysteryBox} onRedeem={redeemReward} /> : null}
+      {historyShortcut}
     </>;
   }
   if (currentPage === "p2pMarketplace") {
-    return (
+    return withHistoryShortcut(
       <P2PMarketplace
         onBack={() => setCurrentPage("home")}
         initialTradeSide={p2pInitialSide}
         onOpenConvert={() => setCurrentPage("swap")}
-        onOpenFiatGateway={() => setCurrentPage("addFunds")}
+        onOpenFiatGateway={() => openAddFunds("p2pMarketplace")}
+        onOpenKyc={() => setCurrentPage("kycVerification")}
+        onOpenSupport={() => { setChatReturnPage("p2pMarketplace"); setCurrentPage("liveSupportChat"); }}
+        onOpenLogin={() => setAuthPage("login")}
       />
     );
   }
   if (currentPage === "transactions") {
-    return <Transactions onBack={() => setCurrentPage("home")} />;
+    const historyInitialFilters = {
+      addFunds: { type: "deposit" },
+      withdraw: { type: "withdrawal" },
+      send: { type: "transfer" },
+      swap: { type: "convert" },
+      trade: { type: "trade" },
+      futures: { type: "trade" },
+      p2pMarketplace: { type: "p2p_trade" },
+      staking: { type: "staking" },
+      giftcard: { type: "giftcard" },
+      buyGiftcard: { type: "giftcard" },
+      exacard: { type: "card_payment" },
+    }[transactionsReturnPage] || {};
+    return <Transactions onBack={() => setCurrentPage(transactionsReturnPage)} initialFilters={historyInitialFilters} />;
   }
   if (currentPage === "rewards") {
     return <Rewards onBack={() => setCurrentPage("home")} />;
@@ -1214,11 +1684,14 @@ export default function App() {
         unreadNotifications={unreadNotificationCount}
         onNavigate={setCurrentPage}
         onNotificationOpen={() => setNotificationOpen(true)}
-        showAiQuickLaunch={showAiQuickLaunch}
-        onAiAssistantOpen={() => setCurrentPage("aiAssistant")}
+        onOpenTransactions={() => {
+          setTransactionsReturnPage("assets");
+          setCurrentPage("transactions");
+        }}
+        onOpenTrade={() => openTradePage(null, "buy", "assets")}
         onBack={() => setCurrentPage("home")}
-        onOpenSend={() => setCurrentPage("send")}
-        onOpenAddFunds={() => setCurrentPage("addFunds")}
+        onOpenSend={(asset) => openSendPage("assets", asset || null)}
+        onOpenAddFunds={() => openAddFunds("assets")}
         onOpenSwap={() => setCurrentPage("swap")}
         onOpenWithdraw={() => setCurrentPage("withdraw")}
       />
@@ -1275,8 +1748,14 @@ export default function App() {
           setCurrentPage("helpSupportCenter");
         }}
         onOpenAbout={() => setCurrentPage("aboutExaEarn")}
-        onOpenChangePassword={() => setCurrentPage("changePassword")}
-        onOpenLoginDevices={() => setCurrentPage("loginDevices")}
+        onOpenChangePassword={() => {
+          setPasswordReturnPage("profile");
+          setCurrentPage("changePassword");
+        }}
+        onOpenLoginDevices={() => {
+          setSecurityReturnPage("profile");
+          setCurrentPage("securityCenter");
+        }}
         onOpenActivityLogs={() => {
           setActivityLogsReturnPage("profile");
           setCurrentPage("activityLogs");
@@ -1311,16 +1790,31 @@ export default function App() {
   if (currentPage === "aboutExaEarn") {
     return <AboutExaEarn onBack={() => setCurrentPage("profile")} />;
   }
+  if (currentPage === "securityCenter") {
+    return (
+      <SecurityCenter
+        onBack={() => setCurrentPage(securityReturnPage)}
+        onOpenExaPay={() => setCurrentPage("exapay")}
+        onOpenExaCard={() => setCurrentPage("exacard")}
+        onOpenChangePassword={() => {
+          setPasswordReturnPage("securityCenter");
+          setCurrentPage("changePassword");
+        }}
+      />
+    );
+  }
   if (currentPage === "changePassword") {
-    return <ChangePassword onBack={() => setCurrentPage("profile")} onBackToSettings={() => setCurrentPage("settings")} />;
+    return <ChangePassword onBack={() => setCurrentPage(passwordReturnPage)} onBackToSettings={() => setCurrentPage(passwordReturnPage)} />;
   }
   if (currentPage === "loginDevices") {
     return (
-      <LoginDevices
+      <SecurityCenter
         onBack={() => setCurrentPage("profile")}
-        onOpenActivityLogs={() => {
-          setActivityLogsReturnPage("profile");
-          setCurrentPage("activityLogs");
+        onOpenExaPay={() => setCurrentPage("exapay")}
+        onOpenExaCard={() => setCurrentPage("exacard")}
+        onOpenChangePassword={() => {
+          setPasswordReturnPage("loginDevices");
+          setCurrentPage("changePassword");
         }}
       />
     );
@@ -1333,6 +1827,10 @@ export default function App() {
       <>
         <SettingsPage
           onBack={() => setCurrentPage("home")}
+          onOpenSecurityCenter={() => {
+            setSecurityReturnPage("settings");
+            setCurrentPage("securityCenter");
+          }}
           onOpenInstitutional={() => setCurrentPage("institutional")}
           onOpenLanguageRegion={() => setCurrentPage("languageRegion")}
           onOpenCurrencyPreference={() => setCurrentPage("currencyPreference")}
@@ -1341,6 +1839,7 @@ export default function App() {
           onOpenPaymentCurrency={() => setCurrentPage("paymentCurrency")}
           onOpenPaymentMethods={() => setCurrentPage("paymentMethods")}
           onOpenPersonalization={() => setDashboardCustomizerOpen(true)}
+          onOpenPhoneVerification={() => setCurrentPage("phoneVerification")}
           onOpenActivityLogs={() => {
             setActivityLogsReturnPage("settings");
             setCurrentPage("activityLogs");
@@ -1360,6 +1859,9 @@ export default function App() {
   if (currentPage === "institutional") {
     return <InstitutionalHub onBack={() => setCurrentPage("settings")} />;
   }
+  if (currentPage === "launchpad") {
+    return <ExaLaunchApp onBack={() => setCurrentPage("home")} request={request} />;
+  }
   if (currentPage === "languageRegion") {
     return <LanguageRegionPage onBack={() => setCurrentPage("settings")} />;
   }
@@ -1375,68 +1877,227 @@ export default function App() {
   if (currentPage === "marketAnalyticsSettings") {
     return <MarketAnalyticsPage onBack={() => setCurrentPage("settings")} />;
   }
-  if (currentPage === "addFunds") {
+  if (currentPage === "phoneVerification") {
+    return <PhoneVerification onBack={() => setCurrentPage("settings")} />;
+  }
+  if (currentPage === "billPayments") {
     return (
+      <BillPaymentsPage
+        onBack={() => setCurrentPage(billPaymentsReturnPage)}
+        initialSelection={billPaymentsPreset}
+        onAddMoney={() => openAddFunds("billPayments")}
+        onSupport={() => {
+          setHelpReturnPage("billPayments");
+          setCurrentPage("helpSupportCenter");
+        }}
+        portfolioValue={portfolioValue}
+        portfolioCurrency={portfolioCurrency}
+        portfolioLoading={portfolioLoading}
+        portfolioError={portfolioError}
+        onRetryPortfolio={loadHomePortfolio}
+        hideBalances={securityPreferences.hideBalances}
+        balancesRevealed={portfolioRevealed}
+        onRevealBalances={() => setPortfolioRevealed((value) => !value)}
+      />
+    );
+  }
+  if (currentPage === "addFunds") {
+    return withHistoryShortcut(
       <AddFundsPage
-        onBack={() => setCurrentPage("home")}
-        onOpenSend={() => setCurrentPage("send")}
+        onBack={() => setCurrentPage(addFundsReturnPage)}
+        onOpenSend={() => openSendPage("addFunds")}
         onOpenSwap={() => setCurrentPage("swap")}
         onOpenWithdraw={() => setCurrentPage("withdraw")}
         onOpenP2P={() => openP2PPage()}
+        initialMethod="deposit-fiat"
+        initialView="deposit-fiat"
       />
     );
   }
   if (currentPage === "send") {
-    return <Send onBack={() => setCurrentPage("home")} onAddFunds={() => setCurrentPage("addFunds")} />;
+    return withHistoryShortcut(
+      <Send
+        onBack={() => setCurrentPage(sendReturnPage)}
+        initialAsset={sendInitialAsset}
+        qrPrefill={sendQrPrefill}
+        onAddFunds={() => openAddFunds("send")}
+      />
+    );
   }
   if (currentPage === "swap") {
-    return <Swap onBack={() => setCurrentPage("assets")} />;
+    return withHistoryShortcut(
+      <Swap
+        onBack={() => setCurrentPage("assets")}
+        onOpenTrade={() => openTradePage(null, "buy", "swap")}
+        onOpenFutures={() => setCurrentPage("futures")}
+        onOpenOptions={() => setCurrentPage("options")}
+        onOpenTradFi={() => setCurrentPage("smartMoney")}
+      />
+    );
   }
   if (currentPage === "withdraw") {
-    return <Withdraw onBack={() => setCurrentPage("assets")} onOpenP2P={openP2PPage} onOpenFiatWithdrawal={() => setCurrentPage("fiatWithdrawal")} />;
+    return withHistoryShortcut(<Withdraw onBack={() => setCurrentPage("assets")} onOpenP2P={openP2PPage} onOpenFiatWithdrawal={() => setCurrentPage("fiatWithdrawal")} />);
   }
   if (currentPage === "fiatWithdrawal") {
-    return <FiatWithdrawalPage onBack={() => setCurrentPage("withdraw")} />;
+    return withHistoryShortcut(<FiatWithdrawalPage onBack={() => setCurrentPage("withdraw")} />);
   }
-  if (currentPage === "more") {
+  if (currentPage === SERVICE_HUB_ROUTE) {
     return (
       <MorePage
         onBack={() => setCurrentPage("home")}
-        onOpenRewards={() => setCurrentPage("rewards")}
-        onOpenReferral={() => {
-          setReferralReturnPage("more");
-          setCurrentPage("referralProgram");
+        primaryIntent={homeConfiguration.primaryIntent}
+        selectedIntents={homeConfiguration.selectedIntents}
+        onNavigate={(route) => {
+          if (route === "billPayments") {
+            openBillPayments(SERVICE_HUB_ROUTE);
+          } else if (route === "addFunds") {
+            openAddFunds(SERVICE_HUB_ROUTE);
+          } else if (route === "referralProgram") {
+            setReferralReturnPage(SERVICE_HUB_ROUTE);
+            setCurrentPage(route);
+          } else if (route === "p2pMarketplace") {
+            openP2PPage();
+          } else if (route === "send") {
+            openSendPage(SERVICE_HUB_ROUTE);
+          } else {
+            setCurrentPage(route);
+          }
         }}
-        onOpenHelpSupport={() => {
-          setHelpReturnPage("more");
-          setCurrentPage("helpSupportCenter");
-        }}
-        onOpenAiAssistant={() => setCurrentPage("aiAssistant")}
-        onOpenToken={() => setCurrentPage("token")}
-        onOpenTransactions={() => setCurrentPage("transactions")}
-        onOpenSports={() => setCurrentPage("exascout")}
-        onOpenExaCard={() => setCurrentPage("exacard")}
-        onOpenExaPay={() => setCurrentPage("exapay")}
       />
     );
   }
   if (currentPage === "exacard") {
-    return <ExaCardPage onBack={() => setCurrentPage("more")} />;
+    return withHistoryShortcut(<ExaCardPage onBack={() => setCurrentPage("more")} initialProductCode={exaCardPreset} />);
   }
   if (currentPage === "exapay") {
-    return <ExaPayMerchantPage onBack={() => setCurrentPage("more")} />;
+    return withHistoryShortcut(
+      <ExaPayHomePage
+        onNavigate={(page) => {
+          if (page === "transactions") setTransactionsReturnPage("exapay");
+          setCurrentPage(page);
+        }}
+        onNotificationOpen={openNotifications}
+        onOpenMerchant={() => setCurrentPage("exapayMerchant")}
+        onOpenSyncRedeem={() => setCurrentPage("exapaySyncRedeem")}
+        onOpenTransfer={(mode = "online") => openExapayTransferDraft(mode, "exapay")}
+        onOpenOfflinePay={(method) => {
+          setExapayPaymentDraft(null);
+          setExapayPaymentResult(null);
+          if (method === "nearby") {
+            setCurrentPage("exapayNearby");
+            return;
+          }
+          setExapayOfflineMethod(method);
+          setCurrentPage("exapayOffline");
+        }}
+      />
+    );
+  }
+  if (currentPage === "exapayNearby") {
+    return (
+      <ExaPayNearbyDevicesPage
+        onBack={() => setCurrentPage("exapay")}
+        onOpenQrFallback={() => openExapayTransferDraft("qr", "exapayNearby")}
+        onViewAllHistory={() => {
+          setTransactionsReturnPage("exapayNearby");
+          setCurrentPage("transactions");
+        }}
+      />
+    );
+  }
+  if (currentPage === "exapaySyncRedeem") {
+    return (
+      <ExaPaySyncRedeemPage
+        onBack={() => setCurrentPage("exapay")}
+        onOpenSupport={() => {
+          setHelpReturnPage("exapaySyncRedeem");
+          setCurrentPage("helpSupportCenter");
+        }}
+        onViewAllHistory={() => {
+          setTransactionsReturnPage("exapaySyncRedeem");
+          setCurrentPage("transactions");
+        }}
+      />
+    );
+  }
+  if (currentPage === "exapayOffline") {
+    return (
+      <ExaPayOfflinePayPage
+        initialMethod={exapayOfflineMethod}
+        initialDraft={exapayPaymentDraft?.channel === "bluetooth" ? exapayPaymentDraft : null}
+        onBack={() => {
+          setExapayPaymentDraft(null);
+          setCurrentPage("exapay");
+        }}
+        onReview={(draft) => {
+          setExapayPaymentDraft({ ...draft, accountUserId: user?.id ?? user?.user_id ?? null });
+          setExapayReviewReturnPage("exapayOffline");
+          setCurrentPage("exapayPaymentReview");
+        }}
+      />
+    );
+  }
+  if (currentPage === "exapayTransferDraft") {
+    return (
+      <ExaPayTransferDraftPage
+        mode={exapayTransferMode}
+        initialDraft={exapayPaymentDraft}
+        initialWalletQrRequest={sendQrPrefill}
+        backLabel={exapayTransferReturnPage === "home" ? "Back to Home" : exapayTransferReturnPage === "exapayNearby" ? "Back to nearby devices" : "Back to ExaPay"}
+        onBack={() => {
+          setExapayPaymentDraft(null);
+          setCurrentPage(exapayTransferReturnPage);
+        }}
+        onContinue={(draft) => {
+          setExapayPaymentDraft(draft);
+          setExapayReviewReturnPage("exapayTransferDraft");
+          setCurrentPage("exapayPaymentReview");
+        }}
+        onWalletSend={(qrPrefill) => openSendPage("exapayTransferDraft", qrPrefill.asset, qrPrefill)}
+      />
+    );
+  }
+  if (currentPage === "exapayPaymentReview" && exapayPaymentDraft) {
+    return (
+      <ExaPayPaymentReviewPage
+        draft={exapayPaymentDraft}
+        onBack={() => setCurrentPage(exapayReviewReturnPage)}
+        onCancel={() => {
+          setExapayPaymentDraft(null);
+          setCurrentPage("exapay");
+        }}
+        onResult={(draft, result) => {
+          setExapayPaymentDraft(draft);
+          setExapayPaymentResult(result);
+          setCurrentPage("exapayPaymentResult");
+        }}
+      />
+    );
+  }
+  if (currentPage === "exapayPaymentResult" && exapayPaymentDraft && exapayPaymentResult) {
+    return (
+      <ExaPayPaymentResultPage
+        draft={exapayPaymentDraft}
+        result={exapayPaymentResult}
+        onDone={() => {
+          setExapayPaymentDraft(null);
+          setExapayPaymentResult(null);
+          setCurrentPage("exapay");
+        }}
+      />
+    );
+  }
+  if (currentPage === "exapayMerchant") {
+    return <ExaPayMerchantPage onBack={() => setCurrentPage("exapay")} />;
   }
   if (currentPage === "aiAssistant") {
-    return <AITradingAssistantPage onBack={() => setCurrentPage("more")} />;
+    return <AITradingAssistantPage onBack={() => setCurrentPage("more")} initialStrategyCode={exaAiPreset?.strategy} initialPlanCode={exaAiPreset?.plan} />;
   }
   if (currentPage === "helpSupportCenter") {
     return (
       <HelpSupportCenter
+        request={request}
         onBack={() => setCurrentPage(helpReturnPage)}
-        onOpenLiveChat={() => {
-          setChatReturnPage("helpSupportCenter");
-          setCurrentPage("liveSupportChat");
-        }}
         onOpenTicketCenter={() => setCurrentPage("supportCenter")}
       />
     );
@@ -1446,10 +2107,6 @@ export default function App() {
       <SupportCenter
         request={request}
         onBack={() => setCurrentPage("home")}
-        onOpenLiveChat={() => {
-          setChatReturnPage("supportCenter");
-          setCurrentPage("liveSupportChat");
-        }}
       />
     );
   }
@@ -1529,84 +2186,74 @@ export default function App() {
     : features;
 
   return (
-    <div className={`home-screen text-white exa-bg dashboard-ecosystem dashboard-ecosystem-${primaryEcosystemClass}`}>
+    <div className={`home-screen text-white exa-bg dashboard-ecosystem dashboard-ecosystem-${primaryEcosystemClass}${homeMode === "money" ? " money-mode" : ""}`}>
       <div className="home-scroll-area">
-        {isDesktop ? (
-          <ResponsiveDashboard
-            user={user}
-            apiBaseUrl={apiBaseUrl}
-            portfolioValue={portfolioValue}
-            portfolioCurrency={portfolioCurrency}
-            portfolioDayPnl={portfolioDayPnl}
-            portfolioDayPnlPercent={portfolioDayPnlPercent}
-            portfolioLoading={portfolioLoading}
-            portfolioError={portfolioError}
-            onRetryPortfolio={loadHomePortfolio}
-            rewardProgress={rewardProgress}
-            rewardLoading={rewardLoading}
-            rewardBusy={rewardBusy}
-            onClaimReward={claimReward}
-            onOpenRewards={() => { setRewardModalOpen(true); loadRewardHistory(); }}
-            markets={livePairs}
-            marketLoading={marketLoading}
-            marketOffline={marketOffline}
-            onRetryMarkets={refreshMarkets}
-            notifications={notifications}
-            notificationLoading={notificationLoading}
-            notificationOpen={notificationOpen}
-            unreadNotifications={unreadNotificationCount}
-            onToggleNotifications={openNotifications}
-            onCloseNotifications={() => setNotificationOpen(false)}
-            onOpenNotification={openNotification}
-            onPersonalize={() => setDashboardCustomizerOpen(true)}
-            onNavigate={setCurrentPage}
-            personalizedContent={personalizedContent.items}
-            personalizedContentLoading={personalizedContent.loading}
-            onContentInteraction={personalizedContent.interact}
-            criticalAlerts={dashboardCriticalAlerts}
-            earnApy={earnApy}
-            configuration={homeConfiguration}
-            onLogout={logout}
-            showAiQuickLaunch={showAiQuickLaunch}
-            onAiAssistantOpen={() => setCurrentPage("aiAssistant")}
-          />
-        ) : (
-          <UniversalHome
-            user={user}
-            apiBaseUrl={apiBaseUrl}
-            portfolioValue={portfolioValue}
-            portfolioCurrency={portfolioCurrency}
-            portfolioDayPnl={portfolioDayPnl}
-            portfolioDayPnlPercent={portfolioDayPnlPercent}
-            portfolioLoading={portfolioLoading}
-            portfolioError={portfolioError}
-            onRetryPortfolio={loadHomePortfolio}
-            rewardProgress={rewardProgress}
-            rewardLoading={rewardLoading}
-            rewardBusy={rewardBusy}
-            onClaimReward={claimReward}
-            onOpenRewards={() => { setRewardModalOpen(true); loadRewardHistory(); }}
-            markets={livePairs}
-            marketLoading={marketLoading}
-            marketOffline={marketOffline}
-            onRetryMarkets={refreshMarkets}
-            notifications={notifications}
-            notificationLoading={notificationLoading}
-            notificationOpen={notificationOpen}
-            unreadNotificationCount={unreadNotificationCount}
-            onToggleNotifications={openNotifications}
-            onCloseNotifications={() => setNotificationOpen(false)}
-            onOpenNotification={openNotification}
-            onPersonalize={() => setDashboardCustomizerOpen(true)}
-            onNavigate={setCurrentPage}
-            personalizedContent={personalizedContent.items}
-            personalizedContentLoading={personalizedContent.loading}
-            onContentInteraction={personalizedContent.interact}
-            criticalAlerts={dashboardCriticalAlerts}
-            earnApy={earnApy}
-            configuration={homeConfiguration}
-          />
-        )}
+        <div className={homeMode === "exchange" ? "" : "home-mode-hidden"} aria-hidden={homeMode !== "exchange"}>
+        <UniversalHome
+          user={user}
+          apiBaseUrl={apiBaseUrl}
+          portfolioValue={portfolioValue}
+          portfolioCurrency={portfolioCurrency}
+          portfolioDayPnl={portfolioDayPnl}
+          portfolioDayPnlPercent={portfolioDayPnlPercent}
+          portfolioLoading={portfolioLoading}
+          portfolioError={portfolioError}
+          onRetryPortfolio={loadHomePortfolio}
+          markets={livePairs}
+          marketLoading={marketLoading}
+          marketOffline={marketOffline}
+          onRetryMarkets={refreshMarkets}
+          notifications={notifications}
+          notificationLoading={notificationLoading}
+          notificationError={notificationError}
+          onRetryNotifications={loadNotifications}
+          notificationOpen={notificationOpen}
+          unreadNotificationCount={unreadNotificationCount}
+          onToggleNotifications={toggleNotificationTray}
+          onCloseNotifications={() => setNotificationOpen(false)}
+          onOpenNotification={openNotification}
+          onNavigate={navigateHomePage}
+          onOpenScan={() => openExapayTransferDraft("qr", "home")}
+          onOpenPersonalization={() => setDashboardCustomizerOpen(true)}
+          homeMode={homeMode}
+          onHomeModeChange={changeHomeMode}
+          dashboardPreferences={dashboardPreferences}
+          dashboardState={dashboardState}
+          personalizedContent={personalizedContent.items}
+          personalizedContentLoading={personalizedContent.loading}
+          personalizedContentError={personalizedContent.error}
+          onContentInteraction={personalizedContent.interact}
+          criticalAlerts={dashboardCriticalAlerts}
+          earnApy={earnApy}
+        />
+        </div>
+        {moneyHomeVisited ? (
+          <div className={homeMode === "money" ? "" : "home-mode-hidden"} aria-hidden={homeMode !== "money"}>
+            <MoneyHome
+              key={String(user?.id ?? user?.email ?? "")}
+              active={homeMode === "money"}
+              activeTab={moneyTab}
+              onTabChange={setMoneyTab}
+              onModeChange={changeHomeMode}
+              onNavigate={navigateHomePage}
+              onOpenSend={() => openExapayTransferDraft("online", "home")}
+              onOpenScan={() => openExapayTransferDraft("qr", "home")}
+              user={user}
+              apiBaseUrl={apiBaseUrl}
+              portfolioValue={portfolioValue}
+              portfolioCurrency={portfolioCurrency}
+              portfolioLoading={portfolioLoading}
+              portfolioError={portfolioError}
+              onRetryPortfolio={loadHomePortfolio}
+              hideBalances={securityPreferences.hideBalances}
+              balancesRevealed={portfolioRevealed}
+              onRevealBalances={() => setPortfolioRevealed((value) => !value)}
+              onToggleNotifications={() => setCurrentPage("activityCenter")}
+              unreadNotifications={unreadNotificationCount}
+              offers={personalizedContent.items}
+            />
+          </div>
+        ) : null}
         <div hidden aria-hidden="true" className="legacy-dashboard-presentation w-full px-0 pt-4 pb-6">
           <div className="home-main-card dashboard-ecosystem-grid p-4 shadow-xl glass-card rounded-3xl sm:p-5">
           <header className="home-profile-card flex items-center justify-between mb-4 sm:mb-6 campaign-card">
@@ -1700,8 +2347,8 @@ export default function App() {
                             >
                               <span className="notification-dot" aria-hidden="true" />
                               <span className="notification-copy">
-                                <strong>{notification.title || t("dashboard.notificationFallbackTitle")}</strong>
-                                <small>{notification.message || t("dashboard.notificationFallbackMessage")}</small>
+                                <strong>{securityPreferences.privateNotifications ? "Private notification" : notification.title || t("dashboard.notificationFallbackTitle")}</strong>
+                                <small>{securityPreferences.privateNotifications ? "Open ExaEarn to view this notification." : notification.message || t("dashboard.notificationFallbackMessage")}</small>
                               </span>
                               <time>{formatNotificationTime(notification.created_at)}</time>
                             </button>
@@ -1744,8 +2391,16 @@ export default function App() {
                 <div className="label-muted">{t("dashboard.portfolioValue")}</div>
                 <div className="balance-wrapper">
                   <div className="balance">
-                    <AnimatedCounter end={portfolioValue} duration={0.8} />
+                    {securityPreferences.hideBalances && !portfolioRevealed ? "••••••" : <AnimatedCounter end={portfolioValue} duration={0.8} />}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setPortfolioRevealed((value) => !value)}
+                    aria-label={securityPreferences.hideBalances && !portfolioRevealed ? "Reveal portfolio value" : "Hide portfolio value"}
+                    className="ml-2 inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-white/5 hover:text-white"
+                  >
+                    {securityPreferences.hideBalances && !portfolioRevealed ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
                   <div className="balance-accent" />
                 </div>
                 <div className="flex items-center gap-2 mt-1 text-xs">
@@ -1758,7 +2413,7 @@ export default function App() {
               </div>
 
               <div className="flex flex-col items-stretch gap-2 sm:items-end">
-                <button type="button" onClick={() => setCurrentPage("addFunds")} className="w-full btn-gold sm:w-auto">{t("dashboard.addFunds")}</button>
+                <button type="button" onClick={() => openAddFunds("home")} className="w-full btn-gold sm:w-auto">{t("dashboard.addFunds")}</button>
                 <DailyRewardCard
                   progress={rewardProgress}
                   loading={rewardLoading}
@@ -1977,21 +2632,31 @@ export default function App() {
       <div className="bottom-nav-shell">
         <div className="w-full px-0">
           <nav className="bottom-nav bottom-nav-fixed">
-            <NavItem
-              icon={<img src={Image.earn} alt="Home" className="nav-image nav-image-home" />}
-              label={t("dashboard.home")}
-              active
-              imageIcon
-              onClick={() => setCurrentPage("home")}
-            />
-            <NavItem
-              icon={<BarChart3 size={21} />}
-              label={t("dashboard.market")}
-              onClick={() => setCurrentPage("market")}
-            />
-            <NavItem icon={<Gem size={21} />} label={t("dashboard.trade")} emphasized onClick={() => setCurrentPage("trade")} />
-            <NavItem icon={<Handshake size={21} />} label={t("dashboard.p2p")} onClick={() => setCurrentPage("p2pMarketplace")} />
-            <NavItem icon={<Wallet size={21} />} label={t("dashboard.assets")} onClick={() => setCurrentPage("assets")} />
+            {homeMode === "money" ? (
+              <>
+                <NavItem icon={<House size={21} />} label="Home" active={moneyTab === "Home"} onClick={() => setMoneyTab("Home")} />
+                <NavItem icon={<ArrowLeftRight size={21} />} label="Convert" active={moneyTab === "Convert"} onClick={() => setMoneyTab("Convert")} />
+                <NavItem icon={<CreditCard size={21} />} label="Cards" active={moneyTab === "Cards"} onClick={() => setMoneyTab("Cards")} />
+                <NavItem icon={<HandCoins size={21} />} label="Earn" active={moneyTab === "Earn"} onClick={() => setMoneyTab("Earn")} />
+              </>
+            ) : (
+              <>
+                <NavItem
+                  icon={<House size={21} />}
+                  label={t("dashboard.home")}
+                  active
+                  onClick={() => setCurrentPage("home")}
+                />
+                <NavItem
+                  icon={<BarChart3 size={21} />}
+                  label={t("dashboard.market")}
+                  onClick={() => setCurrentPage("market")}
+                />
+                <NavItem icon={<Gem size={21} />} label={t("dashboard.trade")} emphasized onClick={() => openTradePage(null, "buy", "home")} />
+                <NavItem icon={<Handshake size={21} />} label={t("dashboard.p2p")} onClick={() => setCurrentPage("p2pMarketplace")} />
+                <NavItem icon={<Wallet size={21} />} label={t("dashboard.assets")} onClick={() => setCurrentPage("assets")} />
+              </>
+            )}
           </nav>
         </div>
       </div>

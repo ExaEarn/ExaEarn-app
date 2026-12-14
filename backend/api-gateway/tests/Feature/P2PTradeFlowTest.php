@@ -8,17 +8,104 @@ use App\Jobs\ExpireP2PTradeJob;
 use App\Jobs\ModerateP2PMessageJob;
 use App\Models\P2PAd;
 use App\Models\P2PPaymentMethod;
+use App\Models\PaymentMethodRegistry;
 use App\Models\User;
 use App\Services\P2PService;
 use App\Services\WalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Tests\TestCase;
 
 class P2PTradeFlowTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_payment_method_cannot_be_registered_before_provider_approval_and_activation(): void
+    {
+        $user = User::factory()->create([
+            'role' => 'user',
+            'email_verified_at' => now(),
+        ]);
+
+        $this->actingAs($user)->postJson('/api/p2p/payment-methods', [
+            'method_type' => 'Bank Transfer',
+            'fiat_currency' => 'NGN',
+            'display_name' => 'GTBank Main Account',
+            'bank_name' => 'GTBank',
+            'account_name' => 'John Doe',
+            'account_number' => '0123456789',
+        ])->assertUnprocessable()
+            ->assertJsonPath('message', 'Payment method "Bank Transfer" is not approved and available for p2p.');
+
+        $this->assertDatabaseMissing('p2p_payment_methods', ['user_id' => $user->id]);
+    }
+
+    public function test_unapproved_registry_methods_are_reported_but_not_selectable(): void
+    {
+        $user = User::factory()->create(['role' => 'user', 'email_verified_at' => now()]);
+
+        $this->actingAs($user)
+            ->getJson('/api/p2p/meta?fiat_currency=NGN')
+            ->assertOk()
+            ->assertJsonPath('data.payment_method_types', [])
+            ->assertJsonPath('data.fiat_currencies', [])
+            ->assertJsonPath('data.payment_method_registry.0.status', 'PENDING_APPROVAL')
+            ->assertJsonPath('data.payment_method_registry.0.provider_approval_status', 'PENDING');
+    }
+
+    public function test_existing_ads_are_hidden_after_their_provider_is_deactivated(): void
+    {
+        $seller = User::factory()->create(['role' => 'user', 'email_verified_at' => now()]);
+        $this->createBankTransferPaymentMethod($seller);
+
+        P2PAd::query()->create([
+            'ad_uuid' => (string) Str::uuid(),
+            'user_id' => $seller->id,
+            'type' => 'sell',
+            'asset' => 'USDT',
+            'fiat_currency' => 'NGN',
+            'price' => 1500,
+            'min_limit' => 10000,
+            'max_limit' => 100000,
+            'available_amount' => 50,
+            'payment_methods' => ['Bank Transfer'],
+            'payment_time_limit_minutes' => 15,
+            'status' => 'active',
+        ]);
+        PaymentMethodRegistry::query()->where('method_type', 'Bank Transfer')->update(['status' => 'DISABLED']);
+
+        $ads = app(P2PService::class)->listAds(['fiat_currency' => 'NGN']);
+
+        $this->assertSame(0, $ads->total());
+    }
+
+    public function test_paused_ad_cannot_be_reactivated_after_its_provider_is_disabled(): void
+    {
+        $seller = User::factory()->create(['role' => 'user', 'email_verified_at' => now()]);
+        $this->createBankTransferPaymentMethod($seller);
+        $ad = P2PAd::query()->create([
+            'ad_uuid' => (string) Str::uuid(),
+            'user_id' => $seller->id,
+            'type' => 'sell',
+            'asset' => 'USDT',
+            'fiat_currency' => 'NGN',
+            'price' => 1500,
+            'min_limit' => 10000,
+            'max_limit' => 100000,
+            'available_amount' => 50,
+            'payment_methods' => ['Bank Transfer'],
+            'payment_time_limit_minutes' => 15,
+            'status' => 'paused',
+        ]);
+        PaymentMethodRegistry::query()->where('method_type', 'Bank Transfer')->update(['status' => 'DISABLED']);
+
+        $this->expectException(RuntimeException::class);
+        app(P2PService::class)->updateAdStatus($seller, $ad->id, 'active');
+    }
 
     public function test_user_can_create_payment_method_and_mask_response(): void
     {
@@ -26,6 +113,7 @@ class P2PTradeFlowTest extends TestCase
             'role' => 'user',
             'email_verified_at' => now(),
         ]);
+        $this->activateBankTransferRegistry();
 
         $response = $this->actingAs($user)->postJson('/api/p2p/payment-methods', [
             'method_type' => 'Bank Transfer',
@@ -40,7 +128,14 @@ class P2PTradeFlowTest extends TestCase
 
         $response->assertCreated()
             ->assertJsonPath('data.account_number', null)
+            ->assertJsonPath('data.masked_account_number', '******6789')
             ->assertJsonPath('data.status', 'active');
+
+        $storedNumber = DB::table('p2p_payment_methods')
+            ->where('id', $response->json('data.id'))
+            ->value('account_number');
+        $this->assertNotSame('0123456789', $storedNumber);
+        $this->assertSame('0123456789', Crypt::decryptString($storedNumber));
     }
 
     public function test_setting_default_payment_method_only_unsets_matching_fiat_and_method(): void
@@ -275,6 +370,8 @@ class P2PTradeFlowTest extends TestCase
 
     private function createBankTransferPaymentMethod(User $user, string $fiatCurrency = 'NGN', string $accountNumber = '0123456789'): P2PPaymentMethod
     {
+        $this->activateBankTransferRegistry();
+
         return P2PPaymentMethod::query()->create([
             'user_id' => $user->id,
             'method_type' => 'Bank Transfer',
@@ -286,5 +383,23 @@ class P2PTradeFlowTest extends TestCase
             'is_default' => true,
             'is_enabled' => true,
         ]);
+    }
+
+    private function activateBankTransferRegistry(): void
+    {
+        PaymentMethodRegistry::query()->updateOrCreate(
+            ['method_type' => 'Bank Transfer'],
+            [
+                'provider_name' => 'Bank Transfer',
+                'display_name' => 'Bank Transfer',
+                'countries' => ['NG', 'US'],
+                'currencies' => ['NGN', 'USD'],
+                'supported_modes' => ['p2p'],
+                'capabilities' => ['manual_transfer' => true],
+                'status' => 'ACTIVE',
+                'provider_approval_status' => 'APPROVED',
+                'provider_approval_reference' => 'test-provider-approval',
+            ]
+        );
     }
 }

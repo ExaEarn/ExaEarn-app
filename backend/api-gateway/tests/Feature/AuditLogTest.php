@@ -123,7 +123,7 @@ class AuditLogTest extends TestCase
             ->where('action', 'deposit')
             ->firstOrFail();
 
-        $this->assertSame($data, $log->data);
+        $this->assertSame($data, (array) $log->data);
     }
 
     /**
@@ -131,17 +131,17 @@ class AuditLogTest extends TestCase
      */
     public function test_admin_logs_activity(): void
     {
-        $role = Role::query()->firstOrCreate(['name' => 'audit_test']);
+        $role = Role::query()->firstOrCreate(['name' => 'audit_test_admin']);
         $admin = Admin::query()->create([
             'name' => 'Audit Test Admin',
-            'email' => 'audit-test-admin@example.test',
-            'password' => Hash::make('test-password'),
+            'email' => 'audit-admin@example.test',
+            'password' => Hash::make('A strong test-only password 482!'),
             'role_id' => $role->id,
             'status' => 'active',
         ]);
         $service = app(ActivityAuditService::class);
 
-        $service->logAdmin($admin->id, 'adjust_balance', [
+        $service->logAdmin((int) $admin->id, 'adjust_balance', [
             'user_id' => 123,
             'adjustment' => 1000,
         ]);

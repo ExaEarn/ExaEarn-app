@@ -1,43 +1,80 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useMemo, useState } from "react";
-import { Image, Modal, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Keyboard, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AnimatedPressable } from "../components/AnimatedPressable";
 import { DashboardPersonalization } from "../components/DashboardPersonalization";
+import { ModeSwitcher, type HomeMode } from "../components/ModeSwitcher";
 import { apiHelpText } from "../config/apiConfig";
 import { useAuth } from "../context/AuthContext";
 import { colors, fonts } from "../theme/colors";
+import { useSecurityPreferences } from "../context/SecurityPreferencesContext";
+import {
+  dashboardMarketWatchlistKey,
+  readDashboardMarketWatchlist,
+  writeDashboardMarketWatchlist,
+} from "../services/dashboardMarketWatchlist";
 
 type DashboardScreenProps = {
   fontsReady: boolean;
+  homeMode: HomeMode;
+  onHomeModeChange: (mode: HomeMode) => void;
+  loadPortfolio: (refresh?: boolean, baseCurrency?: string) => Promise<DashboardPortfolioLoadResult>;
   onOpenExaCard?: () => void;
-  onOpenGiftcard?: () => void;
+  onOpenExaPay?: () => void;
   onOpenMarket?: () => void;
   onOpenNotifications?: () => void;
+  onOpenProfile?: () => void;
+  onOpenSettings?: () => void;
+  onOpenAssets?: () => void;
+  onOpenDeposit?: () => void;
+  onOpenTransactions?: () => void;
+  onOpenP2P?: () => void;
   onOpenStaking?: () => void;
-  onOpenSupport?: () => void;
   onOpenTrade?: () => void;
-  onOpenCrowdfunding?: () => void;
-  onOpenExaSkills?: () => void;
-  onOpenNft?: () => void;
+  onOpenConvert?: () => void;
+  onOpenWithdraw?: () => void;
+  onOpenExaAiTrading?: () => void;
+  onOpenCopyTrading?: () => void;
+  onOpenTransfer?: () => void;
+  onOpenGame?: () => void;
+  onOpenExaLaunch?: () => void;
+  onOpenSecurity?: () => void;
+  onOpenServices?: () => void;
+  onOpenScan?: () => void;
+  initialServiceAction?: "rewards" | "games" | null;
+  onServiceActionHandled?: () => void;
 };
 
-type Balance = {
+export type DashboardPortfolioLoadResult = {
+  data: PortfolioSnapshot | null;
+  error: string;
+};
+
+type PortfolioSnapshot = {
+  [key: string]: unknown;
+  total_value?: string | number;
   currency?: string;
-  asset?: string;
-  available?: string | number;
-  balance?: string | number;
+  day_pnl?: string | number | null;
+  pnl_24h?: string | number | null;
+  day_pnl_percent?: string | number | null;
+  pnl_24h_percent?: string | number | null;
 };
 
 type MarketItem = {
+  pair: string;
   base: string;
   quote: string;
+  name: string;
   price: string;
   change: string;
   positive: boolean;
+  listedAt: string | null;
+  quoteVolume: number;
+  referenceOnly: boolean;
 };
 
 type NotificationItem = {
@@ -56,55 +93,63 @@ type CheckInItem = {
   created_at?: string;
 };
 
-const featureAssets = {
-  agriculture: require("../../../web/src/assets/images/agriculture.png"),
-  crowdfund: require("../../../web/src/assets/images/crowdfund.png"),
-  edu: require("../../../web/src/assets/images/edu.png"),
-  games: require("../../../web/src/assets/images/games.png"),
-  giftcard: require("../../../web/src/assets/images/giftcard.png"),
-  more: require("../../../web/src/assets/images/more.jpg"),
-  nft: require("../../../web/src/assets/images/nft.png"),
-  earn: require("../../assets/earn.jpg"),
-};
-
 const features = [
-  { label: "ExaCard", image: featureAssets.giftcard, icon: "card-outline" as const, tone: "#f9e2ad" },
-  { label: "Gift Cards", image: featureAssets.giftcard, icon: "gift-outline" as const, tone: "#f9e2ad" },
-  { label: "ExaEarn Staking", image: featureAssets.earn, icon: "cash-outline" as const, tone: "#67e8f9" },
-  { label: "Support", image: featureAssets.more, icon: "headset-outline" as const, tone: "#93c5fd" },
-  { label: "Games", image: featureAssets.games, icon: "game-controller-outline" as const, tone: "#c4b5fd" },
-  { label: "NFT Market", image: featureAssets.nft, icon: "diamond-outline" as const, tone: "#93c5fd" },
-  { label: "Crowdfund", image: featureAssets.crowdfund, icon: "people-outline" as const, tone: "#facc15" },
-  { label: "Agritech", image: featureAssets.agriculture, icon: "leaf-outline" as const, tone: "#86efac" },
-  { label: "EdTech", image: featureAssets.edu, icon: "school-outline" as const, tone: "#5eead4" },
-  { label: "More", image: featureAssets.more, icon: "apps-outline" as const, tone: "#ddd6fe" },
-];
-
-const fallbackMarkets: MarketItem[] = [
-  { base: "BTC", quote: "USDT", price: "102,840.00", change: "+2.84%", positive: true },
-  { base: "ETH", quote: "USDT", price: "5,418.20", change: "+1.37%", positive: true },
-  { base: "XRP", quote: "USDT", price: "2.92", change: "+4.61%", positive: true },
-  { base: "SOL", quote: "USDT", price: "238.70", change: "-0.42%", positive: false },
-  { base: "EXA", quote: "USDT", price: "0.84", change: "+8.20%", positive: true },
+  { label: "Earn", icon: "trending-up-outline" as const, tone: "#e7c77a" },
+  { label: "ExaPay", icon: "wallet-outline" as const, tone: "#72d8ce" },
+  { label: "ExaCard", icon: "card-outline" as const, tone: "#b8c9df" },
+  { label: "ExaLaunch", icon: "rocket-outline" as const, tone: "#c1a8ff" },
+  { label: "More", icon: "apps-outline" as const, tone: "#c1a8ff" },
 ];
 
 const navItems = [
-  { label: "Home", icon: "home-outline" as const, image: featureAssets.earn, active: true },
+  { label: "Home", icon: "home-outline" as const, active: true },
   { label: "Market", icon: "bar-chart-outline" as const },
-  { label: "Trade", icon: "diamond-outline" as const },
+  { label: "Trade", icon: "trending-up-outline" as const },
   { label: "P2P", icon: "people-outline" as const },
+  { label: "Transactions", icon: "receipt-outline" as const },
   { label: "Assets", icon: "wallet-outline" as const },
 ];
 
 const chartBars = [34, 48, 42, 62, 54, 74, 66];
+
+function PremiumIcon({
+  name,
+  tone,
+  size = 40,
+  detailIcon,
+}: {
+  name: keyof typeof Ionicons.glyphMap;
+  tone: string;
+  size?: number;
+  detailIcon?: keyof typeof Ionicons.glyphMap;
+}) {
+  return (
+    <View
+      style={[
+        styles.premiumIconFrame,
+        { width: size, height: size, borderRadius: size * 0.32, borderColor: tone, shadowColor: tone },
+      ]}
+    >
+      <LinearGradient colors={["#263a55", "#17253a", "#0d1725"]} style={styles.premiumIconBackground}>
+        <View pointerEvents="none" style={[styles.premiumIconAura, { backgroundColor: tone }]} />
+        <Ionicons name={name} size={size * 0.48} color={tone} />
+        {detailIcon ? (
+          <View style={styles.premiumIconDetail}>
+            <Ionicons name={detailIcon} size={size * 0.23} color={tone} />
+          </View>
+        ) : null}
+      </LinearGradient>
+    </View>
+  );
+}
 
 function toNumber(value: unknown) {
   const numeric = Number(value);
   return Number.isFinite(numeric) ? numeric : 0;
 }
 
-function formatMoney(value: number) {
-  return `$${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+function formatMoney(value: number, currency = "USDT") {
+  return `${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 }
 
 function getPointValue(payload: Record<string, unknown> | null) {
@@ -131,6 +176,12 @@ function getRewardData(payload: Record<string, unknown> | null) {
   };
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
 function unwrapArray(payload: Record<string, unknown> | null | undefined) {
   const data = payload?.data;
   if (Array.isArray(data)) return data;
@@ -147,20 +198,35 @@ function normalizeMarkets(payload: Record<string, unknown> | null | undefined): 
     .map((item) => {
       if (!item || typeof item !== "object") return null;
       const source = item as Record<string, unknown>;
-      const symbol = String(source.symbol ?? source.pair ?? "").toUpperCase();
-      const [symbolBase, symbolQuote] = symbol.includes("/") ? symbol.split("/") : symbol.split("-");
+      let symbol = String(source.pair ?? source.symbol ?? "").toUpperCase().replace("-", "/");
+      if (!symbol.includes("/")) {
+        const quoteSuffixes = ["USDT", "USDC", "BTC", "ETH", "EXA"];
+        const quoteSuffix = quoteSuffixes.find((suffix) => symbol.endsWith(suffix) && symbol.length > suffix.length);
+        if (quoteSuffix) symbol = `${symbol.slice(0, -quoteSuffix.length)}/${quoteSuffix}`;
+      }
+      const [symbolBase, symbolQuote] = symbol.split("/");
       const base = String(source.base_currency ?? source.base ?? symbolBase ?? "").toUpperCase();
       const quote = String(source.quote_currency ?? source.quote ?? symbolQuote ?? "USDT").toUpperCase();
-      const priceValue = toNumber(source.last_price ?? source.price ?? source.close);
-      const changeValue = toNumber(source.change24h ?? source.change_24h ?? source.price_change_percent ?? source.change);
-      if (!base || !priceValue) return null;
+      const priceValue = Number(source.last ?? source.last_price ?? source.last_trade_price ?? source.reference_price ?? source.price ?? source.close);
+      const changeValue = Number(source.change24h ?? source.price_change_percent ?? source.change_24h ?? source.change);
+      const quoteVolume = Number(source.quote_volume_24h ?? source.quoteVolume ?? 0);
+      if (!base) return null;
 
       return {
+        pair: `${base}/${quote}`,
         base,
         quote,
-        price: priceValue.toLocaleString(undefined, { maximumFractionDigits: priceValue > 10 ? 2 : 4 }),
-        change: `${changeValue >= 0 ? "+" : ""}${changeValue.toFixed(2)}%`,
-        positive: changeValue >= 0,
+        name: String(source.name ?? source.base_name ?? base),
+        price: Number.isFinite(priceValue) && priceValue > 0
+          ? priceValue.toLocaleString(undefined, { minimumFractionDigits: priceValue < 1 ? 4 : 2, maximumFractionDigits: priceValue < 1 ? 6 : 2 })
+          : "--",
+        change: Number.isFinite(changeValue) ? `${changeValue >= 0 ? "+" : ""}${changeValue.toFixed(2)}%` : "--",
+        positive: Number.isFinite(changeValue) && changeValue >= 0,
+        listedAt: typeof (source.listed_at ?? source.listing_date ?? source.launch_date) === "string"
+          ? String(source.listed_at ?? source.listing_date ?? source.launch_date)
+          : null,
+        quoteVolume: Number.isFinite(quoteVolume) ? quoteVolume : 0,
+        referenceOnly: source.can_trade !== true && (source.is_internal === false || source.source_type === "reference"),
       };
     })
     .filter(Boolean) as MarketItem[];
@@ -210,17 +276,26 @@ function DailyRewardCard({
   );
 }
 
-export default function DashboardScreen({ fontsReady, onOpenExaCard, onOpenGiftcard, onOpenMarket, onOpenNotifications, onOpenStaking, onOpenSupport, onOpenTrade, onOpenCrowdfunding, onOpenExaSkills, onOpenNft }: DashboardScreenProps) {
+export default function DashboardScreen({ fontsReady, homeMode, onHomeModeChange, loadPortfolio, onOpenExaCard, onOpenExaPay, onOpenMarket, onOpenNotifications, onOpenProfile, onOpenSettings, onOpenAssets, onOpenDeposit, onOpenTransactions, onOpenP2P, onOpenStaking, onOpenTrade, onOpenConvert, onOpenWithdraw, onOpenExaAiTrading, onOpenCopyTrading, onOpenTransfer, onOpenGame, onOpenExaLaunch, onOpenSecurity, onOpenServices, onOpenScan, initialServiceAction, onServiceActionHandled }: DashboardScreenProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { user, logout, request, apiBaseUrl } = useAuth();
-  const [balances, setBalances] = useState<Balance[]>([]);
+  const { preferences: securityPreferences, isSensitiveHidden, toggleSensitiveReveal } = useSecurityPreferences();
+  const [portfolio, setPortfolio] = useState<PortfolioSnapshot | null>(null);
+  const [portfolioError, setPortfolioError] = useState("");
   const [points, setPoints] = useState<Record<string, unknown> | null>(null);
   const [liveMarkets, setLiveMarkets] = useState<MarketItem[]>([]);
+  const [marketError, setMarketError] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [checkins, setCheckins] = useState<CheckInItem[]>([]);
   const [flightState, setFlightState] = useState<Record<string, unknown> | null>(null);
-  const [marketFilter, setMarketFilter] = useState("Top");
+  const [marketFilter, setMarketFilter] = useState("Hot");
+  const [marketQuery, setMarketQuery] = useState("");
+  const [addCryptoOpen, setAddCryptoOpen] = useState(false);
+  const [addCryptoQuery, setAddCryptoQuery] = useState("");
+  const [watchlistPairs, setWatchlistPairs] = useState<string[]>([]);
+  const [watchlistReady, setWatchlistReady] = useState(false);
+  const [watchlistError, setWatchlistError] = useState("");
   const [activePanel, setActivePanel] = useState("Home");
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [rewardOpen, setRewardOpen] = useState(false);
@@ -228,8 +303,14 @@ export default function DashboardScreen({ fontsReady, onOpenExaCard, onOpenGiftc
   const [rewardBusy, setRewardBusy] = useState(false);
   const [lastReward, setLastReward] = useState("");
   const [message, setMessage] = useState("");
+  const [actionNotice, setActionNotice] = useState("");
 
   const displayName = user?.name || user?.email || "ExaEarn user";
+  const flightSettings = asRecord(flightState?.settings) ?? {};
+  const flightProductControl = asRecord(flightSettings.product_control) ?? {};
+  const realMoneyFlightReady = flightProductControl.real_money_mode === "READY";
+  const accountId = user?.id ?? user?.user_id ?? user?.uid ?? user?.unique_user_id;
+  const watchlistKey = accountId == null ? null : dashboardMarketWatchlistKey(String(accountId));
   const initials = useMemo(
     () =>
       String(displayName)
@@ -243,36 +324,70 @@ export default function DashboardScreen({ fontsReady, onOpenExaCard, onOpenGiftc
   );
 
   const rewardData = getRewardData(points);
-  const marketData = liveMarkets.length ? liveMarkets : fallbackMarkets;
-  const priceMap = useMemo(() => {
-    const entries = marketData.map((market) => [market.base, toNumber(String(market.price).replace(/,/g, ""))] as const);
-    return new Map(entries);
-  }, [marketData]);
-  const portfolioValue = useMemo(
-    () =>
-      balances.reduce((total, item) => {
-        const symbol = String(item.currency ?? item.asset ?? "").toUpperCase();
-        const amount = toNumber(item.available ?? item.balance);
-        if (["USDT", "USD", "USDC"].includes(symbol)) return total + amount;
-        return total + amount * (priceMap.get(symbol) || 1);
-      }, 0),
-    [balances, priceMap],
-  );
-  const shellWidth = Math.min(width - 16, width >= 1024 ? 460 : 430);
+  const marketData = liveMarkets;
+  const portfolioCurrency = String(portfolio?.currency || "USDT").toUpperCase();
+  const portfolioValue = portfolio?.total_value == null ? Number.NaN : Number(portfolio.total_value);
+  const dayPnl = portfolio?.day_pnl ?? portfolio?.pnl_24h ?? null;
+  const dayPnlPercent = portfolio?.day_pnl_percent ?? portfolio?.pnl_24h_percent ?? null;
+  const shellWidth = Math.min(width - 32, width >= 768 ? 760 : 430);
   const showDesktopAssistant = width >= 900;
-  const featureColumns = 4;
-  const featureGap = shellWidth < 340 ? 5 : 6;
-  const featureGridWidth = shellWidth - 32;
-  const featureCardWidth = Math.floor((featureGridWidth - featureGap * (featureColumns - 1)) / featureColumns);
-  const compactFeatures = featureCardWidth < 72;
   const visibleMarkets = useMemo(() => {
-    const sorted = [...marketData].sort((left, right) => {
-      if (marketFilter === "Gainers") return Number.parseFloat(right.change) - Number.parseFloat(left.change);
-      if (marketFilter === "Fav") return Number(right.base === "BTC" || right.base === "XRP") - Number(left.base === "BTC" || left.base === "XRP");
-      return Number.parseFloat(right.price.replace(/,/g, "")) - Number.parseFloat(left.price.replace(/,/g, ""));
-    });
-    return sorted.slice(0, 4);
-  }, [marketData, marketFilter]);
+    const query = marketQuery.trim().toUpperCase();
+    if (query) {
+      return marketData
+        .filter((market) => `${market.base} ${market.name} ${market.pair}`.toUpperCase().includes(query))
+        .slice(0, 3);
+    }
+
+    if (marketFilter === "Hot") {
+      const preferred = ["BTC", "ETH", "SOL"]
+        .map((base) => marketData.find((market) => market.base === base && market.quote === "USDT"))
+        .filter((market): market is MarketItem => Boolean(market));
+      const ranked = [...marketData].sort((left, right) => right.quoteVolume - left.quoteVolume);
+      return [...preferred, ...ranked.filter((market) => !preferred.some((item) => item.pair === market.pair))].slice(0, 3);
+    }
+
+    if (marketFilter === "Gainers") {
+      return [...marketData]
+        .filter((market) => Number.parseFloat(market.change) > 0)
+        .sort((left, right) => Number.parseFloat(right.change) - Number.parseFloat(left.change))
+        .slice(0, 3);
+    }
+
+    if (marketFilter === "Losers") {
+      return [...marketData]
+        .filter((market) => Number.parseFloat(market.change) < 0)
+        .sort((left, right) => Number.parseFloat(left.change) - Number.parseFloat(right.change))
+        .slice(0, 3);
+    }
+
+    return marketData
+      .filter((market) => market.listedAt && Number.isFinite(Date.parse(market.listedAt)))
+      .sort((left, right) => Date.parse(right.listedAt || "") - Date.parse(left.listedAt || ""))
+      .slice(0, 3);
+  }, [marketData, marketFilter, marketQuery]);
+  const watchlistMarkets = useMemo(
+    () => watchlistPairs.map((pair) => marketData.find((market) => market.pair === pair) ?? {
+      pair,
+      base: pair.split("/")[0] || pair,
+      quote: "USDT",
+      name: pair.split("/")[0] || pair,
+      price: "--",
+      change: "--",
+      positive: false,
+      listedAt: null,
+      quoteVolume: 0,
+      referenceOnly: true,
+    }),
+    [marketData, watchlistPairs],
+  );
+  const availableToAdd = useMemo(() => {
+    const query = addCryptoQuery.trim().toUpperCase();
+    return marketData
+      .filter((market) => !watchlistPairs.includes(market.pair))
+      .filter((market) => !query || `${market.base} ${market.name} ${market.pair}`.toUpperCase().includes(query))
+      .slice(0, 30);
+  }, [addCryptoQuery, marketData, watchlistPairs]);
   const unreadCount = notifications.length;
   const activeDetails = useMemo(() => {
     const details: Record<string, { icon: keyof typeof Ionicons.glyphMap; title: string; body: string; action: string }> = {
@@ -378,23 +493,30 @@ export default function DashboardScreen({ fontsReady, onOpenExaCard, onOpenGiftc
     );
   }, [activePanel, apiBaseUrl]);
 
-  const loadDashboard = async () => {
+  const loadDashboard = async (refresh = false) => {
     setLoading(true);
     setMessage("");
     try {
-      const [walletPayload, pointsPayload, historyPayload, notificationsPayload, marketsPayload, flightPayload] = await Promise.allSettled([
-        request<Record<string, unknown>>("/api/wallet/balances", { method: "GET" }),
+      const [portfolioPayload, pointsPayload, historyPayload, notificationsPayload, marketsPayload, referenceMarketsPayload, flightPayload] = await Promise.allSettled([
+        loadPortfolio(refresh),
         request<Record<string, unknown>>("/api/points", { method: "GET" }),
         request<Record<string, unknown>>("/api/checkin/history", { method: "GET" }),
         request<Record<string, unknown>>("/api/notifications/unread", { method: "GET" }),
-        request<Record<string, unknown>>("/api/trade/markets", { method: "GET" }),
+        request<Record<string, unknown>>("/api/v1/market/tickers", { method: "GET" }),
+        request<Record<string, unknown>>("/api/v1/market/reference-tickers", { method: "GET" }),
         request<Record<string, unknown>>("/api/games/flight/state", { method: "GET" }),
       ]);
 
-      if (walletPayload.status === "fulfilled") {
-        const data = walletPayload.value.data;
-        setBalances(Array.isArray(data) ? (data as Balance[]) : []);
+      if (portfolioPayload.status === "fulfilled") {
+        setPortfolio(portfolioPayload.value.data);
+        setPortfolioError(portfolioPayload.value.error);
+      } else {
+        setPortfolio(null);
+        setPortfolioError(portfolioPayload.reason instanceof Error ? portfolioPayload.reason.message : "Portfolio data is unavailable.");
       }
+      const portfolioFailure = portfolioPayload.status === "rejected"
+        ? portfolioPayload.reason instanceof Error ? portfolioPayload.reason.message : "Portfolio data is unavailable."
+        : portfolioPayload.value.error;
 
       if (pointsPayload.status === "fulfilled") {
         setPoints(pointsPayload.value);
@@ -408,18 +530,23 @@ export default function DashboardScreen({ fontsReady, onOpenExaCard, onOpenGiftc
         setNotifications(unwrapArray(notificationsPayload.value) as NotificationItem[]);
       }
 
-      if (marketsPayload.status === "fulfilled") {
-        const normalized = normalizeMarkets(marketsPayload.value);
-        if (normalized.length) setLiveMarkets(normalized);
+      const marketByPair = new Map<string, MarketItem>();
+      if (referenceMarketsPayload.status === "fulfilled") {
+        normalizeMarkets(referenceMarketsPayload.value).forEach((market) => marketByPair.set(market.pair, market));
       }
+      if (marketsPayload.status === "fulfilled") {
+        normalizeMarkets(marketsPayload.value).forEach((market) => marketByPair.set(market.pair, market));
+      }
+      setLiveMarkets([...marketByPair.values()]);
+      setMarketError(marketByPair.size === 0 && (marketsPayload.status === "rejected" || referenceMarketsPayload.status === "rejected"));
 
       if (flightPayload.status === "fulfilled") {
         const data = flightPayload.value.data;
         setFlightState(data && typeof data === "object" ? (data as Record<string, unknown>) : flightPayload.value);
       }
 
-      if (walletPayload.status === "rejected" && pointsPayload.status === "rejected" && marketsPayload.status === "rejected") {
-        setMessage(walletPayload.reason instanceof Error ? walletPayload.reason.message : apiHelpText);
+      if (portfolioFailure && pointsPayload.status === "rejected" && marketsPayload.status === "rejected") {
+        setMessage(portfolioFailure || apiHelpText);
       }
     } finally {
       setLoading(false);
@@ -437,7 +564,7 @@ export default function DashboardScreen({ fontsReady, onOpenExaCard, onOpenGiftc
       const data = payload.data && typeof payload.data === "object" ? (payload.data as Record<string, unknown>) : {};
       const rewardPoints = toNumber(data.reward_points);
       setLastReward(payload.code === "already_claimed" ? "Daily reward already claimed today" : `Claimed ${rewardPoints.toLocaleString()} points`);
-      await loadDashboard();
+      await loadDashboard(true);
     } catch (error) {
       setLastReward(error instanceof Error ? error.message : "Unable to claim your reward right now.");
     } finally {
@@ -459,54 +586,106 @@ export default function DashboardScreen({ fontsReady, onOpenExaCard, onOpenGiftc
     void loadDashboard();
   }, []);
 
+  useEffect(() => {
+    if (!initialServiceAction) return;
+    if (initialServiceAction === "rewards") setRewardOpen(true);
+    if (initialServiceAction === "games") setActivePanel("Games");
+    onServiceActionHandled?.();
+  }, [initialServiceAction, onServiceActionHandled]);
+
+  useEffect(() => {
+    let active = true;
+    setWatchlistPairs([]);
+    setWatchlistError("");
+    setWatchlistReady(false);
+    if (!watchlistKey) {
+      setWatchlistReady(true);
+      return () => {
+        active = false;
+      };
+    }
+
+    void readDashboardMarketWatchlist(watchlistKey)
+      .then((pairs) => {
+        if (active) setWatchlistPairs(pairs);
+      })
+      .catch((error: unknown) => {
+        if (active) setWatchlistError(error instanceof Error ? error.message : "The market watchlist could not be loaded.");
+      })
+      .finally(() => {
+        if (active) setWatchlistReady(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [watchlistKey]);
+
+  useEffect(() => {
+    if (!watchlistReady || !watchlistKey || watchlistError) return;
+    void writeDashboardMarketWatchlist(watchlistKey, watchlistPairs).catch((error: unknown) => {
+      setWatchlistError(error instanceof Error ? error.message : "The market watchlist could not be saved.");
+    });
+  }, [watchlistError, watchlistKey, watchlistPairs, watchlistReady]);
+
   if (!fontsReady) {
     return <LinearGradient colors={[colors.cosmic950, "#1a0f2e", "#0f1a3a"]} style={styles.fill} />;
   }
 
   return (
-    <LinearGradient colors={[colors.cosmic950, "#1a0f2e", "#0f1a3a"]} style={styles.fill}>
+    <LinearGradient colors={["#0b111d", "#0b111d"]} style={styles.fill}>
       <View pointerEvents="none" style={styles.exaBg} />
       <ScrollView
         contentContainerStyle={[
           styles.content,
           {
             maxWidth: shellWidth,
-            paddingTop: insets.top + 12,
+            paddingTop: insets.top + 10,
             paddingBottom: insets.bottom + 96,
           },
         ]}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={loadDashboard} tintColor={colors.auric300} />}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void loadDashboard(true)} tintColor={colors.auric300} />}
         showsVerticalScrollIndicator={false}
       >
         <Animated.View entering={FadeInDown.duration(520)} style={styles.mainCard}>
           <View style={styles.profileCard}>
-            <View className="min-w-0 flex-1 flex-row items-center gap-3">
-              <AnimatedPressable style={styles.avatar}>
-                <Text className="text-[12px] text-violet-100" style={{ fontFamily: fonts.semibold }}>
+            <AnimatedPressable style={styles.avatar} onPress={() => onOpenProfile ? onOpenProfile() : onOpenSecurity?.()} accessibilityRole="button" accessibilityLabel="Open profile">
+              <Text style={{ color: "#f7f8fa", fontFamily: fonts.semibold, fontSize: 12 }}>
                   {initials}
-                </Text>
-              </AnimatedPressable>
-              <View className="min-w-0 flex-1">
-                <Text className="text-[13px] text-auric-300" numberOfLines={1} style={{ fontFamily: fonts.semibold }}>
-                  Multi-Chain Vault
-                </Text>
-                <Text className="mt-1 text-[11px] text-gray-300" numberOfLines={1} style={{ fontFamily: fonts.body }}>
-                  12 networks secured - {String(user?.unique_user_id || "0x4a...0c51")}
-                </Text>
-              </View>
+              </Text>
+            </AnimatedPressable>
+            <View style={styles.searchBox}>
+              <Ionicons name="search-outline" size={16} color="#6f8faf" />
+              <TextInput
+                accessibilityLabel="Search markets"
+                placeholder="Search markets"
+                placeholderTextColor="#8491a1"
+                returnKeyType="search"
+                style={styles.searchInput}
+                value={marketQuery}
+                onChangeText={setMarketQuery}
+                onSubmitEditing={Keyboard.dismiss}
+              />
             </View>
             <View style={styles.headerActions}>
+              <AnimatedPressable
+                style={styles.iconButton}
+                onPress={() => onOpenScan ? onOpenScan() : setActionNotice("QR scanning is not available in this app build yet.")}
+                accessibilityRole="button"
+                accessibilityLabel="Scan QR code"
+              >
+                <Ionicons name="scan-outline" size={19} color="#6f8faf" />
+              </AnimatedPressable>
+              <AnimatedPressable style={styles.iconButton} onPress={() => (onOpenSettings ? onOpenSettings() : onOpenSecurity ? onOpenSecurity() : setActivePanel("Settings"))} accessibilityRole="button" accessibilityLabel="Open settings">
+                <Ionicons name="settings-outline" size={18} color="#6f8faf" />
+              </AnimatedPressable>
               <View style={styles.notificationMenu}>
-                <AnimatedPressable style={styles.iconButton} onPress={() => onOpenNotifications ? onOpenNotifications() : setNotificationsOpen((value) => !value)}>
-                  <Ionicons name="notifications-outline" size={18} color="rgba(255,255,255,0.62)" />
-                  {unreadCount ? (
-                    <View style={styles.notificationCount}>
-                      <Text style={styles.notificationCountText}>{unreadCount > 9 ? "9+" : unreadCount}</Text>
-                    </View>
-                  ) : null}
+                <AnimatedPressable style={styles.iconButton} onPress={() => onOpenNotifications ? onOpenNotifications() : setNotificationsOpen((value) => !value)} accessibilityLabel="Open notifications">
+                  <Ionicons name="notifications-outline" size={18} color="#6f8faf" />
+                  {unreadCount ? <View style={styles.notificationCount}><Text style={styles.notificationCountText}>{unreadCount > 9 ? "9+" : unreadCount}</Text></View> : null}
                 </AnimatedPressable>
                 {notificationsOpen ? (
-                  <View style={styles.notificationTray}>
+                  <View style={[styles.notificationTray, { width: Math.min(width - 32, 320) }]}>
                     <View style={styles.notificationTrayHead}>
                       <View>
                         <Text style={styles.notificationTrayTitle}>Notifications</Text>
@@ -523,10 +702,10 @@ export default function DashboardScreen({ fontsReady, onOpenExaCard, onOpenGiftc
                             <View style={styles.notificationDot} />
                             <View className="min-w-0 flex-1">
                               <Text className="text-[10px] text-violet-50" numberOfLines={1} style={{ fontFamily: fonts.semibold }}>
-                                {item.title || item.type || "Notification"}
+                                {securityPreferences.privateNotifications ? "Private notification" : item.title || item.type || "Notification"}
                               </Text>
                               <Text className="mt-0.5 text-[9px] text-violet-100/62" numberOfLines={2} style={{ fontFamily: fonts.body }}>
-                                {item.message || item.body || "New update available."}
+                                {securityPreferences.privateNotifications ? "Open ExaEarn to view this notification." : item.message || item.body || "New update available."}
                               </Text>
                             </View>
                             <Text style={styles.notificationTime}>Now</Text>
@@ -544,80 +723,77 @@ export default function DashboardScreen({ fontsReady, onOpenExaCard, onOpenGiftc
                   </View>
                 ) : null}
               </View>
-              <AnimatedPressable style={styles.iconButton} onPress={() => setActivePanel("Settings")}>
-                <Ionicons name="settings-outline" size={18} color="rgba(255,255,255,0.62)" />
-              </AnimatedPressable>
             </View>
           </View>
-
-
-          <AnimatedPressable style={styles.campaignHero} onPress={() => setActivePanel("Campaigns")}>
-            <View style={styles.campaignOrbit}>
-              <LinearGradient
-                colors={["rgba(212,175,55,0.9)", "rgba(155,89,255,0.48)"]}
-                style={StyleSheet.absoluteFillObject}
-              />
-              <Ionicons name="sparkles" size={16} color={colors.auric300} />
-            </View>
-            <View className="min-w-0 flex-1">
-              <Text className="text-[9px] uppercase tracking-[1.8px] text-auric-300/80" style={{ fontFamily: fonts.semibold }}>
-                Live Growth Engine
-              </Text>
-              <Text className="mt-0.5 text-[13px] text-violet-50" style={{ fontFamily: fonts.display }}>
-                Run Campaign
-              </Text>
-              <Text className="mt-0.5 text-[9px] text-violet-100/72" numberOfLines={1} style={{ fontFamily: fonts.body }}>
-                Launch targeted Web3 campaigns instantly.
-              </Text>
-            </View>
-            <View style={styles.campaignMetric}>
-              <Text className="text-[10px] text-auric-300" style={{ fontFamily: fonts.display }}>
-                AI
-              </Text>
-              <Text className="text-[8px] text-violet-100/70" style={{ fontFamily: fonts.body }}>
-                1/5
-              </Text>
-            </View>
-          </AnimatedPressable>
-
-          <Animated.View entering={FadeInUp.delay(80).duration(560)} style={styles.portfolioCard}>
-            <View className="flex-row items-start justify-between gap-3">
-              <View className="min-w-0 flex-1">
-                <Text className="text-[10px] text-[#9aa3b2]" style={{ fontFamily: fonts.body }}>
-                Est. Portfolio Value
-              </Text>
-                <Text className="mt-1 text-[25px] leading-[31px] text-violet-50" style={{ fontFamily: fonts.display }}>
-                {formatMoney(portfolioValue)}
-              </Text>
-                <View style={styles.balanceAccent} />
-                <View className="mt-3 flex-row items-center">
-                  <View style={styles.pnlPill}>
-                    <Ionicons name="arrow-up" size={12} color="#4dccff" />
-                    <Text className="ml-1 text-[10px] text-[#bfe9ff]" style={{ fontFamily: fonts.semibold }}>
-                    +4.2% 24h
-                  </Text>
-                </View>
-                  <Text className="ml-2 text-[10px] text-gray-400" style={{ fontFamily: fonts.body }}>
-                    - Today's PNL
-                </Text>
-              </View>
-            </View>
-              <View className="w-[134px] items-stretch gap-2">
-                <AnimatedPressable style={styles.addFunds} onPress={() => setActivePanel("Assets")}>
-                  <Text className="text-center text-[11px] text-cosmic-950" style={{ fontFamily: fonts.semibold }}>
-                    Add Funds
-                </Text>
+          <View style={styles.modeSwitcherRow}>
+            <ModeSwitcher mode={homeMode} onChange={onHomeModeChange} />
+          </View>
+          <View style={styles.portfolioCard}>
+            <View style={styles.portfolioHeading}>
+              <Text style={styles.portfolioLabel}>Total Portfolio Value</Text>
+              <AnimatedPressable
+                style={styles.balanceVisibility}
+                onPress={toggleSensitiveReveal}
+                accessibilityRole="button"
+                accessibilityLabel={isSensitiveHidden ? "Reveal portfolio value" : "Hide portfolio value"}
+              >
+                <Ionicons name={isSensitiveHidden ? "eye-off-outline" : "eye-outline"} size={17} color="#6f8faf" />
               </AnimatedPressable>
-                <DailyRewardCard
-                  points={rewardData.points}
-                  streak={rewardData.streak}
-                  target={rewardData.target}
-                  percentage={rewardData.percentage}
-                  onPress={() => setRewardOpen(true)}
-                />
-              </View>
             </View>
-          </Animated.View>
+            <View style={styles.portfolioCore}>
+              <View style={styles.portfolioAmounts}>
+                <Text
+                  style={[
+                    styles.portfolioValue,
+                    !isSensitiveHidden && !loading && (portfolioError || !Number.isFinite(portfolioValue)) ? styles.portfolioValueUnavailable : null,
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                >
+                  {isSensitiveHidden ? "******" : loading ? "Loading…" : portfolioError || !Number.isFinite(portfolioValue) ? "Unavailable" : formatMoney(portfolioValue, portfolioCurrency)}
+                </Text>
+                <View style={styles.pnlRow}>
+                  <Text style={styles.pnlLabel}>Today's P&L</Text>
+                  <Text style={[styles.pnlValue, Number(dayPnl) < 0 ? styles.pnlNegative : null]}>
+                    {isSensitiveHidden ? "****" : portfolioError || dayPnl === null || !Number.isFinite(Number(dayPnl)) ? "Unavailable" : `${Number(dayPnl) >= 0 ? "+" : ""}${formatMoney(Number(dayPnl), portfolioCurrency)}`}
+                  </Text>
+                  {!isSensitiveHidden && dayPnlPercent !== null && Number.isFinite(Number(dayPnlPercent)) ? (
+                    <Text style={[styles.pnlPercent, Number(dayPnlPercent) < 0 ? styles.pnlNegative : null]}>
+                      {Number(dayPnlPercent) >= 0 ? "+" : ""}{Number(dayPnlPercent).toFixed(2)}%
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+              <AnimatedPressable style={styles.assetsLink} onPress={() => onOpenAssets ? onOpenAssets() : setActionNotice("Asset details are not available in this app build yet.")}>
+                <Text style={styles.assetsLinkText}>Assets</Text>
+                <Ionicons name="chevron-forward" size={14} color="#c1cad4" />
+              </AnimatedPressable>
+            </View>
+            {portfolioError ? (
+              <AnimatedPressable style={styles.inlineError} onPress={() => void loadDashboard(true)}>
+                <Text style={styles.inlineErrorText}>Portfolio unavailable · Retry</Text>
+              </AnimatedPressable>
+            ) : null}
+          </View>
+
+          <View style={styles.quickActions}>
+            {[
+              { label: "Deposit", icon: "arrow-down-circle-outline" as const, onPress: onOpenDeposit || (() => setActionNotice("Deposits are not available in the mobile app yet.")) },
+              { label: "Withdraw", icon: "arrow-up-circle-outline" as const, onPress: onOpenWithdraw || (() => setActionNotice("Withdrawals are not available in the mobile app yet.")) },
+              { label: "Convert", icon: "swap-horizontal-outline" as const, onPress: onOpenConvert || onOpenTrade || (() => setActionNotice("Convert is not available in the mobile app yet.")) },
+              { label: "Transfer", icon: "send-outline" as const, onPress: onOpenTransfer },
+            ].map((action) => (
+              <AnimatedPressable key={action.label} style={styles.quickAction} onPress={action.onPress}>
+                <View style={[styles.quickActionIcon, action.label === "Deposit" ? styles.quickActionPriority : null]}>
+                  <Ionicons name={action.icon} size={19} color={action.label === "Deposit" ? "#0b111d" : "#6f8faf"} />
+                </View>
+                <Text style={styles.quickActionLabel}>{action.label}</Text>
+              </AnimatedPressable>
+            ))}
+          </View>
+
+          {actionNotice ? <Text style={styles.actionNotice}>{actionNotice}</Text> : null}
 
           {message ? (
             <View className="mt-2 rounded-xl border border-rose-300/25 bg-rose-500/10 p-3">
@@ -627,110 +803,26 @@ export default function DashboardScreen({ fontsReady, onOpenExaCard, onOpenGiftc
           </View>
           ) : null}
 
-          <DashboardPersonalization request={request} onOpenPanel={setActivePanel} />
-
-          <View style={styles.featuresCard}>
-            <View className="mb-2 flex-row items-center justify-between">
-              <View>
-                <Text className="text-[9px] uppercase tracking-[1.7px] text-auric-300/80" style={{ fontFamily: fonts.semibold }}>
-                  Super-App Access
-                </Text>
-                <Text className="mt-0.5 text-[14px] text-violet-50" style={{ fontFamily: fonts.display }}>
-                  Core Web3 Modules
-                </Text>
-              </View>
-              <Ionicons name="sparkles" size={16} color={colors.auric300} />
-            </View>
-            <View style={[styles.featuresGrid, { gap: featureGap }]}>
-              {features.map((item) => (
-                <AnimatedPressable
-                  key={item.label}
-                  onPress={() => {
-                    if (item.label === "Gift Cards" && onOpenGiftcard) {
-                      onOpenGiftcard();
-                      return;
-                    }
-                    if (item.label === "ExaCard" && onOpenExaCard) {
-                      onOpenExaCard();
-                      return;
-                    }
-                    if (item.label === "ExaEarn Staking" && onOpenStaking) {
-                      onOpenStaking();
-                      return;
-                    }
-                    if (item.label === "Support" && onOpenSupport) {
-                      onOpenSupport();
-                      return;
-                    }
-                    if (item.label === "Crowdfund" && onOpenCrowdfunding) {
-                      onOpenCrowdfunding();
-                      return;
-                    }
-                    if (item.label === "EdTech" && onOpenExaSkills) {
-                      onOpenExaSkills();
-                      return;
-                    }
-                    if (item.label === "NFT Market" && onOpenNft) {
-                      onOpenNft();
-                      return;
-                    }
-                    if (item.label === "More" || item.label === "Games" || item.label === "NFT Market" || item.label === "Agritech" || item.label === "EdTech") {
-                      setActivePanel(item.label);
-                      return;
-                    }
-                    setActivePanel(item.label);
-                  }}
-                  style={[
-                    styles.featureCard,
-                    {
-                      width: featureCardWidth,
-                      minHeight: 88,
-                      paddingHorizontal: 5,
-                    },
-                  ]}
-                >
-                  <View style={styles.featureIconWrap}>
-                    <Image source={item.image} style={styles.featureImage} resizeMode="cover" />
-                    <View style={styles.featureLucide}>
-                      <Ionicons name={item.icon} size={17} color={item.tone} />
-                    </View>
-                  </View>
-                  <Text
-                    className="text-center text-violet-50"
-                    numberOfLines={2}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.82}
-                    style={{
-                      fontFamily: fonts.semibold,
-                      fontSize: 10,
-                      lineHeight: 12.5,
-                      minHeight: 25,
-                      width: "100%",
-                    }}
-                  >
-                    {item.label}
-                  </Text>
-                </AnimatedPressable>
-              ))}
-            </View>
-          </View>
-
           {activePanel === "Games" ? (
             <View style={styles.flightMobileCard}>
               <View className="flex-row items-start justify-between gap-3">
                 <View className="min-w-0 flex-1">
                   <Text className="text-[9px] uppercase tracking-[1.7px] text-cyan-100/80" style={{ fontFamily: fonts.semibold }}>
-                    EXA Flight Demo
+                    EXA Flight
                   </Text>
                   <Text className="mt-1 text-[17px] text-violet-50" style={{ fontFamily: fonts.display }}>
-                    Free play only
+                    {realMoneyFlightReady ? "Eligible play enabled" : "Free play only"}
                   </Text>
                   <Text className="mt-1 text-[10px] leading-4 text-violet-100/68" style={{ fontFamily: fonts.body }}>
-                    Demo credits have no withdrawal value and do not affect your ExaEarn balance.
+                    {realMoneyFlightReady
+                      ? "Participation is controlled by server-side account, eligibility and responsible-gaming checks."
+                      : "Demo credits have no withdrawal value and do not affect your ExaEarn balance."}
                   </Text>
                 </View>
                 <View style={styles.flightDemoBadge}>
-                  <Text className="text-[9px] text-cyan-50" style={{ fontFamily: fonts.semibold }}>DEMO</Text>
+                  <Text className="text-[9px] text-cyan-50" style={{ fontFamily: fonts.semibold }}>
+                    {realMoneyFlightReady ? "READY" : "DEMO"}
+                  </Text>
                 </View>
               </View>
 
@@ -751,127 +843,193 @@ export default function DashboardScreen({ fontsReady, onOpenExaCard, onOpenGiftc
               <View style={styles.flightSafetyBox}>
                 <Ionicons name="shield-checkmark-outline" size={15} color="#a7f3d0" />
                 <Text className="ml-2 flex-1 text-[10px] leading-4 text-emerald-100/82" style={{ fontFamily: fonts.body }}>
-                  Real-money EXA Flight is disabled. If enabled later, KYC, jurisdiction, responsible-gaming limits and treasury checks are enforced server-side.
+                  {realMoneyFlightReady
+                    ? "The server has enabled eligible real-money participation. Account and responsible-gaming checks still apply."
+                    : "Real-money EXA Flight is disabled. Demo play does not affect wallet balances."}
                 </Text>
               </View>
+              <AnimatedPressable
+                style={styles.flightOpenButton}
+                onPress={onOpenGame}
+                disabled={!onOpenGame}
+                accessibilityRole="button"
+                accessibilityLabel="Open EXAEARN Aviation game"
+              >
+                <Text style={styles.flightOpenButtonText}>Open flight game</Text>
+                <Ionicons name="arrow-forward" size={14} color="#06121b" />
+              </AnimatedPressable>
             </View>
           ) : null}
 
           <View style={styles.marketSection}>
             <View className="mb-2 flex-row items-center justify-between">
               <View>
-                <Text className="text-[9px] uppercase tracking-[1.7px] text-auric-300/80" style={{ fontFamily: fonts.semibold }}>
-                  Live Market
-                </Text>
-                <Text className="mt-0.5 text-[14px] text-violet-50" style={{ fontFamily: fonts.display }}>
-                  Exchange Markets
-                </Text>
+                <Text style={styles.sectionTitle}>Markets</Text>
               </View>
-              <AnimatedPressable style={styles.marketAdd} onPress={() => (onOpenMarket ? onOpenMarket() : setActivePanel("Market"))}>
-                <Ionicons name="add" size={12} color="#fde68a" />
-                <Text className="ml-1 text-[9px] text-[#fde68a]" style={{ fontFamily: fonts.semibold }}>
-                  Add Crypto
-              </Text>
-              </AnimatedPressable>
+              <View style={styles.marketHeaderActions}>
+                <AnimatedPressable
+                  style={styles.marketHeaderButton}
+                  onPress={() => {
+                    setAddCryptoQuery("");
+                    setAddCryptoOpen(true);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add crypto to your watchlist"
+                >
+                  <Text style={styles.marketHeaderButtonText}>+ Add Crypto</Text>
+                </AnimatedPressable>
+                <AnimatedPressable style={styles.marketHeaderButton} onPress={() => onOpenMarket?.()}>
+                  <Text style={styles.marketHeaderButtonText}>View all ›</Text>
+                </AnimatedPressable>
+              </View>
             </View>
 
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tickerWrap}>
-              {[...marketData, ...marketData].map((asset, index) => (
-                <View key={`${asset.base}-${index}`} style={[styles.tickerChip, asset.positive ? styles.tickerHot : styles.tickerCool]}>
-                  <Text className="text-[10px] text-violet-50" style={{ fontFamily: fonts.semibold }}>
-                    {asset.base}
-                  </Text>
-                  <Text className="text-[10px] text-violet-100/72" style={{ fontFamily: fonts.body }}>
-                    ${asset.price}
-                  </Text>
-                  <Text className={`text-[10px] ${asset.positive ? "text-emerald-200" : "text-rose-200"}`} style={{ fontFamily: fonts.semibold }}>
-                    {asset.change}
-                  </Text>
-                </View>
-              ))}
-            </ScrollView>
-
             <View style={styles.exchangeCard}>
-              <View className="flex-row items-center justify-between px-2 pt-2">
-                <View className="flex-row rounded-full bg-white/5 p-1">
-                  {["Top", "Gainers", "Fav"].map((tab) => (
+              <View style={styles.marketTabs}>
+                  {["Hot", "Gainers", "Losers", "New"].map((tab) => (
                     <AnimatedPressable
                       key={tab}
-                      className={`rounded-full px-3 py-1.5 ${marketFilter === tab ? "bg-auric-300/20" : ""}`}
+                      style={[styles.marketTab, marketFilter === tab ? styles.marketTabActive : null]}
                       onPress={() => setMarketFilter(tab)}
                     >
-                      <Text className={`text-[9px] ${marketFilter === tab ? "text-auric-300" : "text-violet-100/70"}`} style={{ fontFamily: fonts.semibold }}>
+                      <Text style={[styles.marketTabText, marketFilter === tab ? styles.marketTabTextActive : null]}>
                         {tab}
                       </Text>
                     </AnimatedPressable>
                   ))}
-                </View>
-                <View style={styles.liveBadge}>
-                  <Text className="text-[9px] text-emerald-100" style={{ fontFamily: fonts.semibold }}>
-                    Live
-                  </Text>
-                </View>
               </View>
+              <Text style={styles.referenceMarketNotice}>
+                Reference prices are for tracking; only activated ExaEarn markets can trade.
+              </Text>
 
               <View style={styles.tableHead}>
-                <Text style={styles.tableHeadText}>Pair</Text>
-                <Text style={[styles.tableHeadText, styles.alignRight]}>Last Price</Text>
-                <Text style={[styles.tableHeadText, styles.alignRight]}>24h</Text>
+                <Text style={[styles.tableHeadText, styles.tableAssetHead]}>Asset</Text>
+                <Text style={[styles.tableHeadText, styles.tablePriceHead]}>Price</Text>
+                <Text style={[styles.tableHeadText, styles.tableChangeHead]}>24h</Text>
               </View>
 
               <View>
-                {visibleMarkets.map((market) => (
-                  <AnimatedPressable key={market.base} style={styles.exchangeRow} onPress={() => (onOpenMarket ? onOpenMarket() : setActivePanel("Market"))}>
-                    <View style={styles.exchangePair}>
-                      <View style={[styles.exchangeStar, market.base === "BTC" || market.base === "XRP" ? styles.exchangeStarActive : null]}>
-                        <Ionicons name="star" size={13} color={market.base === "BTC" || market.base === "XRP" ? colors.auric300 : "rgba(148,163,184,0.72)"} />
-                      </View>
+                {loading ? (
+                  <Text style={styles.marketEmpty}>Loading market prices…</Text>
+                ) : visibleMarkets.length ? visibleMarkets.map((market) => (
+                  <AnimatedPressable key={market.pair} style={styles.exchangeRow} onPress={() => onOpenMarket?.()}>
+                    <View style={styles.marketAssetIcon}><Text style={styles.marketAssetInitial}>{market.base.slice(0, 1)}</Text></View>
+                    <View style={styles.marketSymbol}>
                       <Text style={styles.exchangeBase}>{market.base}</Text>
-                      <Text style={styles.exchangeQuote}>/{market.quote}</Text>
+                      <Text style={styles.marketPairName}>{market.name} · {market.pair}</Text>
                     </View>
-                    <View style={styles.exchangePrice}>
-                      <Text style={styles.exchangePriceText}>${market.price}</Text>
-                      <Text style={styles.exchangePriceMeta}>Vol Live</Text>
+                    <View style={styles.marketValueColumn}>
+                      <Text style={styles.exchangePriceText}>{market.price}</Text>
                     </View>
-                    <View style={[styles.exchangeChangePill, market.positive ? styles.exchangeChangePositive : styles.exchangeChangeNegative]}>
-                      <Text style={[styles.exchangeChangeText, market.positive ? styles.exchangeChangePositiveText : styles.exchangeChangeNegativeText]}>
+                    <View style={styles.marketChangeColumn}>
+                      <Text style={[styles.marketChangeText, market.positive ? styles.exchangeChangePositiveText : styles.exchangeChangeNegativeText]}>
                         {market.change}
                       </Text>
                     </View>
-                    <View style={styles.exchangeSpark}>
-                      {chartBars.map((height, index) => (
-                        <View key={`${market.base}-${index}`} style={[styles.exchangeSparkBar, { height: `${market.positive ? height : 92 - height}%` }]} />
-                      ))}
-                    </View>
                   </AnimatedPressable>
-                ))}
-              </View>
-
-              <View style={styles.quickAdd}>
-                <Text style={styles.quickAddLabel}>Quick add</Text>
-                <View style={styles.quickAddButtons}>
-                  {["BTC", "ETH", "XRP", "SOL"].map((symbol) => (
-                    <AnimatedPressable key={symbol} onPress={() => (onOpenMarket ? onOpenMarket() : setActivePanel(`${symbol} Wallet`))} style={styles.quickAddButton}>
-                      <Ionicons name="add" size={11} color="#fde68a" />
-                      <Text style={styles.quickAddButtonText}>{symbol}</Text>
+                )) : (
+                  <View style={styles.marketEmptyRow}>
+                    <Text style={styles.marketEmpty}>
+                      {marketQuery.trim()
+                        ? marketError ? "Live market data is unavailable." : "No matching assets found."
+                        : marketFilter === "New"
+                          ? "No recently activated ExaEarn markets."
+                          : marketError ? "Live market data is unavailable." : "No markets are available."}
+                    </Text>
+                    <AnimatedPressable style={styles.marketRetry} onPress={() => void loadDashboard(true)}>
+                      <Text style={styles.marketRetryText}>Retry</Text>
                     </AnimatedPressable>
+                  </View>
+                )}
+              </View>
+              {watchlistMarkets.length ? (
+                <View style={styles.watchlistSection}>
+                  <Text style={styles.watchlistTitle}>Your Crypto</Text>
+                  {watchlistMarkets.map((market) => (
+                    <View key={market.pair} style={styles.watchlistRow}>
+                      <AnimatedPressable style={styles.watchlistMarket} onPress={() => onOpenMarket?.()}>
+                        <View style={styles.marketAssetIcon}>
+                          <Text style={styles.marketAssetInitial}>{market.base.slice(0, 1)}</Text>
+                        </View>
+                        <View style={styles.marketSymbol}>
+                          <Text style={styles.exchangeBase}>{market.base}</Text>
+                          <Text style={styles.marketPairName}>
+                            {market.name} · {market.pair}{market.referenceOnly ? " · Reference" : ""}
+                          </Text>
+                        </View>
+                        <Text style={styles.watchlistPrice}>{market.price}</Text>
+                      </AnimatedPressable>
+                      <AnimatedPressable
+                        style={styles.removeWatchlistButton}
+                        onPress={() => {
+                          setWatchlistError("");
+                          setWatchlistPairs((pairs) => pairs.filter((pair) => pair !== market.pair));
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${market.pair} from your crypto watchlist`}
+                      >
+                        <Ionicons name="close" size={16} color="#aeb8c5" />
+                      </AnimatedPressable>
+                    </View>
                   ))}
                 </View>
-              </View>
+              ) : null}
+              {watchlistError ? <Text style={styles.watchlistError}>{watchlistError}</Text> : null}
             </View>
 
-            <View style={styles.aiStrip}>
-              <Text className="text-[9px] text-violet-100/66" style={{ fontFamily: fonts.semibold }}>
-                AI Signal
-              </Text>
-              <Text className="text-[9px] text-emerald-200" style={{ fontFamily: fonts.semibold }}>
-                87% Bullish
-              </Text>
-              <View className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
-                <View className="h-full w-[87%] rounded-full bg-auric-300" />
-              </View>
+          </View>
+          <View style={styles.moduleSection}>
+            <View style={styles.moduleHeader}>
+              <Text style={styles.sectionTitle}>Smart Trading</Text>
+            </View>
+            <View style={styles.tradingTiles}>
+              <AnimatedPressable style={styles.tradingTile} onPress={onOpenExaAiTrading} accessibilityLabel="Open AI Trading">
+                <PremiumIcon name="analytics-outline" detailIcon="sparkles-outline" tone="#79d8ff" size={54} />
+                <Text style={styles.tileTitle}>AI Trading</Text>
+                <Text style={styles.tileSubtitle}>Intelligent market insights</Text>
+              </AnimatedPressable>
+              <AnimatedPressable
+                style={styles.tradingTile}
+                onPress={onOpenCopyTrading}
+                accessibilityRole="button"
+                accessibilityLabel="Open gated Copy Trading"
+              >
+                <PremiumIcon name="people-outline" detailIcon="copy-outline" tone="#c1a8ff" size={54} />
+                <View style={styles.unavailableBadge}><Text style={styles.unavailableText}>Eligibility gated</Text></View>
+                <Text style={styles.tileTitle}>Copy Trading</Text>
+                <Text style={styles.tileSubtitle}>Follow verified strategies with server checks</Text>
+              </AnimatedPressable>
             </View>
           </View>
+
+          <View style={styles.moduleSection}>
+            <View style={styles.moduleHeader}>
+              <Text style={styles.sectionTitle}>Earn & More</Text>
+              <AnimatedPressable style={styles.sectionLink} onPress={onOpenServices}>
+                <Text style={styles.sectionLinkText}>All Services ›</Text>
+              </AnimatedPressable>
+            </View>
+            <View style={styles.serviceTiles}>
+              {features.map((item) => (
+                <AnimatedPressable
+                  key={item.label}
+                  style={styles.serviceTile}
+                  onPress={() => {
+                    if (item.label === "Earn") onOpenStaking?.();
+                    else if (item.label === "ExaPay") onOpenExaPay?.();
+                    else if (item.label === "ExaCard") onOpenExaCard?.();
+                    else if (item.label === "ExaLaunch") onOpenExaLaunch?.();
+                    else onOpenServices?.();
+                  }}
+                >
+                  <PremiumIcon name={item.icon} tone={item.tone} size={40} />
+                  <Text style={styles.serviceTitle}>{item.label}</Text>
+                  {item.label === "Earn" ? <Text style={styles.serviceCaption}>Explore staking</Text> : null}
+                </AnimatedPressable>
+              ))}
+            </View>
+          </View>
+          <DashboardPersonalization request={request} onOpenPanel={setActivePanel} />
         </Animated.View>
       </ScrollView>
 
@@ -889,23 +1047,39 @@ export default function DashboardScreen({ fontsReady, onOpenExaCard, onOpenGiftc
             <AnimatedPressable
               key={item.label}
               onPress={() => {
+                if (item.label === "Transactions" && onOpenTransactions) {
+                  onOpenTransactions();
+                  return;
+                }
                 if (item.label === "Market" && onOpenMarket) {
                   onOpenMarket();
+                  return;
+                }
+                if (item.label === "Trade" && onOpenTrade) {
+                  onOpenTrade();
+                  return;
+                }
+                if (item.label === "P2P" && onOpenP2P) {
+                  onOpenP2P();
+                  return;
+                }
+                if (item.label === "Assets") {
+                  if (onOpenAssets) {
+                    onOpenAssets();
+                    return;
+                  }
+                  setActionNotice(`${item.label} is not available in this app build yet.`);
                   return;
                 }
                 setActivePanel(item.label);
               }}
               style={[styles.navItem, (activePanel === item.label || (item.label === "Home" && activePanel === "Home")) ? styles.navItemActive : null]}
             >
-              {item.image ? (
-                <Image source={item.image} style={styles.navImage} resizeMode="contain" />
-              ) : (
-                <Ionicons
-                  name={item.icon}
-                  size={21}
-                  color={activePanel === item.label || (item.label === "Home" && activePanel === "Home") ? colors.auric300 : "rgba(255,255,255,0.55)"}
-                />
-              )}
+              <Ionicons
+                name={item.icon}
+                size={21}
+                color={activePanel === item.label || (item.label === "Home" && activePanel === "Home") ? colors.auric300 : "rgba(255,255,255,0.55)"}
+              />
               <Text
                 className={`mt-1 text-[10px] ${activePanel === item.label || (item.label === "Home" && activePanel === "Home") ? "text-auric-300" : "text-white/55"}`}
                 style={{ fontFamily: fonts.semibold }}
@@ -917,6 +1091,74 @@ export default function DashboardScreen({ fontsReady, onOpenExaCard, onOpenGiftc
             ))}
           </View>
       </View>
+
+      <Modal visible={addCryptoOpen} transparent animationType="slide" onRequestClose={() => setAddCryptoOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.addCryptoModal}>
+            <View style={styles.addCryptoHeader}>
+              <View style={styles.addCryptoHeaderCopy}>
+                <Text style={styles.addCryptoTitle}>Add Crypto</Text>
+                <Text style={styles.addCryptoSubtitle}>Choose a supported market to add to Your Crypto.</Text>
+              </View>
+              <AnimatedPressable style={styles.closeButton} onPress={() => setAddCryptoOpen(false)} accessibilityLabel="Close Add Crypto">
+                <Ionicons name="close" size={18} color="#c1cad4" />
+              </AnimatedPressable>
+            </View>
+            <Text style={styles.addCryptoNotice}>
+              Reference prices are watch-only. Adding an asset does not activate ExaEarn trading.
+            </Text>
+            <TextInput
+              value={addCryptoQuery}
+              onChangeText={setAddCryptoQuery}
+              placeholder="Search name or symbol"
+              placeholderTextColor="#8290a1"
+              style={styles.addCryptoSearch}
+              autoCapitalize="characters"
+              accessibilityLabel="Search crypto markets"
+            />
+            {watchlistError ? <Text style={styles.watchlistError}>{watchlistError}</Text> : null}
+            {!watchlistKey ? <Text style={styles.addCryptoSessionNote}>Sign in to save this watchlist to your account.</Text> : null}
+            <ScrollView style={styles.addCryptoList} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              {availableToAdd.length ? availableToAdd.map((market) => (
+                <View key={market.pair} style={styles.addCryptoRow}>
+                  <View style={styles.marketAssetIcon}>
+                    <Text style={styles.marketAssetInitial}>{market.base.slice(0, 1)}</Text>
+                  </View>
+                  <View style={styles.addCryptoMarketCopy}>
+                    <Text style={styles.exchangeBase}>{market.base}</Text>
+                    <Text style={styles.marketPairName}>{market.name} · {market.pair}</Text>
+                  </View>
+                  <View style={styles.addCryptoMarketPrice}>
+                    <Text style={styles.watchlistPrice}>{market.price}</Text>
+                    <Text style={styles.addCryptoMarketChange}>{market.change}</Text>
+                  </View>
+                  <AnimatedPressable
+                    style={styles.addCryptoAction}
+                    onPress={() => {
+                      setWatchlistError("");
+                      setWatchlistPairs((pairs) => pairs.includes(market.pair) ? pairs : [...pairs, market.pair]);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Add ${market.pair} to your crypto watchlist`}
+                  >
+                    <Ionicons name="add" size={18} color="#111827" />
+                  </AnimatedPressable>
+                </View>
+              )) : (
+                <Text style={styles.addCryptoEmpty}>
+                  {loading
+                    ? "Loading supported reference markets…"
+                    : marketError
+                      ? "Reference market data is unavailable. Retry from the dashboard."
+                      : addCryptoQuery.trim()
+                        ? "No supported crypto matches that search."
+                        : "All available markets are already in Your Crypto."}
+                </Text>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={rewardOpen} transparent animationType="fade" onRequestClose={() => setRewardOpen(false)}>
         <View style={styles.modalBackdrop}>
@@ -987,37 +1229,36 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 16,
     width: "100%",
     alignSelf: "center",
   },
   exaBg: {
     ...StyleSheet.absoluteFillObject,
-    opacity: 0.9,
-    backgroundColor: "rgba(155,89,255,0.025)",
+    opacity: 0,
+    backgroundColor: "#0b111d",
   },
   mainCard: {
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    backgroundColor: "rgba(12,17,30,0.78)",
-    padding: 16,
-    shadowColor: "#9b59ff",
-    shadowOffset: { width: 0, height: 18 },
-    shadowOpacity: 0.22,
-    shadowRadius: 44,
-    elevation: 16,
+    borderRadius: 0,
+    borderWidth: 0,
+    backgroundColor: "transparent",
+    padding: 0,
   },
   profileCard: {
-    minHeight: 58,
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
-    backgroundColor: "rgba(255,255,255,0.04)",
-    padding: 16,
+    gap: 8,
+    borderRadius: 0,
+    borderWidth: 0,
+    backgroundColor: "transparent",
+    padding: 0,
+  },
+  modeSwitcherRow: {
+    alignItems: "center",
+    marginTop: 10,
+    marginBottom: 7,
   },
   flightMobileCard: {
     marginTop: 10,
@@ -1059,10 +1300,26 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(16,185,129,0.08)",
     padding: 10,
   },
+  flightOpenButton: {
+    minHeight: 40,
+    marginTop: 12,
+    borderRadius: 13,
+    backgroundColor: "#f8c84a",
+    paddingHorizontal: 13,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+  },
+  flightOpenButtonText: {
+    color: "#06121b",
+    fontFamily: fonts.semibold,
+    fontSize: 11,
+  },
   headerActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 1,
   },
   notificationMenu: {
     position: "relative",
@@ -1156,23 +1413,24 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
   avatar: {
-    width: 48,
-    height: 48,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 24,
+    borderRadius: 22,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.22)",
-    backgroundColor: "rgba(255,255,255,0.06)",
+    borderColor: "#253247",
+    backgroundColor: "#121b29",
   },
   iconButton: {
     position: "relative",
-    width: 32,
-    height: 32,
+    width: 36,
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 8,
   },
+  headerQrImage: { width: 26, height: 26, borderRadius: 4 },
   notificationCount: {
     position: "absolute",
     top: 1,
@@ -1254,16 +1512,13 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(212,175,55,0.1)",
   },
   portfolioCard: {
-    marginTop: 12,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    backgroundColor: "rgba(12,17,30,0.78)",
-    padding: 16,
-    shadowColor: colors.auric500,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 28,
+    marginTop: 8,
+    borderRadius: 0,
+    borderWidth: 0,
+    borderColor: "transparent",
+    backgroundColor: "transparent",
+    paddingHorizontal: 0,
+    paddingVertical: 4,
   },
   balanceAccent: {
     width: 118,
@@ -1279,7 +1534,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.08)",
     backgroundColor: "rgba(12,17,30,0.78)",
-    paddingHorizontal: 8,
+    paddingHorizontal: 16,
     paddingVertical: 4,
   },
   addFunds: {
@@ -1391,16 +1646,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   marketSection: {
-    marginTop: 12,
-    borderRadius: 16,
+    marginTop: 8,
+    borderRadius: 11,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.09)",
-    backgroundColor: "rgba(12,16,28,0.82)",
-    padding: 16,
-    shadowColor: "#9b59ff",
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.16,
-    shadowRadius: 32,
+    borderColor: "#1e2a3a",
+    backgroundColor: "#121b29",
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
   marketAdd: {
     minHeight: 26,
@@ -1436,10 +1688,10 @@ const styles = StyleSheet.create({
   },
   exchangeCard: {
     overflow: "hidden",
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
-    backgroundColor: "rgba(9,13,24,0.78)",
+    borderRadius: 0,
+    borderWidth: 0,
+    borderColor: "transparent",
+    backgroundColor: "transparent",
   },
   liveBadge: {
     borderRadius: 999,
@@ -1464,6 +1716,19 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     textTransform: "uppercase",
   },
+  tableAssetHead: {
+    flex: 1,
+  },
+  tablePriceHead: {
+    width: 82,
+    flex: 0,
+    textAlign: "right",
+  },
+  tableChangeHead: {
+    width: 62,
+    flex: 0,
+    textAlign: "right",
+  },
   alignRight: {
     textAlign: "right",
   },
@@ -1471,6 +1736,7 @@ const styles = StyleSheet.create({
     minHeight: 50,
     flexDirection: "row",
     alignItems: "center",
+    gap: 8,
     borderTopWidth: 1,
     borderTopColor: "rgba(255,255,255,0.06)",
     paddingHorizontal: 10,
@@ -1633,29 +1899,30 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   bottomNav: {
-    minHeight: 74,
+    minHeight: 64,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-around",
-    marginHorizontal: 8,
-    borderRadius: 18,
+    marginHorizontal: 0,
+    borderRadius: 15,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-    backgroundColor: "rgba(11,15,26,0.96)",
-    shadowColor: "#6a2cff",
+    borderColor: "#202b3b",
+    backgroundColor: "#101927",
+    shadowColor: "#000000",
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.18,
+    shadowOpacity: 0.44,
     shadowRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
   },
   navItem: {
-    minWidth: 56,
+    minWidth: 44,
     alignItems: "center",
-    borderRadius: 12,
-    paddingHorizontal: 6,
-    paddingTop: 5,
-    paddingBottom: 3,
+    flex: 1,
+    borderRadius: 9,
+    paddingHorizontal: 2,
+    paddingTop: 6,
+    paddingBottom: 4,
   },
   navItemActive: {
     borderWidth: 1,
@@ -1683,6 +1950,57 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(4,6,14,0.72)",
     padding: 12,
   },
+  addCryptoModal: {
+    width: "100%",
+    maxWidth: 430,
+    maxHeight: "86%",
+    alignSelf: "center",
+    borderWidth: 1,
+    borderColor: "#29374a",
+    borderRadius: 16,
+    backgroundColor: "#121b29",
+    padding: 14,
+  },
+  addCryptoHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  addCryptoHeaderCopy: { minWidth: 0, flex: 1 },
+  addCryptoTitle: { color: "#f7f8fa", fontFamily: fonts.semibold, fontSize: 17 },
+  addCryptoSubtitle: { marginTop: 2, color: "#9aa5b2", fontFamily: fonts.body, fontSize: 10 },
+  addCryptoNotice: { marginTop: 9, color: "#c5b47d", fontFamily: fonts.body, fontSize: 10, lineHeight: 15 },
+  addCryptoSearch: {
+    minHeight: 42,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
+    borderRadius: 10,
+    backgroundColor: "#0d1424",
+    paddingHorizontal: 11,
+    color: "#ffffff",
+    fontFamily: fonts.body,
+    fontSize: 12,
+  },
+  addCryptoSessionNote: { marginTop: 7, color: "#9aa5b2", fontFamily: fonts.body, fontSize: 10 },
+  addCryptoList: { marginTop: 8, maxHeight: 420 },
+  addCryptoRow: {
+    minHeight: 54,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255,255,255,0.06)",
+    paddingVertical: 6,
+  },
+  addCryptoMarketCopy: { minWidth: 0, flex: 1 },
+  addCryptoMarketPrice: { minWidth: 72, alignItems: "flex-end", gap: 2 },
+  addCryptoMarketChange: { color: "#a9b5c3", fontFamily: fonts.body, fontSize: 9 },
+  addCryptoAction: {
+    width: 34,
+    height: 34,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 10,
+    backgroundColor: colors.auric500,
+  },
+  addCryptoEmpty: { paddingVertical: 20, color: "#9aa5b2", fontFamily: fonts.body, fontSize: 11, textAlign: "center" },
   rewardModal: {
     width: "100%",
     maxWidth: 430,
@@ -1765,6 +2083,229 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(167,139,250,0.13)",
     transform: [{ rotate: "23deg" }],
   },
+  searchBox: {
+    height: 44,
+    minWidth: 0,
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    borderWidth: 1,
+    borderColor: "#202b3b",
+    borderRadius: 9,
+    backgroundColor: "#121b29",
+    paddingHorizontal: 10,
+  },
+  searchInput: {
+    minWidth: 0,
+    flex: 1,
+    paddingVertical: 0,
+    color: "#f4f6f8",
+    fontFamily: fonts.body,
+    fontSize: 12,
+  },
+  portfolioHeading: {
+    minHeight: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  portfolioLabel: { color: "#9aa5b2", fontFamily: fonts.body, fontSize: 12 },
+  balanceVisibility: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  portfolioCore: {
+    minHeight: 70,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  portfolioAmounts: { minWidth: 0, flex: 1 },
+  portfolioValue: { color: "#f7f8fa", fontFamily: fonts.display, fontSize: 22, lineHeight: 29 },
+  portfolioValueUnavailable: { color: "#9aa5b2", fontSize: 15, lineHeight: 21 },
+  pnlRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 5, marginTop: 4 },
+  pnlLabel: { color: "#909cac", fontFamily: fonts.body, fontSize: 11 },
+  pnlValue: { color: "#41c796", fontFamily: fonts.semibold, fontSize: 11 },
+  pnlPercent: {
+    color: "#41c796",
+    backgroundColor: "#153528",
+    borderRadius: 4,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    fontFamily: fonts.semibold,
+    fontSize: 10,
+  },
+  pnlNegative: { color: "#ec7180" },
+  assetsLink: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    borderWidth: 1,
+    borderColor: "#28364a",
+    borderRadius: 7,
+    backgroundColor: "#121b29",
+    paddingHorizontal: 9,
+  },
+  assetsLinkText: { color: "#c1cad4", fontFamily: fonts.semibold, fontSize: 11 },
+  inlineError: { minHeight: 40, justifyContent: "center" },
+  inlineErrorText: { color: "#e19a9e", fontFamily: fonts.body, fontSize: 11 },
+  quickActions: { flexDirection: "row", justifyContent: "space-around", gap: 8, marginTop: 5, marginBottom: 8 },
+  actionNotice: {
+    marginBottom: 8,
+    color: "#b8c2cf",
+    fontFamily: fonts.body,
+    fontSize: 11,
+    textAlign: "center",
+  },
+  quickAction: { minWidth: 0, minHeight: 68, flex: 1, alignItems: "center", justifyContent: "center", gap: 5 },
+  quickActionIcon: {
+    width: 46,
+    height: 46,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 12,
+    backgroundColor: "#121b29",
+  },
+  quickActionPriority: { backgroundColor: "#d6b467" },
+  quickActionLabel: { color: "#dce1e7", fontFamily: fonts.semibold, fontSize: 11 },
+  sectionTitle: { color: "#f7f8fa", fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22 },
+  marketHeaderActions: { flexDirection: "row", alignItems: "center", gap: 2 },
+  marketHeaderButton: { minHeight: 40, justifyContent: "center", paddingHorizontal: 4 },
+  marketHeaderButtonText: { color: "#d6b467", fontFamily: fonts.semibold, fontSize: 10 },
+  marketTabs: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "stretch",
+    gap: 2,
+    borderBottomWidth: 1,
+    borderBottomColor: "#202c3d",
+  },
+  marketTab: {
+    minWidth: 48,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderBottomWidth: 2,
+    borderBottomColor: "transparent",
+    paddingHorizontal: 8,
+  },
+  marketTabActive: { borderBottomColor: "#d6b467" },
+  marketTabText: { color: "#94a0ae", fontFamily: fonts.body, fontSize: 11 },
+  marketTabTextActive: { color: "#e1c77f", fontFamily: fonts.semibold },
+  referenceMarketNotice: { paddingHorizontal: 10, paddingVertical: 7, color: "#aab5c4", fontFamily: fonts.body, fontSize: 9, lineHeight: 13 },
+  marketAssetIcon: {
+    width: 30,
+    height: 30,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 15,
+    backgroundColor: "#202b3a",
+  },
+  marketAssetInitial: { color: "#d6b467", fontFamily: fonts.semibold, fontSize: 11 },
+  marketSymbol: { minWidth: 0, flex: 1, gap: 2 },
+  marketPairName: { color: "#929eac", fontFamily: fonts.body, fontSize: 10 },
+  marketValueColumn: { minWidth: 82, alignItems: "flex-end", gap: 2 },
+  marketChangeColumn: { width: 62, alignItems: "flex-end" },
+  marketChangeText: { fontFamily: fonts.semibold, fontSize: 10 },
+  watchlistSection: { marginTop: 6, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.08)", paddingTop: 7 },
+  watchlistTitle: { marginBottom: 3, color: "#c7d0dc", fontFamily: fonts.semibold, fontSize: 10 },
+  watchlistRow: { minHeight: 44, flexDirection: "row", alignItems: "center", borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.05)" },
+  watchlistMarket: { minWidth: 0, flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 5 },
+  watchlistPrice: { color: "#f1f5f9", fontFamily: fonts.semibold, fontSize: 10, textAlign: "right" },
+  removeWatchlistButton: { width: 34, height: 36, alignItems: "center", justifyContent: "center" },
+  watchlistError: { marginTop: 6, color: "#fca5a5", fontFamily: fonts.body, fontSize: 10, lineHeight: 14 },
+  marketEmptyRow: { minHeight: 54, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  marketEmpty: { color: "#9aa5b2", fontFamily: fonts.body, fontSize: 11, textAlign: "center" },
+  marketRetry: { minHeight: 40, justifyContent: "center", borderRadius: 6, backgroundColor: "#202b3a", paddingHorizontal: 10 },
+  marketRetryText: { color: "#e2e7ec", fontFamily: fonts.semibold, fontSize: 11 },
+  moduleSection: { marginTop: 14 },
+  moduleHeader: { minHeight: 36, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 4 },
+  tradingTiles: { flexDirection: "row", gap: 9 },
+  tradingTile: {
+    minWidth: 0,
+    minHeight: 124,
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#202c3d",
+    borderRadius: 10,
+    backgroundColor: "#121b29",
+    padding: 8,
+  },
+  premiumIconFrame: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    padding: 2,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 14,
+    elevation: 5,
+  },
+  premiumIconBackground: {
+    width: "100%",
+    height: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+    borderRadius: 12,
+  },
+  premiumIconAura: {
+    position: "absolute",
+    top: -8,
+    right: -8,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    opacity: 0.22,
+  },
+  premiumIconDetail: {
+    position: "absolute",
+    right: 1,
+    bottom: 1,
+    width: 19,
+    height: 19,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.14)",
+    borderRadius: 7,
+    backgroundColor: "#0b111d",
+  },
+  tradingTileDisabled: { opacity: 0.75 },
+  unavailableBadge: {
+    position: "absolute",
+    top: 10,
+    right: 10,
+    borderWidth: 1,
+    borderColor: "#414a57",
+    borderRadius: 5,
+    backgroundColor: "#0b111d",
+    paddingHorizontal: 5,
+    paddingVertical: 3,
+  },
+  unavailableText: { color: "#b7c0ca", fontFamily: fonts.semibold, fontSize: 8, textTransform: "uppercase" },
+  tileTitle: { color: "#f5f7f9", fontFamily: fonts.semibold, fontSize: 11 },
+  tileSubtitle: { color: "#9aa8b8", fontFamily: fonts.body, fontSize: 9, textAlign: "center" },
+  serviceTiles: { flexDirection: "row", gap: 7 },
+  serviceTile: {
+    minWidth: 0,
+    minHeight: 76,
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    borderRadius: 9,
+    paddingHorizontal: 2,
+    paddingVertical: 4,
+  },
+  serviceTitle: { color: "#e2e6eb", fontFamily: fonts.semibold, fontSize: 10 },
+  serviceCaption: { color: "#909cac", fontFamily: fonts.body, fontSize: 8 },
+  sectionLink: { minHeight: 40, justifyContent: "center", paddingHorizontal: 4 },
+  sectionLinkText: { color: "#a4afbd", fontFamily: fonts.semibold, fontSize: 10 },
 });
 
 

@@ -63,12 +63,29 @@ class MarketDataService
 
     public function tickers(): array
     {
-        return Market::query()
+        $markets = Market::query()
             ->where('status', 'active')
             ->orderBy('symbol')
             ->get()
             ->map(fn (Market $market): array => $this->ticker($market))
             ->all();
+
+        if ($markets !== []) {
+            return $markets;
+        }
+
+        // Browsing can use clearly marked provider reference quotes before ExaEarn
+        // markets are activated. These entries must never be treated as executable.
+        try {
+            return $this->reference->tickers();
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    public function referenceTickers(): array
+    {
+        return $this->reference->tickers();
     }
 
     public function ticker(string|Market $market): array
@@ -321,6 +338,9 @@ class MarketDataService
             'market_type' => 'spot',
             'status' => strtoupper((string) ($market->trading_status ?? $market->status ?? 'trading')),
             'engine_mode' => $this->modes->mode($market),
+            'listed_at' => $market->activated_at?->toISOString(),
+            'can_trade' => strtolower((string) $market->status) === 'active'
+                && strtoupper((string) $market->trading_status) === 'TRADING',
             'source' => self::SOURCE_INTERNAL,
             'is_internal' => true,
         ];

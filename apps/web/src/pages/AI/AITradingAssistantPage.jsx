@@ -93,7 +93,7 @@ function SectionCard({ title, subtitle, action, children }) {
   );
 }
 
-export default function AITradingAssistantPage({ onBack }) {
+export default function AITradingAssistantPage({ onBack, initialStrategyCode = "", initialPlanCode = "" }) {
   const { apiBaseUrl, token } = useAuth();
   const [activeTab, setActiveTab] = useState("Overview");
   const [status, setStatus] = useState({ type: "", text: "" });
@@ -115,6 +115,17 @@ export default function AITradingAssistantPage({ onBack }) {
   const [allocations, setAllocations] = useState([]);
   const [allocation, setAllocation] = useState(null);
   const [sessionForm, setSessionForm] = useState({ strategy_id: "", mode: "paper", live_authorization: false, duration: "30d", max_daily_loss: "50", max_drawdown_percent: "8" });
+
+  useEffect(() => {
+    if (!initialPlanCode) return;
+    setSelectedPlan(initialPlanCode);
+  }, [initialPlanCode]);
+
+  useEffect(() => {
+    if (!initialStrategyCode || !strategies.length) return;
+    const strategy = strategies.find((item) => item.code === initialStrategyCode || String(item.id) === initialStrategyCode);
+    if (strategy) setSessionForm((current) => ({ ...current, strategy_id: String(strategy.id) }));
+  }, [initialStrategyCode, strategies]);
 
   const loadAll = async (period = performancePeriod) => {
     setLoading(true);
@@ -181,7 +192,7 @@ export default function AITradingAssistantPage({ onBack }) {
 
   const unifiedAssetOptions = useMemo(() => (Array.isArray(balances) ? balances : []).filter((item) => Number(item?.transferable ?? 0) > 0), [balances]);
   const selectedBalance = useMemo(
-    () => unifiedAssetOptions.find((item) => item.asset === allocationForm.asset) || unifiedAssetOptions[0] || null,
+    () => unifiedAssetOptions.find((item) => item.asset === allocationForm.asset) || null,
     [unifiedAssetOptions, allocationForm.asset]
   );
 
@@ -191,6 +202,19 @@ export default function AITradingAssistantPage({ onBack }) {
   const overviewCapital = overview?.capital || {};
 
   const handleSubscribe = async () => {
+    if (subscription) {
+      setStatus({ type: "error", text: "An ExaAI subscription is already current. Review your existing plan before purchasing another." });
+      return;
+    }
+    const plan = plans.find((item) => item.code === selectedPlan);
+    if (!plan) {
+      setStatus({ type: "error", text: "Choose an available ExaAI plan before continuing." });
+      return;
+    }
+    const price = billingCycle === "annual" && plan.annual_price != null ? plan.annual_price : plan.price;
+    const asset = plan.settlement_asset || "USDT";
+    if (!window.confirm(`Activate ${plan.name} for ${fmtMoney(price, asset)} ${billingCycle === "annual" ? "per year" : "per month"}? This will debit your account.`)) return;
+
     setSubmitting(true);
     setStatus({ type: "", text: "" });
     try {
@@ -206,6 +230,14 @@ export default function AITradingAssistantPage({ onBack }) {
   };
 
   const handleAllocate = async () => {
+    const amount = Number(allocationForm.amount);
+    const transferable = Number(selectedBalance?.transferable ?? 0);
+    if (!selectedBalance || !Number.isFinite(amount) || amount <= 0 || amount > transferable) {
+      setStatus({ type: "error", text: "Enter an amount above zero and no greater than the available Unified Trading balance." });
+      return;
+    }
+    if (!window.confirm(`Allocate ${fmtMoney(amount, allocationForm.asset)} to ExaAI?`)) return;
+
     setSubmitting(true);
     setStatus({ type: "", text: "" });
     try {
@@ -221,6 +253,20 @@ export default function AITradingAssistantPage({ onBack }) {
   };
 
   const handleActivate = async () => {
+    if (session?.status === "active" || session?.status === "paused") {
+      setStatus({ type: "error", text: "An ExaAI session is already running. Pause, resume, or stop it before starting another." });
+      return;
+    }
+    if (!allocation || !sessionForm.strategy_id) {
+      setStatus({ type: "error", text: "Choose an active capital allocation and strategy before starting ExaAI." });
+      return;
+    }
+    const strategy = strategies.find((item) => String(item.id) === String(sessionForm.strategy_id));
+    const modeSummary = sessionForm.mode === "live"
+      ? "Real orders may be submitted."
+      : "This mode will not submit live orders.";
+    if (!window.confirm(`Start ${strategy?.name || "the selected strategy"} in ${sessionForm.mode.toUpperCase()} mode using ${fmtMoney(allocation.amount, allocation.asset)}? ${modeSummary}`)) return;
+
     setSubmitting(true);
     setStatus({ type: "", text: "" });
     try {
@@ -251,6 +297,7 @@ export default function AITradingAssistantPage({ onBack }) {
 
   const handleSessionAction = async (action) => {
     if (!session?.id) return;
+    if (action === "stop" && !window.confirm("Stop ExaAI automation for this session?")) return;
     setSubmitting(true);
     setStatus({ type: "", text: "" });
     try {
@@ -319,9 +366,9 @@ export default function AITradingAssistantPage({ onBack }) {
               <div className="flex items-center justify-between rounded-2xl bg-[var(--exa-surface-elevated)] px-4 py-3"><span>Available ExaAI Capital</span><span className="font-medium text-[var(--exa-text-primary)]">{fmtMoney(overviewCapital.available_exaai_capital)}</span></div>
             </div>
             <div className="mt-4 grid grid-cols-3 gap-2">
-              <button type="button" disabled={!session?.id || submitting} onClick={() => handleSessionAction("pause")} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--exa-border)] px-3 py-2 text-sm font-semibold text-[var(--exa-text-primary)] disabled:opacity-50"><Pause className="h-4 w-4" />Pause</button>
-              <button type="button" disabled={!session?.id || submitting} onClick={() => handleSessionAction("resume")} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--exa-border)] px-3 py-2 text-sm font-semibold text-[var(--exa-text-primary)] disabled:opacity-50"><Play className="h-4 w-4" />Resume</button>
-              <button type="button" disabled={!session?.id || submitting} onClick={() => handleSessionAction("stop")} className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-500/90 px-3 py-2 text-sm font-semibold text-[var(--exa-text-primary)] disabled:opacity-50"><Square className="h-4 w-4" />Stop</button>
+              {session?.status === "active" ? <button type="button" disabled={submitting} onClick={() => handleSessionAction("pause")} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--exa-border)] px-3 py-2 text-sm font-semibold text-[var(--exa-text-primary)] disabled:opacity-50"><Pause className="h-4 w-4" />Pause</button> : null}
+              {session?.status === "paused" ? <button type="button" disabled={submitting} onClick={() => handleSessionAction("resume")} className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--exa-border)] px-3 py-2 text-sm font-semibold text-[var(--exa-text-primary)] disabled:opacity-50"><Play className="h-4 w-4" />Resume</button> : null}
+              {session?.id && ["active", "paused"].includes(session.status) ? <button type="button" disabled={submitting} onClick={() => handleSessionAction("stop")} className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-500/90 px-3 py-2 text-sm font-semibold text-[var(--exa-text-primary)] disabled:opacity-50"><Square className="h-4 w-4" />Stop</button> : <button type="button" disabled={submitting} onClick={() => setActiveTab("Start Trading")} className="col-span-3 inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--exa-gold)] px-3 py-2 text-sm font-semibold text-[var(--exa-gold-contrast)] disabled:opacity-50">Configure ExaAI</button>}
             </div>
           </SectionCard>
         </section>
@@ -386,7 +433,7 @@ export default function AITradingAssistantPage({ onBack }) {
                 </div>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <div className="inline-flex rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] p-1">{[{ key: "monthly", label: "Monthly" }, { key: "annual", label: "Annual" }].map((option) => <button key={option.key} type="button" onClick={() => setBillingCycle(option.key)} className={`rounded-lg px-4 py-2 text-sm font-medium ${billingCycle === option.key ? "bg-[var(--exa-gold)] text-[var(--exa-gold-contrast)]" : "text-[var(--exa-text-secondary)]"}`}>{option.label}</button>)}</div>
-                  <button type="button" disabled={submitting} onClick={handleSubscribe} className="rounded-xl bg-[var(--exa-gold)] px-4 py-2.5 text-sm font-semibold text-[var(--exa-gold-contrast)] disabled:opacity-60">{submitting ? "Activating..." : "Activate Plan"}</button>
+                  <button type="button" disabled={submitting || !!subscription} onClick={handleSubscribe} className="rounded-xl bg-[var(--exa-gold)] px-4 py-2.5 text-sm font-semibold text-[var(--exa-gold-contrast)] disabled:opacity-60">{submitting ? "Activating..." : subscription ? "Plan Already Current" : "Activate Plan"}</button>
                 </div>
               </SectionCard>
 
@@ -400,7 +447,7 @@ export default function AITradingAssistantPage({ onBack }) {
                     <div className="mt-2 flex items-center justify-between"><span>Futures Available</span><span className="font-medium text-[var(--exa-text-primary)]">{selectedBalance ? fmtMoney(selectedBalance.futures_available, selectedBalance.asset) : "--"}</span></div>
                   </div>
                 </div>
-                <div className="mt-4 flex flex-wrap gap-2"><button type="button" disabled={submitting || !subscription} onClick={handleAllocate} className="rounded-xl border border-[var(--exa-border)] px-4 py-2.5 text-sm font-semibold text-[var(--exa-text-primary)] disabled:opacity-50">{submitting ? "Saving..." : "Save Allocation"}</button><Badge tone={allocation ? "success" : "neutral"}>{allocation ? `Allocation ${allocation.reference}` : "No allocation saved yet"}</Badge>{allocations.length > 1 ? <Badge tone="brand">{allocations.length} saved allocations</Badge> : null}</div>
+                <div className="mt-4 flex flex-wrap gap-2"><button type="button" disabled={submitting || subscription?.status !== "active" || !selectedBalance} onClick={handleAllocate} className="rounded-xl border border-[var(--exa-border)] px-4 py-2.5 text-sm font-semibold text-[var(--exa-text-primary)] disabled:opacity-50">{submitting ? "Saving..." : "Save Allocation"}</button><Badge tone={allocation ? "success" : "neutral"}>{allocation ? `Allocation ${allocation.reference}` : "No allocation saved yet"}</Badge>{allocations.length > 1 ? <Badge tone="brand">{allocations.length} saved allocations</Badge> : null}</div>
                 <div className="mt-5 grid gap-4 md:grid-cols-2">
                   <label className="space-y-2 text-sm text-[var(--exa-text-secondary)]"><span>Strategy</span><select value={sessionForm.strategy_id} onChange={(event) => setSessionForm((current) => ({ ...current, strategy_id: event.target.value }))} className="w-full rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] px-3 py-3 text-[var(--exa-text-primary)] outline-none focus:border-[var(--exa-border-active)]"><option value="">Select strategy</option>{strategies.map((strategy) => <option key={strategy.id} value={strategy.id}>{strategy.name}</option>)}</select></label>
                   <label className="space-y-2 text-sm text-[var(--exa-text-secondary)]"><span>Mode</span><select value={sessionForm.mode} onChange={(event) => setSessionForm((current) => ({ ...current, mode: event.target.value, live_authorization: event.target.value === "live" ? current.live_authorization : false }))} className="w-full rounded-xl border border-[var(--exa-border)] bg-[var(--exa-surface-elevated)] px-3 py-3 text-[var(--exa-text-primary)] outline-none focus:border-[var(--exa-border-active)]"><option value="paper">Paper - no real funds</option><option value="shadow">Shadow - real market data, no orders</option><option value="live">Live - real ExaEarn execution</option></select></label>
@@ -415,7 +462,7 @@ export default function AITradingAssistantPage({ onBack }) {
                   </label>
                 ) : null}
                 <div className="mt-4 rounded-2xl border border-amber-400/20 bg-amber-500/10 p-4 text-sm leading-6 text-amber-100">Trading involves risk. Automated trading can generate losses. Historical performance does not guarantee future performance, and ExaAI remains subject to ExaEarn eligibility, market availability, and server-side risk controls.</div>
-                <button type="button" disabled={submitting || !subscription || !allocation || !sessionForm.strategy_id || (sessionForm.mode === "live" && !sessionForm.live_authorization)} onClick={handleActivate} className="mt-4 w-full rounded-2xl bg-[var(--exa-gold)] px-4 py-3 text-sm font-semibold text-[var(--exa-gold-contrast)] disabled:opacity-50">{submitting ? "Activating ExaAI..." : "Activate ExaAI"}</button>
+                <button type="button" disabled={submitting || subscription?.status !== "active" || !allocation || !sessionForm.strategy_id || session?.status === "active" || session?.status === "paused" || (sessionForm.mode === "live" && !sessionForm.live_authorization)} onClick={handleActivate} className="mt-4 w-full rounded-2xl bg-[var(--exa-gold)] px-4 py-3 text-sm font-semibold text-[var(--exa-gold-contrast)] disabled:opacity-50">{submitting ? "Activating ExaAI..." : session?.status === "active" || session?.status === "paused" ? "Manage current session" : "Activate ExaAI"}</button>
               </SectionCard>
             </div>
           ) : null}

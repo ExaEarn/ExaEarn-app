@@ -12,6 +12,59 @@ class ExternalReferenceMarketDataService
 {
     private const BINANCE_BASE_URL = 'https://api.binance.com';
 
+    public function tickers(): array
+    {
+        $response = Http::timeout($this->timeoutSeconds())
+            ->retry(1, 100)
+            ->get(self::BINANCE_BASE_URL . '/api/v3/ticker/24hr');
+        $response->throw();
+
+        $rows = $response->json();
+        if (!is_array($rows) || ($rows !== [] && !is_array($rows[0] ?? null))) {
+            throw new \RuntimeException('Reference market provider returned an invalid ticker catalogue.');
+        }
+
+        $tickers = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+
+            $symbol = strtoupper((string) ($row['symbol'] ?? ''));
+            if (!preg_match('/^([A-Z0-9]+)USDT$/', $symbol, $matches)) {
+                continue;
+            }
+
+            $lastPrice = (string) ($row['lastPrice'] ?? '0');
+            if (!is_numeric($lastPrice) || (float) $lastPrice <= 0) {
+                continue;
+            }
+
+            $base = $matches[1];
+            $tickers[] = [
+                'symbol' => "{$base}/USDT",
+                'pair' => "{$base}/USDT",
+                'base_asset' => $base,
+                'quote_asset' => 'USDT',
+                'last_price' => $lastPrice,
+                'price_change_percent' => (string) ($row['priceChangePercent'] ?? '0'),
+                'change24h' => (string) ($row['priceChangePercent'] ?? '0'),
+                'quote_volume_24h' => (string) ($row['quoteVolume'] ?? '0'),
+                'listed_at' => null,
+                'status' => 'REFERENCE_ONLY',
+                'market_data_status' => 'LIVE',
+                'source' => MarketDataService::SOURCE_REFERENCE,
+                'source_type' => 'reference',
+                'is_internal' => false,
+                'can_trade' => false,
+            ];
+        }
+
+        usort($tickers, static fn (array $left, array $right): int => (float) $right['quote_volume_24h'] <=> (float) $left['quote_volume_24h']);
+
+        return array_slice($tickers, 0, 300);
+    }
+
     public function ticker(string $symbol): ?array
     {
         try {
@@ -173,6 +226,6 @@ class ExternalReferenceMarketDataService
 
     private function timeoutSeconds(): int
     {
-        return max(1, (int) config('trading.market_data.provider_timeout_seconds', 4));
+        return max(1, (int) config('trading.market_data.provider_timeout_seconds', 15));
     }
 }

@@ -2,7 +2,7 @@
   "version": 2,
   "framework": "vite",
   "installCommand": "cd ../.. && corepack pnpm@10.34.5 install --frozen-lockfile",
-  "buildCommand": "cd ../.. && corepack pnpm@10.34.5 --filter @exaearn/admin build",
+  "buildCommand": "cd ../.. && corepack pnpm@10.34.5 --filter @exaearn/admin build && node scripts/write-deployment-version.mjs admin",
   "outputDirectory": "dist",
   "ignoreCommand": "node ../../scripts/vercel-ignore-build.mjs admin",
   "rewrites": [

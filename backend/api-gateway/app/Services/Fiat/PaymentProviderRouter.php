@@ -16,11 +16,34 @@ class PaymentProviderRouter
     public function provider(?string $requested = null, ?string $country = null, ?string $currency = null, ?string $capability = null): PaymentProviderInterface
     {
         $this->syncConfiguredProviders();
-        if ($requested !== null && strtolower($requested) !== 'sandbox') {
-            $row = DB::table('payment_provider_accounts')->where('provider', strtolower($requested))->first();
-            if (!$row || !in_array($row->state, ['READY', 'LIVE', 'TESTING', 'SANDBOX'], true)) {
-                throw new RuntimeException('Requested payment provider is not configured.');
-            }
+        $providerKey = strtolower(trim((string) ($requested ?? 'sandbox')));
+
+        if ($providerKey !== 'sandbox') {
+            throw new RuntimeException(sprintf(
+                'Payment provider "%s" has no operational adapter configured.',
+                $providerKey
+            ));
+        }
+
+        if (!app()->environment(['local', 'testing'])) {
+            throw new RuntimeException('Sandbox payment provider is restricted to local and testing environments.');
+        }
+
+        $settings = (array) config('fiat.providers.sandbox', []);
+        if (($settings['state'] ?? null) !== 'SANDBOX') {
+            throw new RuntimeException('Sandbox payment provider is not enabled.');
+        }
+
+        if ($country !== null && !in_array(strtoupper($country), array_map('strtoupper', (array) ($settings['countries'] ?? [])), true)) {
+            throw new RuntimeException('Sandbox payment provider does not support the requested country.');
+        }
+
+        if ($currency !== null && !in_array(strtoupper($currency), array_map('strtoupper', (array) ($settings['currencies'] ?? [])), true)) {
+            throw new RuntimeException('Sandbox payment provider does not support the requested currency.');
+        }
+
+        if ($capability !== null && !(bool) ($settings['capabilities'][$capability] ?? false)) {
+            throw new RuntimeException('Sandbox payment provider does not support the requested capability.');
         }
 
         return $this->sandbox;
@@ -34,8 +57,8 @@ class PaymentProviderRouter
                 [
                     'provider' => $provider,
                     'environment' => $provider === 'sandbox' ? 'sandbox' : 'production',
-                    'state' => (string) ($settings['state'] ?? 'CREDENTIALS_REQUIRED'),
-                    'capabilities' => json_encode($settings['capabilities'] ?? [], JSON_THROW_ON_ERROR),
+                    'state' => $provider === 'sandbox' ? (string) ($settings['state'] ?? 'CREDENTIALS_REQUIRED') : 'ADAPTER_UNAVAILABLE',
+                    'capabilities' => json_encode($provider === 'sandbox' ? ($settings['capabilities'] ?? []) : [], JSON_THROW_ON_ERROR),
                     'secret_references' => json_encode(['configured_by_env' => $provider !== 'sandbox'], JSON_THROW_ON_ERROR),
                     'metadata' => json_encode($settings, JSON_THROW_ON_ERROR),
                     'updated_at' => now(),
