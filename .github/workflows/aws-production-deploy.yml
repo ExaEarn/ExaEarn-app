@@ -157,5 +157,5 @@ jobs:
             esac
             sleep 10
           done
-          echo "Timed out waiting for the production deployment command." >&2
+          echo "Timed out after ${attempt} attempts waiting for the production deployment command." >&2
           exit 1
