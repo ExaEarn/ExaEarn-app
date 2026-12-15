@@ -10,9 +10,11 @@
 No AWS deployment or resource change was performed. The deployment shell's
 unqualified STS call still reports an expired CLI session. The authenticated
 browser confirms account `552466033756`, but CloudShell's STS identity is the
-account root ARN, not the approved `ExaEarnProductionDeployer` role. I stopped
-AWS work at that point and did not run inventory commands as root. The
-available AWS profiles do not include `exaearn` or `exaearn-production`.
+account root ARN, not the approved `ExaEarnProductionDeployer` role. The user
+reports switching roles, but the currently shared CloudShell remains the old
+disconnected root session, so the switch is not verified. I stopped AWS work
+and did not run inventory commands as root. The available AWS profiles do not
+include `exaearn` or `exaearn-production`.
 
 The local `.env.production.local` file was not used for AWS authentication. It
 contains a Bitcoin RPC token variable, not AWS credentials. Do not copy that
@@ -123,10 +125,12 @@ aws sts get-caller-identity --region us-east-1
 ```
 
 The deployment-shell `aws login` flow also failed because the integrated
-browser could not reach its localhost callback. Do not paste tokens, access
-keys, or session credentials into chat. The next step is read-only inventory
-only after STS verifies the approved deploy role; do not use root or provision
-anything until the full cost and security gates pass.
+browser could not reach its localhost callback. The user reports that the
+correct role is now active, but the shared browser still exposes only the old
+root CloudShell session. Share/reopen the browser session under the intended
+role, then verify STS before any inventory. Do not paste tokens, access keys,
+or session credentials into chat. Do not use root or provision anything until
+the full cost and security gates pass.
 
 ## Exposed provider credentials and remediation
 
@@ -267,10 +271,10 @@ cap until its IAM, SSM, mTLS, and KMS boundaries are proven.
 
 ## Remaining blockers and next steps
 
-1. Switch away from root to the `ExaEarnProductionDeployer` permission set and
-   verify STS returns account `552466033756` and that role. Then complete a
-   read-only inventory of existing resources, IAM, billing, logging, KMS, and
-   secrets.
+1. Make the `ExaEarnProductionDeployer` session visible to the execution
+   environment and verify STS returns account `552466033756` and that role.
+   Then complete a read-only inventory of existing resources, IAM, billing,
+   logging, KMS, and secrets.
 2. Revoke/rotate the exposed Alchemy, Chainstack, dRPC, ValidationCloud,
    Dwellir, and Brevo/Sendinblue credentials; review provider usage.
 3. Verify that the `Production` environment's `Charity-Voting` approval gate
@@ -285,7 +289,7 @@ cap until its IAM, SSM, mTLS, and KMS boundaries are proven.
    deployment. Validate rollback, restore, workload scale, and independent
    custody controls before customer traffic or financial activation.
 
-**Final decision: NO-GO for Phase 2 provisioning.** The active AWS identity is
-root rather than the approved deploy role; inventory, provider rotation,
-secure architecture cost, and custody readiness remain unresolved. No
-chargeable AWS resource has been created.
+**Final decision: NO-GO for Phase 2 provisioning.** The only shared AWS
+session still verifiable is root rather than the approved deploy role;
+inventory, provider rotation, secure architecture cost, and custody readiness
+remain unresolved. No chargeable AWS resource has been created.
