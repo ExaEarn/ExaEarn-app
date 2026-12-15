@@ -291,7 +291,7 @@ Resources:
   ProductionInstance:
     Type: AWS::EC2::Instance
     Properties:
-      ImageId: '{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64}}'
+      ImageId: ami-0a4f5cb3e01fbae04
       InstanceType: !Ref InstanceType
       IamInstanceProfile: ExaEarnProductionInstanceProfile
       SubnetId: !Ref ProductionSubnet

@@ -171,6 +171,9 @@ Secret provisioning requires an existing approved customer-managed KMS key
 and the matching scoped instance-role policy; the template does not create
 that key. The deployed role still needs the reviewed stack update before this
 parent-path permission takes effect.
+The host AMI is pinned to the image already running in production. Change its
+AMI ID only through a reviewed replacement plan for the instance, volume
+attachment, and Elastic IP association.
 
 No static AWS access key is stored in GitHub or on the host. The deployment
 role is limited to the ECR repositories and the approved SSM parameters. No

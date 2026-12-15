@@ -1,10 +1,10 @@
 # ExaEarn AWS Production Deployment Report
 
 **Assessment updated:** 2026-12-15
-**Status:** Application and OIDC infrastructure are provisioned; Cloudflare DNS and TLS controls are configured; production release is held for an SSM instance-role permission fix and protected review
+**Status:** Application and OIDC infrastructure are provisioned; Cloudflare DNS and TLS controls are configured; release is held until the IAM fix can be applied without replacing production resources
 **Region:** `us-east-1`
 **Production API:** `https://api.exaearn.com` — not verified
-**Latest approved main:** `5fbc4e8ff0de831a296692d6aa20a91dba1e5eea`
+**Latest approved main:** `5cb2fa15b748bd2d29b52d35072fbfa7dfdb7778`
 
 ## Executive summary
 
@@ -39,8 +39,9 @@ Vercel-target CNAMEs remain DNS-only, all three MX records are preserved, and
 no unrelated DNS records changed. Client-to-edge TLS is valid; Cloudflare
 currently returns HTTP 521 because the application listener is not deployed.
 The existing AWS monthly budget alert remains at the user's authorized $220
-ceiling. Cost Explorer totals were about $31.182 through Dec 15; its forecast
-is unavailable because the account lacks sufficient history.
+ceiling. Cost Explorer recorded $31.546 in unblended charges from Dec 1-15,
+including $29.00 AWS Business Support+ and $2.20 tax. Its forecast is
+unavailable because the account lacks sufficient history.
 
 The local `.env.production.local` file was not used. It is ignored and
 untracked. A variable-name-only inspection found names associated with AWS,
@@ -54,29 +55,30 @@ backup bucket's PostgreSQL prefix has 35-day expiration and 7-day
 noncurrent-version retention. No Parameter Store values were read or displayed.
 The TLS secret was processed host-side without logging or returning its
 contents. All nine financial/custody safety flags remain disabled.
-The deployment remains held because the live instance role denies the
-loader's `GetParametersByPath` call on the application parent path. Principal
-simulation also found that the attached AWS-managed SSM core policy currently
-allows direct reads from `/exaearn/production/custody`. The source fix adds
-the app parent-path permission and an explicit deny for custody parameter
-reads. A combined simulation with the AWS-managed policy and proposed source
-statements passed for the app paths and explicit custody denial. Other
-non-custody SSM paths remain readable through the AWS-managed policy; no
-production policy update or deployment has been started.
+PR #17 is merged and required checks pass, but its IAM update has not yet been
+applied. A CloudFormation change set based on the merged template proposed
+replacing the running host, its data-volume attachment, and Elastic IP
+association because the unpinned Amazon Linux "latest" reference now resolves
+to a different AMI. That change set was deleted without execution. A reviewed
+source change is needed to pin the existing host image and safely update the
+IAM policy; no production resource or policy has been changed.
 
 ## Repository synchronization and local remediation
 
 - PRs #4 and #12 through #16 are merged to `main`. PR #15 reuses the existing
   backup bucket and exports custody-network outputs; the custody host itself
   is still not defined in CloudFormation.
-- PR #16 was approved by Charity-Voting and merged on 2026-12-15. Its merge
-  commit is `5fbc4e8ff0de831a296692d6aa20a91dba1e5eea`; all 20 reported
-  CI/security/Vercel checks succeeded. `origin/main` is at this merge commit.
-  Unrelated website edits are present in the local worktree and are excluded
-  from the production IAM fix.
-- PR #17 contains the SSM parent-path fix and custody-read deny. It is open,
-  requests Charity-Voting review, and its required CI/security checks are
-  running. No AWS policy or stack update has been applied.
+- PR #16 was approved by Charity-Voting and merged with all reported
+  CI/security/Vercel checks successful.
+- PR #17 was approved by Charity-Voting and merged on 2026-12-15 as
+  `5cb2fa15b748bd2d29b52d35072fbfa7dfdb7778`. All seven required check
+  statuses passed. `origin/main` is at this merge commit.
+- PR #17's template update is not applied. The first change set attempted host
+  and attachment replacements due to the refreshed dynamic AMI reference;
+  it was deleted without execution. The follow-up pins the AMI already
+  running, so that the reviewed IAM policy change can be applied without
+  replacing infrastructure. Unrelated website edits remain unstaged and
+  excluded.
 - The separate local `main` branch has an unmerged local-only commit and is
   substantially behind `origin/main`; it was left untouched to preserve that
   work.
@@ -202,8 +204,8 @@ ARN. PR #16's deployment fixes are merged to `main` as
 | CloudWatch | The host agent is active; the application stack has a 14-day log group and CPU, memory, and disk alarms |
 | DNS, certificates, deployment stacks | Cloudflare zone active; `api.exaearn.com` has proxied A `44.193.128.26` and resolves to Cloudflare edge addresses. Full (strict) is active; Authenticated Origin Pulls is enabled. Five Vercel-target CNAMEs remain DNS-only and three MX records are unchanged. No Route 53 hosted zone or ACM certificate. Application and OIDC stacks are `UPDATE_COMPLETE`/`CREATE_COMPLETE` |
 | Backup service | Application stack has a retained backup vault, daily EBS backup plan, and selection |
-| Budget / cost | User authorized `$220/month`; existing account budget updated from `$25` through `$160` to `$220`, with existing 85%/100% actual and 100% forecast alerts retained. December 1-15 service totals: about `$31.182`. Cost Explorer forecast unavailable due insufficient history |
-| December cost drivers | `$29.00` AWS Business Support+, `$2.18` tax, and approximately `$0.0017` S3, Payment Cryptography, and Secrets Manager usage |
+| Budget / cost | User authorized `$220/month`; existing account budget is `$220`, with 85%/100% actual and 100% forecast alerts. Dec 1-15 unblended actual: `$31.546`. Cost Explorer forecast unavailable due insufficient history |
+| December cost drivers | `$29.00` AWS Business Support+, `$2.20` tax, `$0.2448` EC2 compute, `$0.0252` VPC, and small KMS, S3, Payment Cryptography, and Secrets Manager charges |
 | Resources changed | Existing TLS secret version normalized; origin TLS installed; Cloudflare AOP enabled and only the API A record created. Existing AWS resources reused. No application images, containers, migrations, or production API traffic |
 
 ### AWS identity, role scope, and remaining deployment blockers
@@ -229,8 +231,16 @@ the `/exaearn/production` parent. Direct reads of other non-custody namespaces
 remain allowed by the AWS-managed policy; its scope is retained to avoid
 unvalidated changes to SSM Agent behavior. The current inventory has 37
 parameters, all under `/exaearn/production/app`, with none under custody or
-other namespaces. The live role is unchanged. Merge through protected review
-and update the existing stack in place before deployment.
+other namespaces. The live role is unchanged. PR #17 is merged; the follow-up
+AMI pin must also pass protected review before updating the existing stack.
+
+The first change-set preview also attempted to replace the host because the
+unversioned Amazon Linux latest-AMI reference now resolves to a newer AMI than
+the running instance. No change set was executed. A static pin to the
+currently running AMI still produces a conditional replacement preview because
+of that old dynamic reference. Before execution, protect the existing
+instance, volume attachment, and Elastic IP association from replacement and
+verify their physical IDs remain unchanged.
 
 The OIDC stack uses the current host ARN and has the `ExaEarnProductionDeploy`
 SSM document. Revalidate/update the OIDC trust and GitHub instance variable if
@@ -324,10 +334,12 @@ EBS and backups, scoped secrets, CloudTrail, CloudWatch, and a verified
 emergency suspension path.
 
 The detailed current estimate is maintained in
-[COST_ESTIMATE.md](infrastructure/aws-production/COST_ESTIMATE.md). Its
-conservative low-volume projection is **$212.57/month**, including $31.18 in
-observed existing account charges, estimated tax, and a 10% usage reserve.
-That is about $7.43 below the approved $220 ceiling.
+[COST_ESTIMATE.md](infrastructure/aws-production/COST_ESTIMATE.md). The full
+build projection is **$212.94/month**, about $7.06 below the approved $220
+ceiling. It includes prospective custody infrastructure and endpoints that
+are not deployed. The current app-only conservative run rate is approximately
+**$128.73/month**, based on $31.55 in observed account charges, estimated tax,
+and a 10% usage reserve.
 
 The estimate includes an `m7g.large` application host, a provisional
 `t4g.small` custody host, eight one-AZ interface endpoints, KMS keys, and
@@ -354,8 +366,8 @@ private KMS endpoint for a KMS-backed custody service adds $7.30/month
 (eight endpoints total at $0.01/hour in one AZ). Estimated infrastructure is
 $154.35/month before usage and tax. With $31.182 current account charges,
 approximately $11.60 tax at the observed 7.52% rate, and a 10% variable
-reserve of $15.44, the conservative low-volume total is **$212.57/month**,
-about **$7.43 below** the $220 ceiling. The underlying estimate is $211.82;
+reserve of $15.44, the conservative low-volume total is **$212.94/month**,
+about **$7.06 below** the $220 ceiling. The underlying estimate is $212.19;
 a $0.75 contingency is included for a possible omitted custody root volume.
 Endpoint processing is $0.01/GB.
 The custody stack is not implemented or priced from a validated template;
@@ -427,10 +439,10 @@ connectivity have not been verified.
   environment's instance, role, backup, and image variables exist. The
   workflow will build and scan API/blockchain images when released; the ECR
   repositories are currently empty.
-- **Source gate:** PR #16 was approved by Charity-Voting, merged, and has
-  20/20 reported checks successful, including CodeQL, backend, dependency
-  audits, container security, supply-chain, and workflow validation. The
-  current `main` merge commit is `5fbc4e8ff0de831a296692d6aa20a91dba1e5eea`.
+- **Source gate:** PR #17 is approved and merged to `main` as
+  `5cb2fa15b748bd2d29b52d35072fbfa7dfdb7778`; all seven required CI checks
+  passed. Its stack update remains pending because the change set proposed
+  replacing the current host due to the dynamic AMI reference.
 - **RPC configuration:** SSM metadata lacks `ETH_RPC_URL` and `SOL_RPC_URL`.
   The local loader no longer requires those chain endpoints for the initial
   release, with event listening and transaction execution disabled. Other
@@ -439,12 +451,13 @@ connectivity have not been verified.
 - **Custody blocker:** No custody EC2 CloudFormation template or separate
   deployment role exists. Do not expose custody publicly or deploy a substitute
   architecture; signing and financial flags remain disabled.
-- The conservative low-volume projection is approximately **$212.57/month**,
-  about **$7.43 below** the approved `$220` ceiling, including current account
-  charges, estimated tax, and a 10% usage reserve. It is not a firm cap:
-  custody template sizing, tax, backups, logs, egress, and endpoint processing
-  remain uncertain. Recalculate before adding further chargeable resources
-  and stop if the estimate exceeds `$220`; AWS Budgets is an alert, not a
-  spending limit.
+- Cost Explorer actual unblended charges were `$31.546` for Dec 1-15. The
+  full-build projection is **$212.94/month**, including prospective custody
+  resources and eight endpoints; the app-only estimate is approximately
+  **$128.73/month** because those items are not deployed. Deferring them avoids
+  `$71.66/month` in planned costs while preserving current functionality.
+  Support-plan savings and host downsizing are not recommended without
+  incident-response and load-test reviews. Costs remain estimates, not a hard
+  cap; AWS Budgets is an alert, not a spending limit.
 - Do not enable customer funds, signing, deposits, withdrawals, or other
   real-money operations until independent custody validation passes.
