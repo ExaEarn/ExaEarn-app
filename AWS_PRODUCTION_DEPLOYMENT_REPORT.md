@@ -24,14 +24,13 @@ signing and real-money operations remain disabled.
 
 ## Repository synchronization and local remediation
 
-- PR #4 and PR #12 are merged. `origin/main` and local `HEAD` both resolve to
-  `3e6f551532b21a2a3f7bdac6f2c41f3ae03ea2f5`.
-- The checked-out branch is still named
-  `release/production-integration-2026-12-12`; it was fast-forwarded to the
-  latest `origin/main` without discarding local work.
-- The working tree contains uncommitted changes to sanitize `.env.example`,
-  fix the production workflow gates, and constrain the GitHub OIDC trust
-  template. Those changes have not been pushed or merged.
+- PR #4 and PR #12 are merged. The remediation is based on
+  `origin/main` at `3e6f551532b21a2a3f7bdac6f2c41f3ae03ea2f5`.
+- The remediation is committed on
+  `security/production-credentials-and-workflow-gates-2026-12-14` at
+  `9bd222f23aef4944c87b3662ad4b109a7c504512`.
+- Draft [PR #13](https://github.com/ExaEarn/ExaEarn-app/pull/13) is open. It
+  has not been approved or merged.
 - Gitleaks scans were run with full redaction. The history scan found 1,755
   findings, including 311 repeated generic-key matches and 21
   Sendinblue/Brevo-token-rule matches in `.env.example`. A clean tracked-tree
@@ -46,6 +45,12 @@ signing and real-money operations remain disabled.
     failed at “Configure AWS OIDC”.
   - [Production deployment smoke checks](https://github.com/ExaEarn/ExaEarn-app/actions/runs/49350171506)
     failed while checking live deployments on a pre-deployment push.
+- On PR #13, `workflow-validation`, `dependency-audits`, `node-realtime`,
+  `blockchain-safety`, `mobile-typecheck`, `contracts-and-clients`, and
+  `reward-service-safety` passed at the last check. Backend,
+  `laravel-safety`, `security-supply-chain`, `container-security`,
+  `compose-and-container-scans`, and two Vercel preview deployments were still
+  pending.
 - The production environment is named `Production`. It had no required
   reviewers. I restricted it to protected branches; the existing main
   ruleset protects `main`. Required production reviewers still need to be
@@ -65,6 +70,10 @@ signing and real-money operations remain disabled.
 - GitHub secret scanning, push protection, and Dependabot security updates
   were enabled. GitHub did not enable non-provider-pattern scanning; that
   setting remains disabled.
+- GitHub reports four open Dependabot alerts on the default branch: moderate
+  `ajv` and `uuid` alerts, and low `diff` and `elliptic` alerts. Patched versions
+  are listed for `ajv`, `uuid`, and `diff`; no patched version is listed for
+  `elliptic`. These dependency changes are not included in PR #13.
 - `TWILIO_OAUTH_CLIENT_ID` was blanked locally as a precaution. It is an
   identifier, not a confirmed secret, and is not included in the provider
   rotation list.
@@ -77,8 +86,9 @@ signing and real-money operations remain disabled.
   - constrain the OIDC trust to the `Production` GitHub environment and the
     `main` ref.
 
-The workflow fixes are local only and have not yet been confirmed by GitHub
-Actions. They do not configure an AWS OIDC provider or deploy role.
+The fixes are included in PR #13. Workflow validation has passed there; the
+remaining checks were still running at the last inspection. They do not
+configure an AWS OIDC provider or deploy role.
 
 ### Local validation
 
@@ -87,7 +97,9 @@ Actions. They do not configure an AWS OIDC provider or deploy role.
 - Production config validation and fixtures: passed.
 - Secret-loader Bash syntax check: passed.
 - `git diff --check`: passed.
-- GitHub-hosted CI has not yet run on the local changes.
+- On PR #13, workflow validation, dependency audits, Node, blockchain,
+  mobile, contracts, and reward-service checks passed; the remaining checks
+  were still pending at the last inspection.
 
 ## AWS identity and inventory
 
@@ -269,8 +281,9 @@ cap until its IAM, SSM, mTLS, and KMS boundaries are proven.
    Dwellir, and Brevo/Sendinblue credentials; review provider usage.
 3. Provide the authorized GitHub production reviewer username(s) or team(s).
    The production environment has no required reviewers yet.
-4. Review the sanitization/workflow PR. Complete the history rewrite only with
-   separate owner approval; do not force-push without it.
+4. Review and merge PR #13 after required checks and approval. Complete the
+   history rewrite only with separate owner approval; do not force-push without
+   it.
 5. Reconcile the actual resources and calculator-backed, full monthly cost.
    Obtain explicit approval for any amount above $80 before provisioning.
 6. Only after approval, configure OIDC, least-privilege deployment and instance
