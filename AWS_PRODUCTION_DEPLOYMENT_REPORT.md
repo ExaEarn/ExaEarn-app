@@ -1,10 +1,10 @@
 # ExaEarn AWS Production Deployment Report
 
 **Assessment updated:** 2026-12-15
-**Status:** Application and OIDC infrastructure are provisioned; host bootstrap is repaired; application release is held pending the Cloudflare TLS secret and PR review
+**Status:** Application and OIDC infrastructure are provisioned; Cloudflare DNS and TLS controls are configured; production release is held for an SSM instance-role permission fix and protected review
 **Region:** `us-east-1`
 **Production API:** `https://api.exaearn.com` — not verified
-**Latest approved main:** `1890c209ecf41fe1b671a662b95e616a403deeb6`
+**Latest approved main:** `5fbc4e8ff0de831a296692d6aa20a91dba1e5eea`
 
 ## Executive summary
 
@@ -26,10 +26,19 @@ idle host was repaired in place. Docker, pinned Compose v5.8.1, the CloudWatch
 agent, and the mounted 60-GiB data volume are now healthy.
 
 No application containers or production environment file are present. ECR
-repositories remain empty; no migrations or customer traffic have run. The
-expected Cloudflare TLS secret is not yet present. The user asked to hold the
-TLS-dependent deployment until they confirm the bundle has been added. The
-existing AWS monthly budget alert remains at the user's authorized $220
+repositories remain empty; no migrations or production API traffic have run.
+The Cloudflare TLS secret was normalized in a new Secrets Manager version
+with the user's authorization. All three PEM fields parse; the origin
+certificate is currently valid, covers `api.exaearn.com`, and matches its
+private key. The Origin Pull CA matches Cloudflare's official certificate, and
+the bundle is installed on the host with restricted permissions. The Cloudflare
+token was validated without displaying it. Full (strict) was already active;
+Authenticated Origin Pulls is now enabled. A proxied `api` A record targets
+`44.193.128.26`, and public DNS resolves to Cloudflare edge addresses. Five
+Vercel-target CNAMEs remain DNS-only, all three MX records are preserved, and
+no unrelated DNS records changed. Client-to-edge TLS is valid; Cloudflare
+currently returns HTTP 521 because the application listener is not deployed.
+The existing AWS monthly budget alert remains at the user's authorized $220
 ceiling. Cost Explorer totals were about $31.182 through Dec 15; its forecast
 is unavailable because the account lacks sufficient history.
 
@@ -42,23 +51,32 @@ displayed, copied, or used. Treat active values as sensitive and rotate them.
 One SSM-only customer-managed KMS key (estimated $1/month) and internal
 SecureString settings remain scoped to the application namespace. The existing
 backup bucket's PostgreSQL prefix has 35-day expiration and 7-day
-noncurrent-version retention. No secret values were read or displayed. All
-nine financial/custody safety flags remain disabled.
+noncurrent-version retention. No Parameter Store values were read or displayed.
+The TLS secret was processed host-side without logging or returning its
+contents. All nine financial/custody safety flags remain disabled.
+The deployment remains held because the live instance role denies the
+loader's `GetParametersByPath` call on the application parent path. Principal
+simulation also found that the attached AWS-managed SSM core policy currently
+allows direct reads from `/exaearn/production/custody`. The source fix adds
+the app parent-path permission and an explicit deny for custody parameter
+reads. A combined simulation with the AWS-managed policy and proposed source
+statements passed for the app paths and explicit custody denial. Other
+non-custody SSM paths remain readable through the AWS-managed policy; no
+production policy update or deployment has been started.
 
 ## Repository synchronization and local remediation
 
-- PR #4, PR #12, and [PR #13](https://github.com/ExaEarn/ExaEarn-app/pull/13)
-  are merged. PR #13 was approved and its required checks reported success.
-  [PR #14](https://github.com/ExaEarn/ExaEarn-app/pull/14), which aligns the
-  production GitHub environment and OIDC trust subject, is also merged with
-  approval and passing reported checks. `origin/main` remains at `0afa5d7`
-  (merge commit for PR #14).
-- PR #15, which reuses the existing backup bucket and exports custody-network
-  outputs, merged to `main` as `1890c20` on 2026-12-15. Its displayed status
-  checks passed. The custody host itself is still not defined in CloudFormation.
-- The working branch was fast-forwarded to `1890c209ecf41fe1b671a662b95e616a403deeb6`.
-  The local RPC loader, Compose, README, and report edits were preserved and
-  remain uncommitted.
+- PRs #4 and #12 through #16 are merged to `main`. PR #15 reuses the existing
+  backup bucket and exports custody-network outputs; the custody host itself
+  is still not defined in CloudFormation.
+- PR #16 was approved by Charity-Voting and merged on 2026-12-15. Its merge
+  commit is `5fbc4e8ff0de831a296692d6aa20a91dba1e5eea`; all 20 reported
+  CI/security/Vercel checks succeeded. `origin/main` is at this merge commit.
+  Unrelated website edits are present in the local worktree and are excluded
+  from the production IAM fix.
+- PR #17 contains the SSM parent-path fix and custody-read deny. It is open,
+  requests Charity-Voting review, and its required CI/security checks are
+  running. No AWS policy or stack update has been applied.
 - The separate local `main` branch has an unmerged local-only commit and is
   substantially behind `origin/main`; it was left untouched to preserve that
   work.
@@ -82,7 +100,7 @@ nine financial/custody safety flags remain disabled.
 - The `Production` environment has the required instance ID, backup bucket,
   OIDC role ARN, and PostgreSQL/Redis/Nginx image variables. It has no
   GitHub secrets. `DEPLOY_PRODUCTION` remains unset, keeping the manual deploy
-  gate closed while TLS is pending.
+  gate closed until the IAM permission fix is approved and applied.
 - The production environment is named `Production`. It is restricted to
   protected branches, requires approval from `Charity-Voting`, and does not
   allow administrators to bypass environment protection. The existing main
@@ -121,9 +139,8 @@ production deploy role, and SSM deployment document are now deployed in the
 
 The merged PR #14 aligns the workflow's `Production` environment name with
 the OIDC trust subject. The OIDC stack now uses the exact production instance
-ARN. Follow-up deployment fixes are in PR #16 from
-`fix/aws-production-ssm-compose-env-mapping` (head `f32a711`) and require
-protected-main review before the production workflow can use them.
+ARN. PR #16's deployment fixes are merged to `main` as
+`5fbc4e8ff0de831a296692d6aa20a91dba1e5eea`.
 
 ### Local validation
 
@@ -177,30 +194,43 @@ protected-main review before the production workflow can use them.
 | ECR | API and blockchain repositories exist, use AES256 encryption and scan-on-push; both currently have no images |
 | S3 backups | Existing backup bucket is AES256-encrypted, versioned, public-access-blocked, non-public, and has a TLS-only bucket policy. A 35-day `postgres/` lifecycle with 7-day noncurrent-version retention was added; no preexisting objects were under that prefix |
 | KMS | Created `alias/exaearn-production-ssm`, a symmetric customer-managed key with automatic rotation. The app role can only decrypt through SSM with `/exaearn/production/app/*` encryption context. It is not a custody signing key |
-| Parameter Store | 37 SecureString parameters under `/exaearn/production/app`; values were not printed. Ten internal DB/Redis/service settings and Cloudflare proxy CIDRs were added with the new CMK. Nine financial/custody flags are disabled. RPC primaries remain incomplete. `_PYTHON_TEST` has no description, tags, or repository references; it is retained in SSM and excluded from the runtime environment. `BTC_RPC_` is a recognized legacy Bitcoin backup alias. Metadata for the two unusual records reports the account-root ARN as `LastModifiedUser`; this does not establish what credentials were used, and no root credentials were used in this audit |
-| Secrets Manager / SSM managed instances | The host is managed and online. Expected Cloudflare secret `exaearn/production/cloudflare/origin` was not found on the latest check; no secret values were read |
-| IAM runtime role | `ExaEarnProductionInstanceProfile` and `ExaEarnProductionInstanceRole` are attached to the host. SSM access remains narrowed to `/exaearn/production/app/*` |
+| Parameter Store | 37 SecureString parameters under `/exaearn/production/app`; values were checked programmatically but not printed. Required application settings are present; all nine financial/custody/event/worker flags are false and no signing material is configured. Trusted proxy CIDRs match Cloudflare's published ranges. RPC primaries remain incomplete. `_PYTHON_TEST` is retained in SSM and excluded from the runtime environment. `BTC_RPC_` is a recognized legacy Bitcoin backup alias |
+| Secrets Manager / SSM managed instances | The host is managed and online. Cloudflare secret `exaearn/production/cloudflare/origin` has a normalized current version. All three PEM fields validate; the bundle is installed under `/srv/exaearn/tls` with directory/certificate/key/CA modes `0700/0644/0600/0644`. No secret values were displayed or returned |
+| IAM runtime role | `ExaEarnProductionInstanceRole` is attached to the host with `AmazonSSMManagedInstanceCore`, which grants global `GetParameter`/`GetParameters` reads. Principal simulation confirms the current role can read `/exaearn/production/custody`; the exact app-parent `GetParametersByPath` call is denied. Combined proposed-policy simulation passes with explicit custody denial and app-path access. Other non-custody namespaces remain permitted by the AWS-managed policy; no update is applied |
 | OIDC | The IAM provider and scoped deploy role are deployed in `exaearn-production-github-oidc`; role access is restricted to the production host and deploy document |
 | CloudTrail | No trails returned |
 | CloudWatch | The host agent is active; the application stack has a 14-day log group and CPU, memory, and disk alarms |
-| DNS, certificates, deployment stacks | No Route 53 hosted zone or ACM certificate. Application and OIDC CloudFormation stacks are `CREATE_COMPLETE`/`UPDATE_COMPLETE`; Cloudflare DNS/TLS is not verified |
+| DNS, certificates, deployment stacks | Cloudflare zone active; `api.exaearn.com` has proxied A `44.193.128.26` and resolves to Cloudflare edge addresses. Full (strict) is active; Authenticated Origin Pulls is enabled. Five Vercel-target CNAMEs remain DNS-only and three MX records are unchanged. No Route 53 hosted zone or ACM certificate. Application and OIDC stacks are `UPDATE_COMPLETE`/`CREATE_COMPLETE` |
 | Backup service | Application stack has a retained backup vault, daily EBS backup plan, and selection |
 | Budget / cost | User authorized `$220/month`; existing account budget updated from `$25` through `$160` to `$220`, with existing 85%/100% actual and 100% forecast alerts retained. December 1-15 service totals: about `$31.182`. Cost Explorer forecast unavailable due insufficient history |
 | December cost drivers | `$29.00` AWS Business Support+, `$2.18` tax, and approximately `$0.0017` S3, Payment Cryptography, and Secrets Manager usage |
-| Resources changed | Prior SSM/KMS/budget/lifecycle work plus the application host and OIDC stacks. Host bootstrap was repaired; no application images, containers, migrations, or customer traffic |
+| Resources changed | Existing TLS secret version normalized; origin TLS installed; Cloudflare AOP enabled and only the API A record created. Existing AWS resources reused. No application images, containers, migrations, or production API traffic |
 
 ### AWS identity, role scope, and remaining deployment blockers
 
 The administrator profile verified the live application and OIDC stacks.
 The production profile remains the least-privileged deployment identity.
 
-Using the administrator profile, the existing
-`ExaEarnProductionInstanceRole` inline policy was changed so
-`ssm:GetParameter`, `ssm:GetParameters`, and `ssm:GetParametersByPath` are
-limited to
-`arn:aws:ssm:us-east-1:552466033756:parameter/exaearn/production/app/*`.
-The change was verified. The application role can no longer read any future
-`/custody/` namespace through this policy.
+The live `ExaEarnProductionInstanceRole` has the AWS-managed
+`AmazonSSMManagedInstanceCore` policy, whose global `ssm:GetParameter` and
+`ssm:GetParameters` grants allow reads from any SSM parameter, including
+`/exaearn/production/custody`. Principal-level simulation confirmed this
+effective access. The current scoped inline policy allows reads under
+`/exaearn/production/app/*`, but the loader's `GetParametersByPath` request on
+the exact parent `/exaearn/production/app` remains denied.
+
+The proposed CloudFormation update adds an explicit deny for
+`GetParameter`, `GetParameters`, and `GetParametersByPath` on the custody
+namespace, overriding the AWS-managed allow, and grants the loader's path
+action on the app parent and descendants. A combined custom-policy simulation
+with the current AWS-managed policy confirmed app parent/child path access,
+explicit denial for the custody root and child, and no recursive access on
+the `/exaearn/production` parent. Direct reads of other non-custody namespaces
+remain allowed by the AWS-managed policy; its scope is retained to avoid
+unvalidated changes to SSM Agent behavior. The current inventory has 37
+parameters, all under `/exaearn/production/app`, with none under custody or
+other namespaces. The live role is unchanged. Merge through protected review
+and update the existing stack in place before deployment.
 
 The OIDC stack uses the current host ARN and has the `ExaEarnProductionDeploy`
 SSM document. Revalidate/update the OIDC trust and GitHub instance variable if
@@ -364,22 +394,43 @@ connectivity have not been verified.
   installed; the CloudWatch agent is active; the blank production data volume
   is formatted and mounted at `/srv/exaearn`.
 - **Not deployed:** No production env file, application containers, ECR images,
-  migrations, Cloudflare DNS changes, or customer traffic. No custody host,
-  signing key, or financial operation was enabled.
+  migrations, or healthy API service. Cloudflare DNS is configured and public
+  edge TLS is valid, but the origin returns HTTP 521 until the application is
+  deployed. No custody host, signing key, or financial operation was enabled.
 - **AWS access:** The `exaearn-admin` and `exaearn-production` profiles were
   previously verified in the correct account. Continue specifying named
   profiles explicitly.
-- **TLS hold:** The expected secret `exaearn/production/cloudflare/origin` in
-  `us-east-1` was absent at the latest check. The user will add the TLS bundle
-  there and explicitly requested no TLS-dependent deployment until they
-  confirm completion. Secret contents were not read.
+- **TLS:** Resolved. With user authorization, a new version of
+  `exaearn/production/cloudflare/origin` was created with standard PEM line
+  wrapping while preserving the certificate and key bytes. The current secret
+  version passes PEM parsing, validity-date, hostname, private-key match, and
+  official Origin Pull CA comparison. The existing loader installed the bundle
+  to `/srv/exaearn/tls`; modes are `0700/0644/0600/0644`. No secret values were
+  displayed or returned.
+- **Cloudflare:** Resolved. The scoped token authenticated to the active
+  `exaearn.com` zone. Full (strict) was already active; Authenticated Origin
+  Pulls is enabled. A single proxied `api` A record points to `44.193.128.26`.
+  Public DNS resolves to Cloudflare edge IPs and the client-to-edge TLS
+  certificate validates. Five Vercel-target CNAMEs remained DNS-only, three MX
+  records were preserved, and all other DNS records were unchanged. The edge
+  currently returns HTTP 521 because the origin application is not deployed.
+- **SSM deployment blocker:** The instance role's `ssm:GetParametersByPath`
+  permission covers `/exaearn/production/app/*` but not the exact path passed
+  by the loader, `/exaearn/production/app`; the live call is denied. In
+  addition, `AmazonSSMManagedInstanceCore` currently allows direct reads from
+  `/exaearn/production/custody`. The source fix adds an explicit deny for
+  custody reads and the exact app-path permission. The combined-policy
+  simulation passes, but the source change is not yet merged or applied. Do
+  not start the production workflow until it has protected approval and the
+  existing stack update is verified.
 - **Deployment gate:** `DEPLOY_PRODUCTION` remains unset. The Production
   environment's instance, role, backup, and image variables exist. The
   workflow will build and scan API/blockchain images when released; the ECR
   repositories are currently empty.
-- **Source gate:** PR #16 contains the deployment fixes and is awaiting required
-  review/checks. The protected-main process must complete before GitHub Actions
-  can deploy them.
+- **Source gate:** PR #16 was approved by Charity-Voting, merged, and has
+  20/20 reported checks successful, including CodeQL, backend, dependency
+  audits, container security, supply-chain, and workflow validation. The
+  current `main` merge commit is `5fbc4e8ff0de831a296692d6aa20a91dba1e5eea`.
 - **RPC configuration:** SSM metadata lacks `ETH_RPC_URL` and `SOL_RPC_URL`.
   The local loader no longer requires those chain endpoints for the initial
   release, with event listening and transaction execution disabled. Other
