@@ -14,7 +14,7 @@ jobs:
   publish-and-deploy:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: production
+    environment: Production
     permissions:
       contents: read
       id-token: write
