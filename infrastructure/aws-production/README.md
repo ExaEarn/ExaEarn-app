@@ -123,6 +123,13 @@ one application host and one database stateful domain. It does not provide
 cross-AZ failover. Database and volume backups reduce recovery loss but do not
 prevent a host/AZ outage.
 
+The single-host stack requires `BackupBucketName` and reuses the approved
+existing backup bucket; it does not create a second bucket. Verify the selected
+bucket's encryption, versioning, public-access block, policy, and lifecycle
+before deployment. The stack exports its VPC, application subnet, and
+application security-group IDs for a separately reviewed private custody
+stack.
+
 ## Secure Docker deployment
 
 1. GitHub Actions assumes a dedicated AWS IAM role through OIDC.
