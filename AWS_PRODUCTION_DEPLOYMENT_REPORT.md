@@ -31,8 +31,8 @@ signing and real-money operations remain disabled.
 - The remediation is committed on
   `security/production-credentials-and-workflow-gates-2026-12-14` at
   `9bd222f23aef4944c87b3662ad4b109a7c504512`.
-- Draft [PR #13](https://github.com/ExaEarn/ExaEarn-app/pull/13) is open. It
-  has not been approved or merged.
+- [PR #13](https://github.com/ExaEarn/ExaEarn-app/pull/13) is ready for review,
+  with `Charity-Voting` requested. It has not been approved or merged.
 - Gitleaks scans were run with full redaction. The history scan found 1,755
   findings, including 311 repeated generic-key matches and 21
   Sendinblue/Brevo-token-rule matches in `.env.example`. A clean tracked-tree
