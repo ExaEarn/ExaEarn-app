@@ -61,8 +61,9 @@ replacing the running host, its data-volume attachment, and Elastic IP
 association because the unpinned Amazon Linux "latest" reference now resolves
 to a different AMI. That change set was deleted without execution. A reviewed
 source change is needed to pin the existing host image and safely update the
-IAM policy. PR #18 contains the AMI pin and is awaiting protected review and
-CI. No production resource or policy has been changed.
+IAM policy. PR #18 contains the AMI pin; all seven required CI checks pass, but
+the protected Charity-Voting review is still required. No production resource
+or policy has been changed.
 
 ## Repository synchronization and local remediation
 
