@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: ExaEarn AWS budget alerts at $50, $65, $75 and $80.
+Description: Reference for the existing $220 ExaEarn budget; do not deploy until the existing budget is imported or adopted.
 
 Parameters:
   AlertEmail:
@@ -23,9 +23,9 @@ Resources:
     Type: AWS::Budgets::Budget
     Properties:
       Budget:
-        BudgetName: exaearn-monthly-infrastructure
+        BudgetName: ExaEarn-AWS-Monthly-Budget
         BudgetLimit:
-          Amount: 80
+          Amount: 220
           Unit: USD
         TimeUnit: MONTHLY
         BudgetType: COST
@@ -33,47 +33,7 @@ Resources:
         - Notification:
             NotificationType: ACTUAL
             ComparisonOperator: GREATER_THAN
-            Threshold: 62.5
-            ThresholdType: PERCENTAGE
-          Subscribers:
-            - SubscriptionType: SNS
-              Address: !Ref BudgetAlertTopic
-        - Notification:
-            NotificationType: FORECASTED
-            ComparisonOperator: GREATER_THAN
-            Threshold: 62.5
-            ThresholdType: PERCENTAGE
-          Subscribers:
-            - SubscriptionType: SNS
-              Address: !Ref BudgetAlertTopic
-        - Notification:
-            NotificationType: ACTUAL
-            ComparisonOperator: GREATER_THAN
-            Threshold: 81.25
-            ThresholdType: PERCENTAGE
-          Subscribers:
-            - SubscriptionType: SNS
-              Address: !Ref BudgetAlertTopic
-        - Notification:
-            NotificationType: FORECASTED
-            ComparisonOperator: GREATER_THAN
-            Threshold: 81.25
-            ThresholdType: PERCENTAGE
-          Subscribers:
-            - SubscriptionType: SNS
-              Address: !Ref BudgetAlertTopic
-        - Notification:
-            NotificationType: ACTUAL
-            ComparisonOperator: GREATER_THAN
-            Threshold: 93.75
-            ThresholdType: PERCENTAGE
-          Subscribers:
-            - SubscriptionType: SNS
-              Address: !Ref BudgetAlertTopic
-        - Notification:
-            NotificationType: FORECASTED
-            ComparisonOperator: GREATER_THAN
-            Threshold: 93.75
+            Threshold: 85
             ThresholdType: PERCENTAGE
           Subscribers:
             - SubscriptionType: SNS

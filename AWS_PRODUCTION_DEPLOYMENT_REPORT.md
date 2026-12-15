@@ -1,38 +1,67 @@
 # ExaEarn AWS Production Deployment Report
 
 **Assessment updated:** 2026-12-15
-**Decision:** NO-GO for provisioning, customer onboarding, or real-money operations
+**Status:** Application and OIDC infrastructure are provisioned; host bootstrap is repaired; application release is held pending the Cloudflare TLS secret and PR review
 **Region:** `us-east-1`
 **Production API:** `https://api.exaearn.com` — not verified
+**Latest approved main:** `1890c209ecf41fe1b671a662b95e616a403deeb6`
 
 ## Executive summary
 
-No AWS deployment or resource change was performed. The deployment shell's
-unqualified STS call still reports an expired CLI session. The authenticated
-browser confirms account `552466033756`, but CloudShell's STS identity is the
-account root ARN, not the approved `ExaEarnProductionDeployer` role. The user
-reports switching roles, but the currently shared CloudShell remains the old
-disconnected root session, so the switch is not verified. I stopped AWS work
-and did not run inventory commands as root. The available AWS profiles do not
-include `exaearn` or `exaearn-production`.
+Both IAM Identity Center profiles were reverified in this execution in account
+`552466033756`, region `us-east-1`: `exaearn-admin` assumes
+`AWSReservedSSO_ExaEarnAdministrator`, and `exaearn-production` assumes
+`AWSReservedSSO_ExaEarnProductionDeployer`. The administrator profile completed
+the account inventory and narrowed the production instance role's SSM access
+to the application namespace. The named admin and production roles remain
+verified in account `552466033756`.
 
-The local `.env.production.local` file was not used for AWS authentication. It
-contains a Bitcoin RPC token variable, not AWS credentials. Do not copy that
-token into AWS or share it in chat.
+The latest live checks found `exaearn-production-app` and
+`exaearn-production-github-oidc` in `CREATE_COMPLETE`. The production host
+`i-075f69cf84ec5b970` is online in SSM with the existing backup bucket and
+Elastic IP. Its security group allows inbound HTTPS only from the reviewed
+Cloudflare IPv4 ranges. The first-boot script failed because Amazon Linux 2023
+does not provide `docker-compose-plugin`; the template was corrected and the
+idle host was repaired in place. Docker, pinned Compose v5.8.1, the CloudWatch
+agent, and the mounted 60-GiB data volume are now healthy.
 
-No AWS resources were created, modified, or deleted; no images were published,
-secrets retrieved, migrations run, or production endpoints tested. Custody
-signing and real-money operations remain disabled.
+No application containers or production environment file are present. ECR
+repositories remain empty; no migrations or customer traffic have run. The
+expected Cloudflare TLS secret is not yet present. The user asked to hold the
+TLS-dependent deployment until they confirm the bundle has been added. The
+existing AWS monthly budget alert remains at the user's authorized $220
+ceiling. Cost Explorer totals were about $31.182 through Dec 15; its forecast
+is unavailable because the account lacks sufficient history.
+
+The local `.env.production.local` file was not used. It is ignored and
+untracked. A variable-name-only inspection found names associated with AWS,
+GitHub, Cloudflare, Vercel, blockchain RPC, payment/messaging providers,
+Firebase, and wallet/custody signing credentials. No values were read,
+displayed, copied, or used. Treat active values as sensitive and rotate them.
+
+One SSM-only customer-managed KMS key (estimated $1/month) and internal
+SecureString settings remain scoped to the application namespace. The existing
+backup bucket's PostgreSQL prefix has 35-day expiration and 7-day
+noncurrent-version retention. No secret values were read or displayed. All
+nine financial/custody safety flags remain disabled.
 
 ## Repository synchronization and local remediation
 
-- PR #4 and PR #12 are merged. The remediation is based on
-  `origin/main` at `3e6f551532b21a2a3f7bdac6f2c41f3ae03ea2f5`.
-- The remediation is committed on
-  `security/production-credentials-and-workflow-gates-2026-12-14` at
-  `9bd222f23aef4944c87b3662ad4b109a7c504512`.
-- [PR #13](https://github.com/ExaEarn/ExaEarn-app/pull/13) is ready for review,
-  with `Charity-Voting` requested. It has not been approved or merged.
+- PR #4, PR #12, and [PR #13](https://github.com/ExaEarn/ExaEarn-app/pull/13)
+  are merged. PR #13 was approved and its required checks reported success.
+  [PR #14](https://github.com/ExaEarn/ExaEarn-app/pull/14), which aligns the
+  production GitHub environment and OIDC trust subject, is also merged with
+  approval and passing reported checks. `origin/main` remains at `0afa5d7`
+  (merge commit for PR #14).
+- PR #15, which reuses the existing backup bucket and exports custody-network
+  outputs, merged to `main` as `1890c20` on 2026-12-15. Its displayed status
+  checks passed. The custody host itself is still not defined in CloudFormation.
+- The working branch was fast-forwarded to `1890c209ecf41fe1b671a662b95e616a403deeb6`.
+  The local RPC loader, Compose, README, and report edits were preserved and
+  remain uncommitted.
+- The separate local `main` branch has an unmerged local-only commit and is
+  substantially behind `origin/main`; it was left untouched to preserve that
+  work.
 - Gitleaks scans were run with full redaction. The history scan found 1,755
   findings, including 311 repeated generic-key matches and 21
   Sendinblue/Brevo-token-rule matches in `.env.example`. A clean tracked-tree
@@ -42,13 +71,18 @@ signing and real-money operations remain disabled.
 
 ### GitHub workflow and repository settings
 
-- Latest `main` post-merge runs still fail:
-  - [AWS production config/OIDC validation](https://github.com/ExaEarn/ExaEarn-app/actions/runs/49350171774)
-    failed at “Configure AWS OIDC”.
-  - [Production deployment smoke checks](https://github.com/ExaEarn/ExaEarn-app/actions/runs/49350171506)
-    failed while checking live deployments on a pre-deployment push.
-- PR #13's status checks are rerun when its head changes; consult the PR for
-  their live results. Local actionlint and focused tests passed.
+- After PR #13 merged, the AWS production configuration validation,
+  production smoke-check workflow, and Developer Platform Production Gates
+  completed successfully on `main` (`5488955`). PR #14's workflow validation,
+  CodeQL, backend, security, container, and Vercel checks also passed before
+  merge. These validate workflows; they do not prove an AWS OIDC provider,
+  deploy role, or live backend exists.
+- Three Dependabot update runs for `ajv`, `diff`, and `uuid` failed. Four
+  alerts remain open: `ajv`, `uuid`, `diff`, and `elliptic`.
+- The `Production` environment has the required instance ID, backup bucket,
+  OIDC role ARN, and PostgreSQL/Redis/Nginx image variables. It has no
+  GitHub secrets. `DEPLOY_PRODUCTION` remains unset, keeping the manual deploy
+  gate closed while TLS is pending.
 - The production environment is named `Production`. It is restricted to
   protected branches, requires approval from `Charity-Voting`, and does not
   allow administrators to bypass environment protection. The existing main
@@ -58,13 +92,10 @@ signing and real-money operations remain disabled.
   requires the `backend`, `node-realtime`, `security-supply-chain`,
   `container-security`, `workflow-validation`, and `contracts-and-clients`
   checks.
-- No repository-level or `Production` environment deployment variables are
-  configured. The workflow currently requires
-  `AWS_PRODUCTION_DEPLOY_ROLE_ARN`, `AWS_PRODUCTION_INSTANCE_ID`,
-  `AWS_PRODUCTION_BACKUP_BUCKET`, `AWS_PRODUCTION_POSTGRES_IMAGE`,
-  `AWS_PRODUCTION_REDIS_IMAGE`, `AWS_PRODUCTION_NGINX_IMAGE`, and
-  `DEPLOY_PRODUCTION=true`. Do not populate these until inventory, architecture,
-  permissions, and cost are approved.
+- The protected environment's required deployment variables are configured;
+  the deploy gate `DEPLOY_PRODUCTION=true` is intentionally not set yet. The
+  API and blockchain ECR repositories are empty, but the manual workflow builds
+  and publishes those images after authorization and scanning.
 - GitHub secret scanning, push protection, and Dependabot security updates
   were enabled. GitHub did not enable non-provider-pattern scanning; that
   setting remains disabled.
@@ -84,68 +115,122 @@ signing and real-money operations remain disabled.
   - constrain the OIDC trust to the `Production` GitHub environment and the
     `main` ref.
 
-The fixes are included in PR #13. Workflow validation has passed there; the
-remaining checks were still running at the last inspection. They do not
-configure an AWS OIDC provider or deploy role.
+The workflow fixes are included in merged PR #13. The OIDC provider, scoped
+production deploy role, and SSM deployment document are now deployed in the
+`exaearn-production-github-oidc` stack.
+
+The merged PR #14 aligns the workflow's `Production` environment name with
+the OIDC trust subject. The OIDC stack now uses the exact production instance
+ARN. Follow-up deployment fixes are in PR #16 from
+`fix/aws-production-ssm-compose-env-mapping` (head `f32a711`) and require
+protected-main review before the production workflow can use them.
 
 ### Local validation
 
-- `actionlint` 1.7.12: passed on the three changed workflows.
+- The previous PR's actionlint 1.7.12 run passed on its workflow changes.
+- `actionlint` was unavailable in the current local execution environment.
+  PR #14's workflow validation, CodeQL, backend, security, and container checks
+  passed.
+- AWS CloudFormation `validate-template` passed for the OIDC template.
 - Focused deployment Node tests: 5 passed, 0 failed.
 - Production config validation and fixtures: passed.
 - Secret-loader Bash syntax check: passed.
-- `git diff --check`: passed.
+- `git diff --check` and the local environment/ref consistency check passed.
 - GitHub-hosted CI is configured through the active main ruleset and is
   visible on PR #13; checks are rerun after each update.
+- A corrected name-only SSM comparison confirms `BASE_RPC_URL` exists and
+  identifies missing names: `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`,
+  `REDIS_PASSWORD`, `NODE_SERVICE_SECRET`, `TRUSTED_PROXIES`, `ETH_RPC_URL`,
+  `SOL_RPC_URL`, `FINANCIAL_SERVICES_ENABLED`, `STAGING_WORKERS_ENABLED`,
+  `BLOCKCHAIN_EVENT_LISTENER_ENABLED`, and
+  `BLOCKCHAIN_TRANSACTION_EXECUTION_ENABLED`. `_PYTHON_TEST` is retained in
+  SSM but excluded from the production environment; repository search found
+  no consumer. `BTC_RPC_` is used as a legacy Bitcoin backup alias. The supported-chain
+  primary RPC comparison also lacks `ETH_RPC_URL`, `POLYGON_RPC_URL`,
+  `SOL_RPC_URL`, `XRP_RPC_URL`, `TRON_RPC_URL`, and `TON_RPC_URL`; available
+  names include `BASE_RPC_URL`, `BNB_RPC_URL`, `ARBITRUM_RPC_URL`, and
+  `BTC_RPC_URL`. No parameter values were read.
+- Local uncommitted changes now map existing RPC aliases to the Node service's
+  canonical environment names and pass only RPC settings to that container.
+  `BTC_RPC_` is mapped to the Node service's `BTC_RPC_BACKUP` setting.
+  `_PYTHON_TEST` remains in SSM but is explicitly excluded from the generated
+  runtime environment; no repository consumer was found. Non-secret alias and
+  exclusion fixtures passed.
+- Git Bash 5.2 syntax checks passed for the production secrets loader and
+  provisioning script. Docker Compose v5.8.1 was installed from the verified
+  WinGet package; `compose config --quiet --no-env-resolution` passed using
+  disposable fixture inputs. This check also caught and fixed Compose
+  interpolation of the PHP health-check's `$s` variable.
+- Focused blockchain RPC configuration tests: 2 suites, 4 tests passed.
+- Both the merged application-host and OIDC CloudFormation templates passed
+  `aws cloudformation validate-template`.
 
 ## AWS identity and inventory
 
 | Area | Verified result |
 |---|---|
-| Caller identity | CloudShell STS returned `arn:aws:iam::552466033756:root`; expected deploy role not active |
-| Requested account | `552466033756` verified by CloudShell STS |
-| Region | `us-east-1` verified in the console |
-| IAM roles, policies, boundaries | No policies inspected; Identity Center lists the `ExaEarnProductionDeployer` permission set |
-| EC2 | EC2 console showed no instances in `us-east-1`; recheck under the approved deploy role |
-| VPCs, subnets, routes, security groups, public IPs | Not verified |
-| EBS, snapshots, S3 backup buckets | Not inspected |
-| RDS, ElastiCache, KMS, SSM, Secrets Manager | Not inspected |
-| CloudTrail, CloudWatch, SNS, AWS Budgets/billing | Not inspected |
-| Resources changed or created | None |
+| Caller identity | Both profiles verified: `exaearn-admin` is `AWSReservedSSO_ExaEarnAdministrator`; `exaearn-production` is `AWSReservedSSO_ExaEarnProductionDeployer`; account `552466033756` |
+| EC2, EBS, snapshots | `i-075f69cf84ec5b970` is online in SSM. The application stack owns its VPC, an Elastic IP, and an attached 60-GiB encrypted data volume; no application data is present |
+| VPC/network | The application stack created a dedicated `10.42.0.0/16` VPC and public subnet with an internet route; no NAT gateway or VPC endpoints |
+| Security groups | Production inbound TCP 443 is limited to Cloudflare IPv4 ranges; no SSH ingress |
+| RDS, ElastiCache, ECS, load balancers | No resources found |
+| ECR | API and blockchain repositories exist, use AES256 encryption and scan-on-push; both currently have no images |
+| S3 backups | Existing backup bucket is AES256-encrypted, versioned, public-access-blocked, non-public, and has a TLS-only bucket policy. A 35-day `postgres/` lifecycle with 7-day noncurrent-version retention was added; no preexisting objects were under that prefix |
+| KMS | Created `alias/exaearn-production-ssm`, a symmetric customer-managed key with automatic rotation. The app role can only decrypt through SSM with `/exaearn/production/app/*` encryption context. It is not a custody signing key |
+| Parameter Store | 37 SecureString parameters under `/exaearn/production/app`; values were not printed. Ten internal DB/Redis/service settings and Cloudflare proxy CIDRs were added with the new CMK. Nine financial/custody flags are disabled. RPC primaries remain incomplete. `_PYTHON_TEST` has no description, tags, or repository references; it is retained in SSM and excluded from the runtime environment. `BTC_RPC_` is a recognized legacy Bitcoin backup alias. Metadata for the two unusual records reports the account-root ARN as `LastModifiedUser`; this does not establish what credentials were used, and no root credentials were used in this audit |
+| Secrets Manager / SSM managed instances | The host is managed and online. Expected Cloudflare secret `exaearn/production/cloudflare/origin` was not found on the latest check; no secret values were read |
+| IAM runtime role | `ExaEarnProductionInstanceProfile` and `ExaEarnProductionInstanceRole` are attached to the host. SSM access remains narrowed to `/exaearn/production/app/*` |
+| OIDC | The IAM provider and scoped deploy role are deployed in `exaearn-production-github-oidc`; role access is restricted to the production host and deploy document |
+| CloudTrail | No trails returned |
+| CloudWatch | The host agent is active; the application stack has a 14-day log group and CPU, memory, and disk alarms |
+| DNS, certificates, deployment stacks | No Route 53 hosted zone or ACM certificate. Application and OIDC CloudFormation stacks are `CREATE_COMPLETE`/`UPDATE_COMPLETE`; Cloudflare DNS/TLS is not verified |
+| Backup service | Application stack has a retained backup vault, daily EBS backup plan, and selection |
+| Budget / cost | User authorized `$220/month`; existing account budget updated from `$25` through `$160` to `$220`, with existing 85%/100% actual and 100% forecast alerts retained. December 1-15 service totals: about `$31.182`. Cost Explorer forecast unavailable due insufficient history |
+| December cost drivers | `$29.00` AWS Business Support+, `$2.18` tax, and approximately `$0.0017` S3, Payment Cryptography, and Secrets Manager usage |
+| Resources changed | Prior SSM/KMS/budget/lifecycle work plus the application host and OIDC stacks. Host bootstrap was repaired; no application images, containers, migrations, or customer traffic |
 
-### AWS role correction and remaining access blocker
+### AWS identity, role scope, and remaining deployment blockers
 
-The active browser/CloudShell session is root and must not be used for
-deployment. Sign out of the root session, use IAM Identity Center to select
-account `552466033756` and the `ExaEarnProductionDeployer` permission set, then
-reopen CloudShell and verify:
+The administrator profile verified the live application and OIDC stacks.
+The production profile remains the least-privileged deployment identity.
+
+Using the administrator profile, the existing
+`ExaEarnProductionInstanceRole` inline policy was changed so
+`ssm:GetParameter`, `ssm:GetParameters`, and `ssm:GetParametersByPath` are
+limited to
+`arn:aws:ssm:us-east-1:552466033756:parameter/exaearn/production/app/*`.
+The change was verified. The application role can no longer read any future
+`/custody/` namespace through this policy.
+
+The OIDC stack uses the current host ARN and has the `ExaEarnProductionDeploy`
+SSM document. Revalidate/update the OIDC trust and GitHub instance variable if
+the host is ever replaced.
 
 ```powershell
-aws sts get-caller-identity --region us-east-1
+aws sts get-caller-identity --profile exaearn-admin --region us-east-1
+aws sts get-caller-identity --profile exaearn-production --region us-east-1
 ```
 
-The deployment-shell `aws login` flow also failed because the integrated
-browser could not reach its localhost callback. The user reports that the
-correct role is now active, but the shared browser still exposes only the old
-root CloudShell session. Share/reopen the browser session under the intended
-role, then verify STS before any inventory. Do not paste tokens, access keys,
-or session credentials into chat. Do not use root or provision anything until
-the full cost and security gates pass.
+Do not grant the GitHub OIDC deployment role access to SSM parameter values,
+KMS decryption, custody functions, or broad IAM administration. Create that
+role only after the production host and its exact ARN are approved and
+available.
 
 ## Exposed provider credentials and remediation
 
-The tracked `.env.example` on `origin/main` contains credential-bearing
-RPC/WebSocket URLs. The local example file has been sanitized, but the
-credential values remain in remote Git history until a reviewed history
-remediation is approved. The history scan also found Sendinblue/Brevo
-API-token-rule matches. Do not deploy from the current `main` snapshot before
-the sanitization PR is merged.
+The history scan found credential-shaped RPC/WebSocket URLs and
+Sendinblue/Brevo API-token-rule matches in tracked files and earlier commits.
+PR #13 is merged, but a reviewed history rewrite has not been approved or
+performed; values may remain in remote Git history.
 
 The affected provider names are **Alchemy, Chainstack, dRPC, ValidationCloud,
-Dwellir, and Brevo/Sendinblue**. Revoke/rotate affected credentials at those
-providers and review usage, quotas, and billing. The secret values are
-intentionally not reproduced here. A BTC token in the ignored local
-environment file was not used or exposed by this process.
+Dwellir, and Brevo/Sendinblue**. A variable-name-only inspection of the
+ignored, untracked `.env.production.local` also found names associated with
+AWS access, GitHub, Cloudflare, Vercel, Helius, DataWallet, Tron/TON/XRP RPC,
+Flutterwave, Nomba, Infinihash, Postmark, Resend, Twilio, Firebase, and
+wallet/custody signing. Values were not inspected, verified, or used. Revoke
+and rotate any active credentials from that file and investigate usage,
+quotas, and billing. Secret values are intentionally not reproduced here.
 
 Store replacement values as AWS Systems Manager Parameter Store `SecureString`
 parameters, restricted to the appropriate service role, under:
@@ -208,34 +293,19 @@ fail closed on invalid transaction policy. Use SSM (no public SSH), encrypted
 EBS and backups, scoped secrets, CloudTrail, CloudWatch, and a verified
 emergency suspension path.
 
-Repository estimates are planning figures, not account-specific quotes:
+The detailed current estimate is maintained in
+[COST_ESTIMATE.md](infrastructure/aws-production/COST_ESTIMATE.md). Its
+conservative low-volume projection is **$212.57/month**, including $31.18 in
+observed existing account charges, estimated tax, and a 10% usage reserve.
+That is about $7.43 below the approved $220 ceiling.
 
-| Proposal | Estimated monthly cost | Assessment |
-|---|---:|---|
-| EC2 `m7g.large` application-only baseline | about $79.78 stated; listed rows sum to $78.78 | Excludes isolated custody and has almost no budget headroom |
-| Two Lightsail hosts | $56 base | IAM/SSM private-host management, KMS path, backups, logs, and traffic are unverified/excluded |
-| EC2 application plus isolated custody floor | about $119-$120 before variable usage | Illustrative two-host estimate below; exceeds the approved $80 cap |
-| HA application proposal | $1,840-$2,040 | Not selected; excludes a separate custody boundary |
-
-Illustrative secure two-host EC2 floor, one Availability Zone, on-demand,
-730 hours/month:
-
-| Item | Estimate |
-|---|---:|
-| Existing app-only baseline, as stated in the repository estimate | $79.78 |
-| Separate `t4g.small` custody host | $12.26 |
-| Custody gp3 volume, 30 GiB | $2.40 |
-| Three private SSM interface endpoints | $21.90 |
-| Separate custody KMS key | $1.00 |
-| Incremental custody backup/log allowance | $2.50 |
-| **Illustrative total** | **about $119.84/month** |
-
-The app baseline's listed components total $78.78, not its stated $79.78;
-reconcile that $1 discrepancy in the calculator. The estimate excludes
-endpoint data processing, traffic/egress, backup growth, extra log ingestion,
-provider charges, DNS, taxes, and any unused-resource costs. It is not a
-verified quote and does not demonstrate that the selected instance sizes
-support commercial peak load. Actual inventory may change incremental cost.
+The estimate includes an `m7g.large` application host, a provisional
+`t4g.small` custody host, eight one-AZ interface endpoints, KMS keys, and
+allowances for storage, backups, ECR, and monitoring. Custody host sizing and
+architecture remain unvalidated; root-volume, tax, traffic, endpoint data,
+backup, and log costs could increase the total. The estimate is not a quote or
+a hard spending cap. Recalculate before adding further chargeable resources,
+and do not proceed if the updated forecast exceeds $220.
 
 AWS pricing references: [EC2](https://aws.amazon.com/ec2/pricing/on-demand/),
 [EBS](https://aws.amazon.com/ebs/pricing/),
@@ -245,11 +315,28 @@ AWS pricing references: [EC2](https://aws.amazon.com/ec2/pricing/on-demand/),
 AWS Pricing Calculator after the account inventory and usage assumptions are
 verified.
 
-**Budget decision:** The illustrative secure architecture exceeds the approved
-$50-$80 budget by roughly $40/month before variable usage. Do not provision
-until the account inventory is complete and the user approves an updated,
-calculator-backed budget. Do not select the Lightsail option simply to fit the
-cap until its IAM, SSM, mTLS, and KMS boundaries are proven.
+**Budget decision:** Current AWS Price List rates are $0.0816/hour for
+`m7g.large` and $0.0168/hour for `t4g.small`. The two-host floor is
+approximately $117.21/month, including the updated app host, one app SSM CMK,
+the custody host, three SSM endpoints, one prospective custody KMS key, and
+backup/log allowances. Four ECR/CloudWatch endpoints add $29.20/month and a
+private KMS endpoint for a KMS-backed custody service adds $7.30/month
+(eight endpoints total at $0.01/hour in one AZ). Estimated infrastructure is
+$154.35/month before usage and tax. With $31.182 current account charges,
+approximately $11.60 tax at the observed 7.52% rate, and a 10% variable
+reserve of $15.44, the conservative low-volume total is **$212.57/month**,
+about **$7.43 below** the $220 ceiling. The underlying estimate is $211.82;
+a $0.75 contingency is included for a possible omitted custody root volume.
+Endpoint processing is $0.01/GB.
+The custody stack is not implemented or priced from a validated template;
+actual tax, root-volume sizing, data transfer, backup growth and logs may
+change the estimate. Cost Explorer cannot forecast; do not create further
+chargeable infrastructure if an updated estimate would exceed $220.
+
+The existing monthly budget alert was updated to $220 and verified. A budget
+is a notification, not a hard spend cap. The lower two-Lightsail-host proposal
+is not an acceptable shortcut: its private SSM, mTLS, KMS, IAM-role and VPC
+connectivity have not been verified.
 
 ## Feature, custody, and production readiness
 
@@ -269,27 +356,44 @@ cap until its IAM, SSM, mTLS, and KMS boundaries are proven.
 - Backups, disposable restore, rollback, incident response, and disaster
   recovery have not been tested.
 
-## Remaining blockers and next steps
+## Execution status and remaining blockers
 
-1. Make the `ExaEarnProductionDeployer` session visible to the execution
-   environment and verify STS returns account `552466033756` and that role.
-   Then complete a read-only inventory of existing resources, IAM, billing,
-   logging, KMS, and secrets.
-2. Revoke/rotate the exposed Alchemy, Chainstack, dRPC, ValidationCloud,
-   Dwellir, and Brevo/Sendinblue credentials; review provider usage.
-3. Verify that the `Production` environment's `Charity-Voting` approval gate
-   works end-to-end before enabling any production workflow.
-4. Review and merge PR #13 after required checks and approval. Complete the
-   history rewrite only with separate owner approval; do not force-push without
-   it.
-5. Reconcile the actual resources and calculator-backed, full monthly cost.
-   Obtain explicit approval for any amount above $80 before provisioning.
-6. Only after approval, configure OIDC, least-privilege deployment and instance
-   roles, required GitHub variables, backups, monitoring, HTTPS, and service
-   deployment. Validate rollback, restore, workload scale, and independent
-   custody controls before customer traffic or financial activation.
-
-**Final decision: NO-GO for Phase 2 provisioning.** The only shared AWS
-session still verifiable is root rather than the approved deploy role;
-inventory, provider rotation, secure architecture cost, and custody readiness
-remain unresolved. No chargeable AWS resource has been created.
+- **Provisioned:** `exaearn-production-app` is `UPDATE_COMPLETE` and
+  `exaearn-production-github-oidc` is `CREATE_COMPLETE`. The production host is
+  SSM-online. Docker and the checksum-verified Compose v5.8.1 plugin are
+  installed; the CloudWatch agent is active; the blank production data volume
+  is formatted and mounted at `/srv/exaearn`.
+- **Not deployed:** No production env file, application containers, ECR images,
+  migrations, Cloudflare DNS changes, or customer traffic. No custody host,
+  signing key, or financial operation was enabled.
+- **AWS access:** The `exaearn-admin` and `exaearn-production` profiles were
+  previously verified in the correct account. Continue specifying named
+  profiles explicitly.
+- **TLS hold:** The expected secret `exaearn/production/cloudflare/origin` in
+  `us-east-1` was absent at the latest check. The user will add the TLS bundle
+  there and explicitly requested no TLS-dependent deployment until they
+  confirm completion. Secret contents were not read.
+- **Deployment gate:** `DEPLOY_PRODUCTION` remains unset. The Production
+  environment's instance, role, backup, and image variables exist. The
+  workflow will build and scan API/blockchain images when released; the ECR
+  repositories are currently empty.
+- **Source gate:** PR #16 contains the deployment fixes and is awaiting required
+  review/checks. The protected-main process must complete before GitHub Actions
+  can deploy them.
+- **RPC configuration:** SSM metadata lacks `ETH_RPC_URL` and `SOL_RPC_URL`.
+  The local loader no longer requires those chain endpoints for the initial
+  release, with event listening and transaction execution disabled. Other
+  missing chain integrations remain disabled as requested. No parameter
+  values were read.
+- **Custody blocker:** No custody EC2 CloudFormation template or separate
+  deployment role exists. Do not expose custody publicly or deploy a substitute
+  architecture; signing and financial flags remain disabled.
+- The conservative low-volume projection is approximately **$212.57/month**,
+  about **$7.43 below** the approved `$220` ceiling, including current account
+  charges, estimated tax, and a 10% usage reserve. It is not a firm cap:
+  custody template sizing, tax, backups, logs, egress, and endpoint processing
+  remain uncertain. Recalculate before adding further chargeable resources
+  and stop if the estimate exceeds `$220`; AWS Budgets is an alert, not a
+  spending limit.
+- Do not enable customer funds, signing, deposits, withdrawals, or other
+  real-money operations until independent custody validation passes.

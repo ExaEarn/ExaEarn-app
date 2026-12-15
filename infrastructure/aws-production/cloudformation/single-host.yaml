@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: ExaEarn commercial-launch baseline candidate. No production deployment is approved.
+Description: ExaEarn production application host. API traffic remains gated until secure configuration is installed.
 
 Parameters:
   InstanceType:
@@ -86,8 +86,78 @@ Resources:
         - IpProtocol: tcp
           FromPort: 443
           ToPort: 443
-          CidrIp: 0.0.0.0/0
-          Description: TLS only; origin client certificate is required at Nginx.
+          CidrIp: 173.245.48.0/20
+          Description: Cloudflare edge only; Nginx also requires an Origin Pull client certificate.
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 103.21.244.0/22
+          Description: Cloudflare edge only.
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 103.22.200.0/22
+          Description: Cloudflare edge only.
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 103.31.4.0/22
+          Description: Cloudflare edge only.
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 141.101.64.0/18
+          Description: Cloudflare edge only.
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 108.162.192.0/18
+          Description: Cloudflare edge only.
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 190.93.240.0/20
+          Description: Cloudflare edge only.
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 188.114.96.0/20
+          Description: Cloudflare edge only.
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 197.234.240.0/22
+          Description: Cloudflare edge only.
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 198.41.128.0/17
+          Description: Cloudflare edge only.
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 162.158.0.0/15
+          Description: Cloudflare edge only.
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 104.16.0.0/13
+          Description: Cloudflare edge only.
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 104.24.0.0/14
+          Description: Cloudflare edge only.
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 172.64.0.0/13
+          Description: Cloudflare edge only.
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 131.0.72.0/22
+          Description: Cloudflare edge only.
       SecurityGroupEgress:
         - IpProtocol: tcp
           FromPort: 53
@@ -132,6 +202,11 @@ Resources:
             Action:
               - logs:DescribeLogStreams
             Resource: !GetAtt ProductionLogGroup.Arn
+          - Sid: ReadCloudflareOriginTlsBundle
+            Effect: Allow
+            Action:
+              - secretsmanager:GetSecretValue
+            Resource: !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:exaearn/production/cloudflare/origin-*'
           - Sid: PublishHostMetrics
             Effect: Allow
             Action:
@@ -222,7 +297,14 @@ Resources:
           #!/bin/bash
           set -euo pipefail
           dnf update -y
-          dnf install -y docker docker-compose-plugin amazon-cloudwatch-agent python3 amazon-ec2-utils xfsprogs curl tar
+          dnf install -y docker amazon-cloudwatch-agent python3 amazon-ec2-utils xfsprogs tar
+          install -d -m 0755 /usr/local/lib/docker/cli-plugins
+          curl --fail --silent --show-error --location \
+            https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-aarch64 \
+            --output /usr/local/lib/docker/cli-plugins/docker-compose
+          printf '%s  %s\n' e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce \
+            /usr/local/lib/docker/cli-plugins/docker-compose | sha256sum --check --status
+          chmod 0755 /usr/local/lib/docker/cli-plugins/docker-compose
           usermod -aG docker ec2-user
           device=""
           data_volume_id="${ProductionDataVolume}"

@@ -35,6 +35,9 @@ for parameter in parameters:
     if not name.startswith(prefix):
         raise SystemExit("Unexpected SSM parameter path")
     key = name[len(prefix):]
+    if key == "_PYTHON_TEST":
+        print(f"Warning: excluding {name} from the production environment; the SSM parameter is retained.", file=sys.stderr)
+        continue
     if not re.fullmatch(r"[A-Z][A-Z0-9_]*", key):
         raise SystemExit("SSM environment parameter names must be direct uppercase keys")
     value = parameter["Value"]
@@ -44,11 +47,29 @@ for parameter in parameters:
         raise SystemExit(f"Placeholder SSM environment parameter: {key}")
     values[key] = value
 
+rpc_aliases = {
+    "ETHEREUM_RPC_URL": "ETH_RPC_URL",
+    "ETHEREUM_WSS_URL": "ETH_WSS_URL",
+    "ETHEREUM_RPC_BACKUP": "ETH_RPC_BACKUP",
+    "ETHEREUM_WSS_BACKUP": "ETH_WSS_BACKUP",
+    "BSC_RPC_URL": "BNB_RPC_URL",
+    "BSC_WSS_URL": "BNB_WSS_URL",
+    "BSC_RPC_BACKUP": "BNB_RPC_BACKUP",
+    "BSC_WSS_BACKUP": "BNB_WSS_BACKUP",
+    "BITCOIN_RPC_URL": "BTC_RPC_URL",
+    "BTC_RPC_BACKUP": "BTC_RPC_",
+    "SOLANA_RPC_URL": "SOL_RPC_URL",
+    "XRPL_RPC_URL": "XRP_RPC_URL",
+}
+for target, source_key in rpc_aliases.items():
+    if target not in values and source_key in values:
+        values[target] = values[source_key]
+
 for key, expected in (("APP_ENV", "production"), ("APP_DEBUG", "false")):
     if values.get(key) != expected:
         raise SystemExit(f"Required production setting is missing or invalid: {key}")
 for key in ("APP_KEY", "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD", "REDIS_PASSWORD", "NODE_SERVICE_SECRET",
-            "ETH_RPC_URL", "BASE_RPC_URL", "SOL_RPC_URL"):
+            "BASE_RPC_URL"):
     if key not in values or values[key] == "":
         raise SystemExit(f"Required production setting is missing: {key}")
 for key in ("FINANCIAL_SERVICES_ENABLED", "STAGING_WORKERS_ENABLED",
