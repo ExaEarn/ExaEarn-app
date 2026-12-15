@@ -61,7 +61,8 @@ replacing the running host, its data-volume attachment, and Elastic IP
 association because the unpinned Amazon Linux "latest" reference now resolves
 to a different AMI. That change set was deleted without execution. A reviewed
 source change is needed to pin the existing host image and safely update the
-IAM policy; no production resource or policy has been changed.
+IAM policy. PR #18 contains the AMI pin and is awaiting protected review and
+CI. No production resource or policy has been changed.
 
 ## Repository synchronization and local remediation
 
@@ -75,10 +76,10 @@ IAM policy; no production resource or policy has been changed.
   statuses passed. `origin/main` is at this merge commit.
 - PR #17's template update is not applied. The first change set attempted host
   and attachment replacements due to the refreshed dynamic AMI reference;
-  it was deleted without execution. The follow-up pins the AMI already
-  running, so that the reviewed IAM policy change can be applied without
-  replacing infrastructure. Unrelated website edits remain unstaged and
-  excluded.
+  it was deleted without execution. PR #18 pins the AMI already running, and
+  its proposed stack update must still guard against replacement of the
+  instance, volume attachment, and Elastic IP association. Unrelated website
+  edits remain unstaged and excluded.
 - The separate local `main` branch has an unmerged local-only commit and is
   substantially behind `origin/main`; it was left untouched to preserve that
   work.
@@ -364,7 +365,7 @@ the custody host, three SSM endpoints, one prospective custody KMS key, and
 backup/log allowances. Four ECR/CloudWatch endpoints add $29.20/month and a
 private KMS endpoint for a KMS-backed custody service adds $7.30/month
 (eight endpoints total at $0.01/hour in one AZ). Estimated infrastructure is
-$154.35/month before usage and tax. With $31.182 current account charges,
+$154.35/month before usage and tax. With $31.546 current account charges,
 approximately $11.60 tax at the observed 7.52% rate, and a 10% variable
 reserve of $15.44, the conservative low-volume total is **$212.94/month**,
 about **$7.06 below** the $220 ceiling. The underlying estimate is $212.19;
