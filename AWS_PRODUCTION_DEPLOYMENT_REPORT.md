@@ -74,6 +74,9 @@ production policy update or deployment has been started.
   CI/security/Vercel checks succeeded. `origin/main` is at this merge commit.
   Unrelated website edits are present in the local worktree and are excluded
   from the production IAM fix.
+- PR #17 contains the SSM parent-path fix and custody-read deny. It is open,
+  requests Charity-Voting review, and its required CI/security checks are
+  running. No AWS policy or stack update has been applied.
 - The separate local `main` branch has an unmerged local-only commit and is
   substantially behind `origin/main`; it was left untouched to preserve that
   work.
