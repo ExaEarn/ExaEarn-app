@@ -208,10 +208,10 @@ export default function PublicCopyTradingPage({
   const [copyMode, setCopyMode] = useState("Fixed amount per trade");
 
   const apiUrl = (path: string) => `${apiBaseUrl.replace(/\/+$/, "")}${path}`;
-  const loginUrl = appUrl("/login?returnTo=/copy-trading");
-  const registerUrl = appUrl("/register?returnTo=/copy-trading");
+  const loginUrl = appUrl(`/login?returnTo=${encodeURIComponent("/copy-trading")}`);
+  const registerUrl = appUrl(`/register?returnTo=${encodeURIComponent("/copy-trading")}`);
   const copyUrl = (trader: Trader) => appUrl(
-    `/login?returnTo=${encodeURIComponent(`/copy-trading?traderId=${trader.id}`)}`,
+    `/login?returnTo=${encodeURIComponent(`/copy-trading?traderId=${encodeURIComponent(String(trader.id))}`)}`,
   );
 
   useEffect(() => {

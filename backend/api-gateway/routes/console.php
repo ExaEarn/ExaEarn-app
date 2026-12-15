@@ -11,10 +11,36 @@ use App\Services\ExaPay\Offline\OfflineRedemptionService;
 use Illuminate\Support\Facades\Log;
 use App\Services\ExaPay\Offline\ExaPayFinancialInvariantMonitor;
 use App\Services\ExaPay\Offline\ExaPayReleaseGateService;
+use App\Models\CareerApplication;
+use App\Models\CareerDocument;
+use App\Models\CareerTalentProfile;
+use App\Services\CareerDocumentService;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Str;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+Artisan::command('careers:prune', function (CareerDocumentService $documents) {
+    CareerDocument::query()->whereNotNull('delete_after')->where('delete_after', '<=', now())->chunkById(100, function ($rows) use ($documents): void {
+        foreach ($rows as $document) $documents->delete($document);
+    });
+    CareerTalentProfile::query()->where('delete_after', '<=', now())->chunkById(100, function ($profiles) use ($documents): void {
+        foreach ($profiles as $profile) {
+            foreach ($profile->documents as $document) $documents->delete($document);
+            $profile->update(['full_name_encrypted'=>Crypt::encryptString('[deleted]'),'email_encrypted'=>Crypt::encryptString('[deleted]'),'email_hash'=>hash_hmac('sha256','expired-talent:'.$profile->id.':'.Str::random(24),(string)config('app.key')),'department_encrypted'=>null,'linkedin_encrypted'=>null,'portfolio_encrypted'=>null,'communication_consent'=>false,'consent_token_hash'=>hash('sha256',Str::random(64)),'consent_token_encrypted'=>null,'status'=>'expired','delete_after'=>null]);
+        }
+    });
+    CareerApplication::query()->whereNull('deleted_at')->where('created_at','<=',now()->subDays((int)config('careers.application_retention_days',730)))->chunkById(100, function ($applications) use ($documents): void {
+        foreach ($applications as $application) {
+            foreach ($application->documents as $document) $documents->delete($document);
+            $application->notes()->delete(); $application->evaluations()->delete(); $application->interviews()->delete();
+            $application->update(['full_name_encrypted'=>Crypt::encryptString('[deleted]'),'name_hash'=>hash_hmac('sha256','expired-name:'.$application->id.':'.Str::random(24),(string)config('app.key')),'email_encrypted'=>Crypt::encryptString('[deleted]'),'email_hash'=>hash_hmac('sha256','expired-email:'.$application->id.':'.Str::random(24),(string)config('app.key')),'withdrawal_token_encrypted'=>null,'phone_encrypted'=>null,'cover_letter_encrypted'=>null,'experience_encrypted'=>null,'linkedin_encrypted'=>null,'github_encrypted'=>null,'portfolio_encrypted'=>null,'screening_answers_encrypted'=>null,'deleted_at'=>now(),'status'=>'archived']);
+        }
+    });
+    $this->info('Expired recruitment documents and candidate personal data were removed.');
+})->purpose('Enforce configured recruitment data-retention periods');
 
 Artisan::command('kyc:sandbox-check', function (KycProviderService $provider) {
     $this->info('Running KYC provider sandbox check...');

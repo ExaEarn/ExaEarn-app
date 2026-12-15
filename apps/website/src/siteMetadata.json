@@ -10,6 +10,8 @@
     { "path": "/developers", "title": "DEVELOPERS", "description": "Use public market data, signed private APIs, WebSocket streams, sandbox projects and supported SDK tooling." },
     { "path": "/listing", "title": "ASSET LISTING", "description": "Project submissions, evidence, due diligence and review status are handled outside the retail exchange experience." },
     { "path": "/mobile", "title": "ExaEarn Mobile App", "description": "Find official ExaEarn mobile app download links for Google Play and the Apple App Store." },
+    { "path": "/about", "title": "About ExaEarn", "description": "A digital-asset exchange and financial platform for markets, money and more." },
+    { "path": "/careers", "title": "Careers at ExaEarn", "description": "Explore current careers and register interest in future opportunities at ExaEarn." },
     { "path": "/buy-crypto", "title": "BUY CRYPTO", "description": "Use supported fiat and payment routes to purchase eligible digital assets through your ExaEarn account." },
     { "path": "/spot", "title": "SPOT", "description": "Access ExaEarn Spot markets, order controls and transparent market activity." },
     { "path": "/futures", "title": "FUTURES", "description": "Use perpetual markets, margin controls and supported conditional orders." },
@@ -42,7 +44,6 @@
     { "path": "/legal", "title": "Legal and compliance", "description": "Product access follows applicable policy." },
     { "path": "/terms", "title": "Terms", "description": "Rules governing ExaEarn access." },
     { "path": "/privacy", "title": "Privacy", "description": "How account information is handled." },
-    { "path": "/support", "title": "Support", "description": "Help with your ExaEarn account." },
-    { "path": "/about", "title": "About ExaEarn", "description": "A digital-asset exchange built around markets, money and useful products." }
+    { "path": "/support", "title": "Support", "description": "Help with your ExaEarn account." }
   ]
 }

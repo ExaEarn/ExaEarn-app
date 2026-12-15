@@ -468,6 +468,15 @@ function getInitialCurrentPageFromLocation() {
     if (segments.includes("exaai")) return "aiAssistant";
     if (segments.includes("exacard")) return "exacard";
     if (segments.includes("exapay")) return "exapay";
+    if (segments.includes("copy-trading")) return "copyTrading";
+    if (segments.includes("crowdfunding") && segments.includes("create")) return "createCampaign";
+    if (segments.includes("crowdfunding")) return "crowdfunding";
+    if (segments.includes("agriculture")) return "agriculture";
+    if (segments.includes("exaskills")) return "edtech";
+    if (segments.includes("nft")) return "nftMarketplace";
+    if (segments.includes("games")) return "game";
+    if (segments.includes("referral")) return "referralProgram";
+    if (segments.includes("rewards")) return "rewards";
     if (lastSegment === "convert") return "swap";
     if (lastSegment === "buy-crypto") return "addFunds";
     return "home";
@@ -684,6 +693,51 @@ export default function App() {
 
   useEffect(() => {
     if (!user) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("returnTo") === "/crowdfunding/create") {
+      setCurrentPage("createCampaign");
+      window.history.replaceState({}, "", "/crowdfunding/create");
+      return;
+    }
+    if (params.get("returnTo") === "/crowdfunding") {
+      setCurrentPage("crowdfunding");
+      const campaignId = params.get("campaignId");
+      if (campaignId) setSelectedCampaignId(campaignId);
+      window.history.replaceState({}, "", "/crowdfunding");
+      return;
+    }
+    if (params.get("returnTo") === "/crowdfunding/support") {
+      const campaignId = params.get("campaignId");
+      if (campaignId) {
+        setSelectedCampaignId(campaignId);
+        setCurrentPage("supportCampaign");
+        window.history.replaceState({}, "", "/crowdfunding");
+        return;
+      }
+    }
+    if (params.get("returnTo") === "/agriculture/project") {
+      const projectId = params.get("projectId");
+      if (projectId) setSelectedAgriProjectId(projectId);
+      setCurrentPage(projectId ? "acquireShare" : "agriculture");
+      window.history.replaceState({}, "", "/agriculture");
+      return;
+    }
+    if (params.get("returnTo") === "/exaskills/instructor") {
+      setCurrentPage("edtech");
+      window.history.replaceState({}, "", "/exaskills");
+      return;
+    }
+    if (params.get("returnTo") === "/exaskills" || params.get("returnTo")?.startsWith("/exaskills/")) {
+      const returnTo = params.get("returnTo");
+      setCurrentPage("edtech");
+      window.history.replaceState({}, "", returnTo);
+      return;
+    }
+    if (params.get("returnTo") === "/token") {
+      setCurrentPage("token");
+      window.history.replaceState({}, "", "/token");
+      return;
+    }
     const exaPayParams = getExaPayReturnParams();
     if (exaPayParams) {
       if (exaPayParams.mode === "send") {
@@ -727,6 +781,45 @@ export default function App() {
         setCurrentPage("exapay");
       }
       window.history.replaceState({}, "", "/exapay");
+      return;
+    }
+
+    const simpleReturnRoutes = {
+      "/exaai": "aiAssistant",
+      "/exacard": "exacard",
+      "/exapay": "exapay",
+      "/earn": "staking",
+      "/buy-crypto": "addFunds",
+      "/convert": "swap",
+      "/bill-payment": "billPayments",
+    };
+    const simpleReturnPage = simpleReturnRoutes[params.get("returnTo")];
+    if (simpleReturnPage) {
+      setCurrentPage(simpleReturnPage);
+      window.history.replaceState({}, "", params.get("returnTo"));
+      return;
+    }
+
+    const returnTo = params.get("returnTo");
+    if (returnTo === "/copy-trading") {
+      setCurrentPage("copyTrading");
+      window.history.replaceState({}, "", "/copy-trading");
+      return;
+    }
+    if (returnTo === "/agriculture") {
+      setCurrentPage("agriculture");
+      window.history.replaceState({}, "", "/agriculture");
+      return;
+    }
+    if (returnTo === "/exaskills") {
+      setCurrentPage("edtech");
+      window.history.replaceState({}, "", "/exaskills");
+      return;
+    }
+    if (returnTo === "/referral") {
+      setReferralReturnPage("home");
+      setCurrentPage("referralProgram");
+      window.history.replaceState({}, "", "/referral");
       return;
     }
 

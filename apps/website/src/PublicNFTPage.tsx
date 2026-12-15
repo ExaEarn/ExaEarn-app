@@ -170,7 +170,8 @@ export default function PublicNFTPage({ apiBaseUrl, appUrl, routePath }: PublicN
 
   if (selected) {
     const nft = selected.nft;
-    const authUrl = appUrl(`/login?returnTo=/nft&asset=${encodeURIComponent(selected.listing_uuid)}&mode=nft`);
+    const authParams = new URLSearchParams({ returnTo: "/nft", asset: selected.listing_uuid, mode: "nft" });
+    const authUrl = appUrl(`/login?${authParams.toString()}`);
     return (
       <div className="nft-public">
         <section className="nft-detail">

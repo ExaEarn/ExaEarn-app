@@ -58,6 +58,8 @@ function pageHtml(language, page) {
                   ? "Buy & Sell Digital Gift Cards | ExaEarn"
                   : page.path === "/copy-trading"
                     ? "Copy Trading — Discover Lead Traders | ExaEarn"
+                    : page.path === "/about"
+                      ? "About ExaEarn"
                     : page.path === "/exalaunch"
                       ? "ExaLaunch | ExaEarn"
                     : page.path === "/" ? translate(page.title) : `${translate(page.title)} | ExaEarn`;
@@ -121,7 +123,9 @@ for (const language of languages) {
   for (const page of publicPages) {
     const localized = localizedPath(language, page.path);
     const segments = localized.split("/").filter(Boolean);
-    const output = resolve(outputDirectory, ...segments, "index.html");
+    const output = segments.length
+      ? resolve(outputDirectory, ...segments, "index.html")
+      : resolve(outputDirectory, "index.html");
     mkdirSync(dirname(output), { recursive: true });
     writeFileSync(output, pageHtml(language, page), "utf8");
     generated += 1;

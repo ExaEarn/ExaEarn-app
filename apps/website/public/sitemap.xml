@@ -46,6 +46,16 @@
       <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/mobile" />
   </url>
   <url>
+    <loc>https://exaearn.com/about</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/about" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/about" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/careers</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/careers" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/careers" />
+  </url>
+  <url>
     <loc>https://exaearn.com/buy-crypto</loc>
       <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/buy-crypto" />
       <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/buy-crypto" />
@@ -209,10 +219,5 @@
     <loc>https://exaearn.com/support</loc>
       <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/support" />
       <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/support" />
-  </url>
-  <url>
-    <loc>https://exaearn.com/about</loc>
-      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/about" />
-      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/about" />
   </url>
 </urlset>

@@ -130,6 +130,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Internal\DeveloperRealtimeAuthorityController;
+use App\Http\Controllers\CareerController;
 
 // Public, read-only Copy Trading discovery. Trading activation and personal
 // relationships remain under authenticated Copy Trading routes below.
@@ -138,6 +139,16 @@ Route::prefix('v1/public/nft')->middleware('throttle:60,1')->group(function (): 
     Route::get('marketplace', [NftController::class, 'publicMarketplace']);
     Route::get('assets/{listingUuid}', [NftController::class, 'publicAsset']);
 });
+
+Route::prefix('v1/public/careers')->middleware('throttle:60,1')->group(function (): void {
+    Route::get('departments', [CareerController::class, 'publicDepartments']);
+    Route::get('jobs', [CareerController::class, 'publicJobs']);
+    Route::get('jobs/{slug}', [CareerController::class, 'publicJob'])->where('slug','[a-z0-9-]+');
+    Route::post('jobs/{slug}/applications', [CareerController::class, 'apply'])->middleware('throttle:5,1')->where('slug','[a-z0-9-]+');
+});
+Route::post('public/careers/talent', [CareerController::class, 'registerTalent'])->middleware('throttle:5,1');
+Route::post('public/careers/talent/withdraw', [CareerController::class, 'withdrawTalent'])->middleware('throttle:10,1');
+Route::post('public/careers/applications/withdraw', [CareerController::class, 'withdrawApplication'])->middleware('throttle:10,1');
 
 Route::prefix('v1/public/crowdfunding')->middleware('throttle:60,1')->group(function (): void {
     Route::get('campaigns', [CrowdfundingController::class, 'publicIndex']);
@@ -1040,6 +1051,26 @@ Route::prefix('admin')->group(function (): void {
     Route::middleware(['auth:sanctum', 'admin.security', 'admin.audit'])->group(function (): void {
         Route::post('logout', [AdminAuthController::class, 'logout']);
         Route::get('me', [AdminAuthController::class, 'me']);
+        Route::prefix('v1/careers')->middleware('throttle:120,1')->group(function (): void {
+            Route::get('departments', [CareerController::class,'departments'])->middleware('check.permission:careers.view');
+            Route::post('departments', [CareerController::class,'saveDepartment'])->middleware(['check.permission:careers.jobs.manage','rate.limit']);
+            Route::get('jobs', [CareerController::class,'adminJobs'])->middleware('check.permission:careers.view');
+            Route::post('jobs', [CareerController::class,'saveJob'])->middleware(['check.permission:careers.jobs.manage','rate.limit']);
+            Route::put('jobs/{job}', [CareerController::class,'saveJob'])->middleware(['check.permission:careers.jobs.manage','rate.limit']);
+            Route::get('candidates', [CareerController::class,'adminCandidates'])->middleware('check.permission:careers.candidates.view');
+            Route::get('candidates/{application}', [CareerController::class,'candidate'])->middleware('check.permission:careers.candidates.view');
+            Route::post('candidates/{application}/transition', [CareerController::class,'transition'])->middleware(['check.permission:careers.candidates.manage','rate.limit']);
+            Route::post('candidates/{application}/notes', [CareerController::class,'note'])->middleware(['check.permission:careers.candidates.manage','rate.limit']);
+            Route::post('candidates/{application}/interviews', [CareerController::class,'interview'])->middleware(['check.permission:careers.candidates.manage','rate.limit']);
+            Route::post('candidates/{application}/evaluations', [CareerController::class,'evaluate'])->middleware(['check.permission:careers.candidates.manage','rate.limit']);
+            Route::delete('candidates/{application}', [CareerController::class,'deleteCandidate'])->middleware(['check.permission:careers.candidates.delete','rate.limit']);
+            Route::get('documents/{document}', [CareerController::class,'download'])->middleware('check.permission:careers.documents.view');
+            Route::get('talent', [CareerController::class,'adminTalent'])->middleware('check.permission:careers.talent.view');
+            Route::delete('talent/{profile}', [CareerController::class,'deleteTalent'])->middleware(['check.permission:careers.candidates.delete','rate.limit']);
+            Route::get('analytics', [CareerController::class,'analytics'])->middleware('check.permission:careers.analytics.view');
+            Route::get('templates', [CareerController::class,'templates'])->middleware('check.permission:careers.templates.manage');
+            Route::put('templates', [CareerController::class,'saveTemplate'])->middleware(['check.permission:careers.templates.manage','rate.limit']);
+        });
         Route::prefix('v1/mobile-app-waitlist')->middleware('throttle:120,1')->group(function (): void {
             Route::get('', [MobileAppWaitlistAdminController::class, 'index'])->middleware('check.permission:app_waitlist.view');
             Route::get('export', [MobileAppWaitlistAdminController::class, 'export'])->middleware('check.permission:app_waitlist.export');

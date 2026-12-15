@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider, useTranslation } from "react-i18next";
 import {
-  ArrowDown, ArrowRight, ArrowUp, BarChart3, Bot, Building2, Check, ChevronDown, CircleDollarSign,
+  ArrowDown, ArrowDownUp, ArrowRight, ArrowUp, BarChart3, Bot, Building2, Check, ChevronDown, CircleDollarSign,
   Coins, Code2, CreditCard, Globe2, GraduationCap, Landmark, Leaf, LockKeyhole, Rocket,
   Gem, Handshake, House, Menu, Play, Search, ShieldCheck, Sparkles, Store,
   TrendingUp, Users, Wallet, X, Zap, ArrowDownLeft, ArrowUpRight, RefreshCw, Send, Star, Gift,
@@ -37,6 +37,8 @@ import PublicCrowdfundingPage from "./PublicCrowdfundingPage";
 import PublicNFTPage from "./PublicNFTPage";
 import PublicGamingPage from "./PublicGamingPage";
 import PublicBuyCryptoPage from "./PublicBuyCryptoPage";
+import AboutPage from "./AboutPage";
+import CareersPage from "./CareersPage";
 import { SiteHelpCenter, SiteSupportWidget } from "./SupportExperience";
 import LanguageSelector from "./components/LanguageSelector";
 import { completeLanguages, getIntlLocale, initializeI18n, i18n, localizedPath, localeFromPath, normalizeLanguage, routeFromPath, tx } from "./i18n";
@@ -89,7 +91,7 @@ function isLoopbackUrl(value: string) {
 function resolveWebAppBaseUrl() {
   const configured = String(import.meta.env.VITE_WEB_APP_URL || "").trim();
   if (configured && (import.meta.env.DEV || !isLoopbackUrl(configured))) return configured.replace(/\/+$/, "");
-  return import.meta.env.DEV ? "http://127.0.0.1:5173" : "/app";
+  return import.meta.env.DEV ? "http://127.0.0.1:5173" : "https://app.exaearn.com";
 }
 
 const WEB_APP = resolveWebAppBaseUrl();
@@ -155,10 +157,10 @@ const statusMap: Record<string, Status> = {
 };
 
 const tradeProducts: Product[] = [
-  { title: "Spot", copy: "Trade supported digital assets through ExaEarn markets.", href: appUrl("/trade/spot"), status: statusMap.spot, icon: BarChart3 },
-  { title: "Futures", copy: "Access perpetual markets with advanced order and risk controls.", href: appUrl("/trade/futures"), status: statusMap.futures, icon: TrendingUp },
-  { title: "Convert", copy: "Exchange supported assets through a clear quote-based flow.", href: appUrl("/convert"), status: statusMap.convert, icon: CircleDollarSign },
-  { title: "P2P", copy: "Buy and sell crypto using supported peer-to-peer payment methods.", href: appUrl("/p2p"), status: statusMap.p2p, icon: Users },
+  { title: "Spot", copy: "Trade supported digital assets through ExaEarn markets.", href: "/spot", status: statusMap.spot, icon: BarChart3 },
+  { title: "Futures", copy: "Access perpetual markets with advanced order and risk controls.", href: "/futures", status: statusMap.futures, icon: TrendingUp },
+  { title: "Convert", copy: "Exchange supported assets through a clear quote-based flow.", href: "/convert", status: statusMap.convert, icon: CircleDollarSign },
+  { title: "P2P", copy: "Buy and sell crypto using supported peer-to-peer payment methods.", href: "/p2p", status: statusMap.p2p, icon: Users },
 ];
 
 const exploreProducts: Product[] = [
@@ -254,10 +256,10 @@ function normalizeQuickAccess(value: unknown, services: CatalogService[], fallba
 
 const productPages: Record<string, { eyebrow: string; title: string; copy: string; status: Status; action: string; href: string; points: string[] }> = {
   "/buy-crypto": { eyebrow: "BUY CRYPTO", title: "A clear path into digital assets.", copy: "Use supported fiat and payment routes to purchase eligible digital assets through your ExaEarn account.", status: "BETA", action: "Open Buy Crypto", href: appUrl("/buy-crypto"), points: ["Supported payment methods", "Server-calculated fees", "Account verification controls"] },
-  "/spot": { eyebrow: "SPOT", title: "Trade digital assets directly.", copy: "Access ExaEarn Spot markets, order controls and transparent market activity.", status: "LIVE", action: "Trade Spot", href: appUrl("/trade/spot"), points: ["Live market data", "Limit and market orders", "Canonical settlement"] },
-  "/futures": { eyebrow: "FUTURES", title: "Advanced markets with risk controls.", copy: "Use perpetual markets, margin controls and supported conditional orders.", status: "LIVE", action: "Explore Futures", href: appUrl("/trade/futures"), points: ["Mark and index pricing", "Position risk controls", "Reduce-only exits"] },
-  "/convert": { eyebrow: "CONVERT", title: "Swap assets without the order book.", copy: "Review a time-bound quote, fees and expected amount before confirming.", status: "LIVE", action: "Convert Assets", href: appUrl("/convert"), points: ["Quote expiry", "Internal liquidity first", "Idempotent settlement"] },
-  "/p2p": { eyebrow: "P2P", title: "Crypto and local payments, connected.", copy: "Use supported payment methods with escrow, order controls and dispute workflows.", status: "LIVE", action: "Explore P2P", href: appUrl("/p2p"), points: ["Escrow protection", "Merchant profiles", "Payment evidence controls"] },
+  "/spot": { eyebrow: "SPOT MARKETS · EXAEARN", title: "A clearer way to trade spot.", copy: "Buy and sell supported digital assets in ExaEarn Spot markets. Follow live market data, review your order and applicable fees, then manage activity from your account.", status: "LIVE", action: "Open Spot Trading", href: appUrl("/trade/spot"), points: ["Market data from ExaEarn's public market feed", "Market and limit order options", "Order and account controls"] },
+  "/futures": { eyebrow: "FUTURES", title: "Advanced markets with risk controls.", copy: "Use perpetual markets, margin controls and supported conditional orders.", status: "LIVE", action: "Open Futures Trading", href: appUrl("/trade/futures"), points: ["Mark and index pricing", "Position risk controls", "Reduce-only exits"] },
+  "/convert": { eyebrow: "CONVERT", title: "Swap assets without the order book.", copy: "Review a time-bound quote, fees and expected amount before confirming.", status: "LIVE", action: "Open Convert", href: appUrl("/convert"), points: ["Quote expiry", "Internal liquidity first", "Idempotent settlement"] },
+  "/p2p": { eyebrow: "P2P", title: "Crypto and local payments, connected.", copy: "Use supported payment methods with escrow, order controls and dispute workflows.", status: "LIVE", action: "Open P2P Markets", href: appUrl("/p2p"), points: ["Escrow protection", "Merchant profiles", "Payment evidence controls"] },
   "/exaai": { eyebrow: "EXAAI", title: "Trade with more context.", copy: "Market analysis, risk intelligence, strategy assistance and automation under server-side governance.", status: "BETA", action: "Explore ExaAI", href: appUrl("/exaai"), points: ["Market analysis", "Risk signals", "Portfolio insight"] },
   "/earn": { eyebrow: "EARN", title: "Put eligible assets to work.", copy: "Access supported Earn, staking and reward opportunities without fabricated yield claims.", status: "BETA", action: "Explore Earn", href: appUrl("/earn"), points: ["Supported products", "Clear terms", "Provider-aware availability"] },
   "/staking": { eyebrow: "STAKING", title: "Provider-backed staking, when available.", copy: "Review supported assets, product state and verified reward allocations.", status: "BETA", action: "View Staking", href: appUrl("/staking"), points: ["Asset eligibility", "Unstaking lifecycle", "Verified rewards"] },
@@ -990,7 +992,7 @@ function HomePage() {
 
       <MarketsSection state={markets} />
 
-      <section className="section" id="trade"><SectionHead eyebrow="TRADE" title={tx("One account. Multiple ways to trade.")} copy="Move from simple asset conversion to advanced digital-asset markets without leaving ExaEarn."/><div className="product-grid trade-grid">{tradeProducts.map((product) => <ProductCard key={product.title} product={product} />)}</div><div className="copy-strip"><div><StatusBadge status={statusMap.copy}/><strong>{tx("Copy Trading")}</strong><span>{tx("Discover eligible trading strategies and automate supported trade replication.")}</span></div><a href={appUrl("/copy-trading")}>{tx("Learn more")}<ArrowRight size={15}/></a></div></section>
+      <section className="section" id="trade"><SectionHead eyebrow="TRADE" title={tx("One account. Multiple ways to trade.")} copy="Move from simple asset conversion to advanced digital-asset markets without leaving ExaEarn."/><div className="product-grid trade-grid">{tradeProducts.map((product) => <ProductCard key={product.title} product={product} />)}</div><div className="copy-strip"><div><StatusBadge status={statusMap.copy}/><strong>{tx("Copy Trading")}</strong><span>{tx("Discover eligible trading strategies and automate supported trade replication.")}</span></div><a href={siteHref("/copy-trading")}>{tx("Learn more")}<ArrowRight size={15}/></a></div></section>
 
       <section className="section intelligence"><SectionHead eyebrow="TRADE SMARTER. GROW FURTHER." title={tx("Intelligence and earning, built into ExaEarn.")} copy="Use analytical context and supported earning products without moving between disconnected platforms."/><div className="split-feature"><article><div className="feature-icon"><Bot size={23}/></div><StatusBadge status={statusMap.exaai}/><h3>{tx("Trade with more context.")}</h3><p>{tx("ExaAI brings market analysis, risk intelligence, strategy assistance and automation into the ExaEarn experience.")}</p><FeatureList items={["Market Analysis", "Risk Signals", "Strategy Assistance", "Portfolio Insights", "Automation"]}/><a className="text-link" href={siteHref("/exaai")}>{tx("Explore ExaAI")}<ArrowRight size={15}/></a></article><article><div className="feature-icon"><Coins size={23}/></div><StatusBadge status={statusMap.earn}/><h3>{tx("Put your assets to work.")}</h3><p>{tx("Access supported staking, Earn products and eligible reward opportunities from your ExaEarn account.")}</p><FeatureList items={["Staking", "Earn", "Rewards", "Referral"]}/><a className="text-link" href={siteHref("/earn")}>{tx("Explore Earn")}<ArrowRight size={15}/></a></article></div></section>
 
@@ -1233,7 +1235,7 @@ const footerGroups: Record<string, string[][]> = {
   Business: [["Institutional","/institutional"],["Market Makers","/institutional"],["OTC","/institutional"],["Listings",LISTING]],
   Developers: [["API",DEVELOPERS],["Documentation",DEVELOPERS],["SDK",DEVELOPERS],["System Status","/status"]],
   Support: [["Help Center","/support"],["Fees","/fees"],["Announcements","/roadmap"],["Contact","/support"],["FAQ","/#faq"]],
-  Company: [["About","/about"],["Careers","/about"],["Partners","/about"],["Roadmap","/roadmap"]],
+  Company: [["About","/about"],["Careers","/careers"],["Partners","/about"],["Roadmap","/roadmap"]],
   Legal: [["Terms","/terms"],["Privacy","/privacy"],["Risk Disclosure","/risk"],["AML/KYC","/legal"],["Security","/security"]],
 };
 function Footer() { return <footer><div className="footer-main"><div className="footer-intro"><Logo/><p>{tx("A digital-asset exchange and financial platform for markets, money and more.")}</p><div className="social-row" aria-label={tx("ExaEarn social profiles")}>{socialProfiles.map(profile => profile.href ? <a key={profile.name} href={profile.href} rel="noreferrer" target="_blank" aria-label={tx("ExaEarn on {{name}}", { name: profile.name })} title={profile.name}><img src={profile.image} alt=""/></a> : <span key={profile.name} aria-label={tx("{{name}} profile link not configured", { name: profile.name })} title={tx("{{name}} profile link not configured", { name: profile.name })}><img src={profile.image} alt=""/></span>)}</div></div><div className="footer-groups">{Object.entries(footerGroups).map(([group,links]) => <div key={group}><strong>{tx(group)}</strong>{links.map(([label,href]) => <a key={label} href={siteHref(href)}>{tx(label)}</a>)}</div>)}</div></div><div className="footer-bottom"><span>© {new Intl.DateTimeFormat(getIntlLocale(), { year: "numeric" }).format(new Date())}{" "}{tx("ExaEarn. Product availability varies by jurisdiction.")}</span><span>{tx("Digital assets involve risk.")}</span></div></footer>; }
@@ -1387,7 +1389,7 @@ function PublicNFTPageRoute({ routePath }: { routePath: string }) {
 function PublicGamingPageRoute() {
   return (
     <StandardShell>
-      <PublicGamingPage appUrl={appUrl}/>
+      <PublicGamingPage appUrl={appUrl} siteHref={siteHref}/>
     </StandardShell>
   );
 }
@@ -1401,6 +1403,21 @@ function PublicBuyCryptoPageRoute() {
 }
 
 function ProductPage({ data }: { data: (typeof productPages)[string] }) { return <StandardShell><section className="page-hero product-page-hero"><StatusBadge status={data.status}/><span>{tx(data.eyebrow)}</span><h1>{tx(data.title)}</h1><p>{tx(data.copy)}</p><a className="button button-primary" href={siteHref(data.href)}>{tx(data.action)}<ArrowRight size={16}/></a></section><section className="page-points">{data.points.map(item => <div key={item}><Check size={18}/><strong>{tx(item)}</strong></div>)}</section><section className="page-disclosure"><ShieldCheck size={21}/><div><strong>{tx("Availability and risk")}</strong><p>{tx("Features are enabled server-side based on product status, account eligibility, jurisdiction, providers and operational controls. Nothing on this page guarantees availability or financial performance.")}</p></div></section></StandardShell>; }
+
+function SpotTradingPage() {
+  const markets = useMarkets();
+  const rows = markets.tickers.slice(0, 5);
+  const [activeFaq, setActiveFaq] = useState("How are Spot trading fees calculated?");
+  return <StandardShell><div className="spot-page">
+    <section className="spot-hero"><div className="spot-hero-glow" aria-hidden="true"/><div className="spot-hero-copy"><StatusBadge status="LIVE"/><span className="spot-eyebrow">{tx("SPOT MARKETS · EXAEARN")}</span><h1>{tx("Trade crypto.")}<br/><em>{tx("Stay in control.")}</em></h1><p>{tx("Trade digital assets across Spot and Futures, buy and convert crypto, access P2P markets and manage your financial activity from one ExaEarn account.")}</p><div className="spot-actions"><a className="button button-primary" href={appUrl("/trade/spot")}>{tx("Trade Spot")}<ArrowRight size={17}/></a><a className="button" href={appUrl("/register")}>{tx("Create Account")}</a></div><small>{tx("Availability depends on your account, supported markets and location.")}</small></div><div className="spot-terminal" aria-label="Spot trading interface preview"><div className="spot-terminal-top"><span><i/>{tx("EXAEARN")} <b>/</b> {tx("SPOT")}</span><span>{tx("MARKET OVERVIEW")}</span></div><div className="spot-terminal-body"><div className="spot-chart"><div className="spot-chart-head"><span>{tx("BTC / USDT")}</span><small>{tx("Market data preview")}</small></div><div className="spot-chart-grid" aria-hidden="true"><svg viewBox="0 0 520 180" preserveAspectRatio="none"><defs><linearGradient id="spot-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#d7b56d" stopOpacity=".3"/><stop offset="1" stopColor="#d7b56d" stopOpacity="0"/></linearGradient></defs><path d="M0 144 C20 132 35 139 55 120 S87 129 105 106 132 111 151 91 179 112 197 101 222 108 241 79 269 94 288 70 309 80 328 48 356 66 377 42 398 60 416 33 441 54 459 28 480 36 500 16 520 22 V180 H0Z" fill="url(#spot-fill)"/><path d="M0 144 C20 132 35 139 55 120 S87 129 105 106 132 111 151 91 179 112 197 101 222 108 241 79 269 94 288 70 309 80 328 48 356 66 377 42 398 60 416 33 441 54 459 28 480 36 500 16 520 22" fill="none" stroke="#d7b56d" strokeWidth="2"/></svg></div></div><div className="spot-book"><strong>{tx("MARKETS")}</strong>{rows.length ? rows.slice(0,4).map(row => { const symbol=String(row.symbol || row.pair || ""); const price=row.last_price ?? row.last ?? row.reference_price; const change=Number(row.price_change_percent || 0); return <a key={symbol} href={appUrl(`/trade/spot?symbol=${encodeURIComponent(symbol)}`)}><span>{symbol || tx("Market")}</span><b>{price == null ? "—" : formatNumber(price,{maximumFractionDigits:6})}</b><em className={change>=0?"positive":"negative"}>{price == null ? "—" : formatPercent(change)}</em></a>; }) : <p>{markets.loading ? tx("Connecting to ExaEarn markets") : tx("Market data is temporarily unavailable.")}</p>}<a className="spot-open-markets" href={siteHref("/markets")}>{tx("Browse markets")}<ArrowRight size={13}/></a></div></div><div className="spot-terminal-foot"><span><i/>{markets.error || markets.stale ? tx("Market feed may be delayed") : tx("Market data preview")}</span><span>{tx("Illustrative interface")}</span></div></div></section>
+    <section className="spot-market-section"><div><span className="spot-eyebrow">{tx("LIVE MARKET OVERVIEW")}</span><h2>{tx("See the market as it moves.")}</h2><p>{tx("Market information is supplied by the ExaEarn public market feed. Prices and availability can change; confirm current details in the trading app.")}</p></div><div className="spot-market-table"><div className="spot-market-head"><span>{tx("Market")}</span><span>{tx("Last price")}</span><span>{tx("24h")}</span></div>{rows.length ? rows.map(row => { const symbol=String(row.symbol || row.pair || ""); const price=row.last_price ?? row.last ?? row.reference_price; const change=Number(row.price_change_percent || 0); return <a key={symbol} href={appUrl(`/trade/spot?symbol=${encodeURIComponent(symbol)}`)}><strong>{symbol}</strong><span>{price == null ? "—" : formatNumber(price,{maximumFractionDigits:8})}</span><em className={change>=0?"positive":"negative"}>{price == null ? "—" : formatPercent(change)}</em></a>; }) : <p>{tx(markets.loading ? tx("Connecting to ExaEarn markets") : tx("Market data is temporarily unavailable."))}</p>}<small>{markets.stale ? tx("Showing the last available market feed. Refresh in the app before trading.") : tx("Market data can be delayed and is not an offer to trade.")}</small></div></section>
+    <section className="spot-feature-section"><div className="spot-section-heading"><span className="spot-eyebrow">{tx("THE SPOT EXPERIENCE")}</span><h2>{tx("Everything you need to make a considered trade.")}</h2></div><div className="spot-features"><article><span>01</span><BarChart3/><h3>{tx("Market context")}</h3><p>{tx("Review market prices and 24-hour movement from ExaEarn's public market feed before opening a trade.")}</p></article><article><span>02</span><ArrowDownUp/><h3>{tx("Choose your order")}</h3><p>{tx("Use the available market or limit order options, and review order details before you submit.")}</p></article><article><span>03</span><ShieldCheck/><h3>{tx("Account controls")}</h3><p>{tx("Trading access and supported actions follow your account, jurisdiction and current product settings.")}</p></article></div></section>
+    <section className="spot-fee-section"><div><span className="spot-eyebrow">{tx("FEES, MADE CLEAR")}</span><h2>{tx("Know the cost before you confirm.")}</h2><p>{tx("Spot trading fees depend on the applicable product terms and your account tier. The current charge is calculated in the trading flow and shown for review before you submit an order.")}</p><a href={siteHref("/fees")}>{tx("View fee information")}<ArrowRight size={15}/></a></div><div className="spot-fee-card"><small>{tx("BEFORE YOU PLACE AN ORDER")}</small><ol><li><span>01</span>{tx("Choose a supported market and order type.")}</li><li><span>02</span>{tx("Review the order and applicable charge in the app.")}</li><li><span>03</span>{tx("Submit only after checking the final details.")}</li></ol><p>{tx("Exact fees are not quoted here. Always rely on the fee shown in your authenticated trading flow.")}</p></div></section>
+    <section className="spot-security-section"><div className="spot-security-icon"><ShieldCheck/></div><div><span className="spot-eyebrow">{tx("SECURITY & ACCOUNT CONTROLS")}</span><h2>{tx("Your account. Your controls.")}</h2><p>{tx("Access to trading follows ExaEarn account security checks and product eligibility controls. Review the security center for account protection guidance.")}</p><a href={siteHref("/security")}>{tx("Explore account security")}<ArrowRight size={15}/></a></div></section>
+    <section className="spot-mobile-section"><div><span className="spot-eyebrow">{tx("TRADE ON THE GO")}</span><h2>{tx("A connected experience across screens.")}</h2><p>{tx("Open ExaEarn Spot from a mobile browser or use the app when available in your region. Official store links are published only after verification.")}</p><a className="button" href={siteHref("/mobile")}>{tx("View mobile availability")}<ArrowRight size={15}/></a></div><div className="spot-phone" aria-label={tx("Illustrative mobile trading preview")}><div className="spot-phone-speaker"/><small>{tx("EXAEARN · SPOT")}</small><strong>{tx("BTC / USDT")}</strong><b>{tx("Market preview")}</b><div className="spot-phone-chart"><svg viewBox="0 0 260 96" preserveAspectRatio="none"><path d="M0 78 18 70 34 75 54 52 72 62 88 49 105 58 126 34 142 43 160 27 179 42 197 18 216 28 237 12 260 18" fill="none" stroke="#d7b56d" strokeWidth="2"/></svg></div><span>{tx("Market data shown in the trading app")}</span><a href={appUrl("/trade/spot")}>{tx("Open Spot Trading")}<ArrowRight size={13}/></a></div></section>
+    <section className="spot-faq-section" id="spot-faq"><div><span className="spot-eyebrow">{tx("SPOT TRADING FAQ")}</span><h2>{tx("A few useful details.")}</h2></div><div className="spot-faq-list">{[["How are Spot trading fees calculated?","Trading fees depend on the applicable product terms and account tier. The authenticated trading flow displays the current applicable charge before you submit an order."],["Which assets can I trade?","Available Spot markets depend on current listings, product status and your account eligibility. Check the live markets or the trading app for current availability."],["What order types are available?","The Spot interface offers supported order options, including market and limit orders. Available options may vary by market and account."],["Can I trade Spot on my phone?","You can visit ExaEarn from a mobile browser. Official mobile app availability and verified store listings are shown on the mobile page."],["Is Spot trading risk-free?","No. Digital asset prices can move quickly and you may lose some or all of the amount you trade. Consider the risks and confirm each order before submission."]].map(([question,answer])=><details key={question} open={activeFaq===question} onToggle={event=>{if(event.currentTarget.open)setActiveFaq(question)}}><summary>{tx(question)}<ChevronDown size={17}/></summary><p>{tx(answer)}</p></details>)}</div></section>
+    <section className="spot-final-cta"><span className="spot-eyebrow">{tx("YOUR NEXT STEP")}</span><h2>{tx("Ready when you are.")}</h2><p>{tx("Create an account to explore supported Spot markets and trading access.")}</p><div><a className="button button-primary" href={appUrl("/register")}>{tx("Create Account")}<ArrowRight size={16}/></a><a className="button" href={appUrl("/trade/spot")}>{tx("Open Spot Trading")}</a></div></section>
+  </div></StandardShell>; }
 
 function ProductsPage() { return <StandardShell><section className="page-hero"><span>{tx("PRODUCTS")}</span><h1>{tx("The ExaEarn platform, organized clearly.")}</h1><p>{tx("Start with markets and trading, then explore money, intelligence, earning and broader products.")}</p></section><section className="all-products"><h2>{tx("Trade")}</h2><div className="product-grid">{tradeProducts.map(item => <ProductCard key={item.title} product={item}/>)}</div><h2>{tx("Explore more")}</h2><div className="product-grid">{exploreProducts.map(item => <ProductCard key={item.title} product={item}/>)}</div></section></StandardShell>; }
 
@@ -1525,6 +1542,17 @@ function setPageMetadata(path: string) {
   document.querySelector('meta[property="og:url"]')?.setAttribute("content", `${SITE_ORIGIN}${localizedPath(language, path) || "/"}`);
   document.querySelector('meta[name="twitter:title"]')?.setAttribute("content", title);
   document.querySelector('meta[name="twitter:description"]')?.setAttribute("content", description);
+  const structuredData = document.querySelector<HTMLScriptElement>('script[data-exaearn-organization]');
+  if (structuredData) {
+    structuredData.textContent = JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      name: "ExaEarn",
+      url: SITE_ORIGIN,
+      description,
+      sameAs: socialProfiles.flatMap((profile) => profile.href ? [profile.href] : []),
+    });
+  }
   const canonical = `${SITE_ORIGIN}${localizedPath(language, path) || "/"}`;
   document.querySelector('link[rel="canonical"]')?.setAttribute("href", canonical);
   for (const link of document.head.querySelectorAll('link[rel="alternate"][hreflang]')) link.remove();
@@ -1555,7 +1583,10 @@ function App() {
   useEffect(() => { setPageMetadata(path); }, [path, language]);
   useEffect(() => { window.scrollTo(0, 0); }, [path]);
   if (path === "/") return <HomePage/>;
+  if (path === "/careers" || path.startsWith("/careers/")) return <StandardShell><CareersPage apiUrl={apiUrl} siteHref={siteHref} routePath={path}/></StandardShell>;
+  if (path === "/about" || path === "/about/") return <StandardShell><AboutPage appUrl={appUrl} siteHref={siteHref}/></StandardShell>;
   if (path === "/more") return <MorePage/>;
+  if (path === "/spot") return <SpotTradingPage/>;
   if (path === "/services") return <MoreServicesPage/>;
   if (path === "/markets" || path.startsWith("/markets/")) return <MarketsPage/>;
   if (path === "/convert") return <PublicConvertPageRoute/>;
@@ -1585,7 +1616,7 @@ function App() {
   if (path === "/mobile") return <MobileDownloadPage/>;
   if (productPages[path]) return <ProductPage data={productPages[path]}/>;
   if (path === "/support" || path.startsWith("/support/articles/")) return <StandardShell><SiteHelpCenter/></StandardShell>;
-  if (["/security","/status","/fees","/risk","/legal","/terms","/privacy","/about"].includes(path)) return <InfoPage kind={path.slice(1)}/>;
+  if (["/security","/status","/fees","/risk","/legal","/terms","/privacy"].includes(path)) return <InfoPage kind={path.slice(1)}/>;
   return <StandardShell><section className="page-hero"><span>404</span><h1>{tx("Page not found.")}</h1><p>{tx("The page may have moved as ExaEarn's public website was reorganized.")}</p><a className="button button-primary" href={siteHref("/")}>{tx("Return home")}</a></section></StandardShell>;
 }
 

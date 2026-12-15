@@ -76,8 +76,8 @@ export default function PublicExaTokenPage({ appUrl }: PublicExaTokenPageProps) 
   const [activeAllocation, setActiveAllocation] = useState(0);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [copied, setCopied] = useState(false);
-  const authEarn = appUrl("/login?returnTo=/earn&mode=exa");
-  const authToken = appUrl("/login?returnTo=/token&mode=exa");
+  const authEarn = appUrl(`/login?${new URLSearchParams({ returnTo: "/earn", mode: "exa" }).toString()}`);
+  const authToken = appUrl(`/login?${new URLSearchParams({ returnTo: "/token", mode: "exa" }).toString()}`);
   const allocation = allocations[activeAllocation];
 
   async function copyUnavailable() {
