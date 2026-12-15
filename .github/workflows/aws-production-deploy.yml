@@ -11,22 +11,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  production-approval:
+  publish-and-deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
-    permissions:
-      contents: read
-    if: github.ref == 'refs/heads/main'
-    steps:
-      - name: Require explicit production deployment authorization
-        env:
-          DEPLOY_PRODUCTION: ${{ vars.DEPLOY_PRODUCTION }}
-        run: test "${DEPLOY_PRODUCTION}" = "true"
-
-  publish-and-deploy:
-    needs: production-approval
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
@@ -38,6 +26,11 @@ jobs:
       REDIS_IMAGE: ${{ vars.AWS_PRODUCTION_REDIS_IMAGE }}
       NGINX_IMAGE: ${{ vars.AWS_PRODUCTION_NGINX_IMAGE }}
     steps:
+      - name: Require explicit production deployment authorization
+        env:
+          DEPLOY_PRODUCTION: ${{ vars.DEPLOY_PRODUCTION }}
+        run: test "${DEPLOY_PRODUCTION}" = "true"
+
       - uses: actions/checkout@v4
 
       - name: Configure AWS credentials through OIDC
