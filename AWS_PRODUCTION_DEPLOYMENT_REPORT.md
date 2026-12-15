@@ -1,7 +1,7 @@
 # ExaEarn AWS Production Deployment Report
 
 **Assessment updated:** 2026-12-15
-**Status:** Application and OIDC infrastructure are provisioned; host bootstrap is repaired; application release is held pending the Cloudflare TLS secret and protected source changes
+**Status:** Application and OIDC infrastructure are provisioned; host bootstrap is repaired; application release is held pending the Cloudflare TLS secret and PR review
 **Region:** `us-east-1`
 **Production API:** `https://api.exaearn.com` — not verified
 **Latest approved main:** `1890c209ecf41fe1b671a662b95e616a403deeb6`
@@ -121,9 +121,9 @@ production deploy role, and SSM deployment document are now deployed in the
 
 The merged PR #14 aligns the workflow's `Production` environment name with
 the OIDC trust subject. The OIDC stack now uses the exact production instance
-ARN. Local follow-up changes remain uncommitted on
-`fix/aws-production-ssm-compose-env-mapping`; they must pass protected-main
-review before the production workflow can use them.
+ARN. Follow-up deployment fixes are in PR #16 from
+`fix/aws-production-ssm-compose-env-mapping` (head `f32a711`) and require
+protected-main review before the production workflow can use them.
 
 ### Local validation
 
@@ -377,9 +377,9 @@ connectivity have not been verified.
   environment's instance, role, backup, and image variables exist. The
   workflow will build and scan API/blockchain images when released; the ECR
   repositories are currently empty.
-- **Source gate:** The working branch
-  `fix/aws-production-ssm-compose-env-mapping` has uncommitted deployment fixes.
-  They must pass protected-main review before GitHub Actions can deploy them.
+- **Source gate:** PR #16 contains the deployment fixes and is awaiting required
+  review/checks. The protected-main process must complete before GitHub Actions
+  can deploy them.
 - **RPC configuration:** SSM metadata lacks `ETH_RPC_URL` and `SOL_RPC_URL`.
   The local loader no longer requires those chain endpoints for the initial
   release, with event listening and transaction execution disabled. Other
