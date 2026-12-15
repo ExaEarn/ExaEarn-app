@@ -1,22 +1,27 @@
 # ExaEarn AWS commercial-launch infrastructure baseline
 
-This is a deployment-ready design, not an executed deployment. No AWS resource,
-DNS record, secret, image promotion, migration or customer traffic may be created
-or changed without separate written approval.
+This is the production deployment design and current readiness record. The
+application host and GitHub OIDC deployment role are provisioned; Docker,
+Compose, the CloudWatch agent, and the data volume are ready. No application
+containers, images, migrations, or customer traffic are deployed. Custody
+remains a separate, unimplemented boundary.
 
 ## Approved cost and feasibility
 
-The approved monthly infrastructure budget is **$50–80**, excluding taxes and
-Cloudflare, RPC-provider, email, KYC, support and data-charge growth.
+The approved monthly ceiling is **$220**, including observed existing account
+charges. The current conservative low-volume estimate is **$212.57/month**;
+see [COST_ESTIMATE.md](./COST_ESTIMATE.md). This is provisional, not a quote
+or hard spend cap, and depends on an unvalidated custody-host estimate.
 
 AWS Basic Support is retained at no extra account-plan charge.
 
 | Candidate | RAM | On-demand EC2 estimate | Assessment |
 |---|---:|---:|---|
-| `m7g.large` | 8 GiB | about $62/month | Recommended initial commercial baseline |
-| `t4g.xlarge` | 16 GiB | about $98/month | Burstable; unsuitable for steady financial/WebSocket workloads |
-| `m7g.xlarge` | 16 GiB | about $124/month | Target steady commercial host; exceeds base budget |
-| `m7g.2xlarge` | 32 GiB | about $249/month | Required only after sustained load growth |
+| `m7g.large` | 8 GiB | $59.57/month | Application-host estimate; capacity requires workload validation |
+| `t4g.small` | 2 GiB | $12.26/month | Provisional custody-host cost only; capacity and signing design are unvalidated |
+| `t4g.xlarge` | 16 GiB | about $98.11/month | Burstable; unsuitable for steady financial/WebSocket workloads |
+| `m7g.xlarge` | 16 GiB | about $124.40/month | Candidate larger application host |
+| `m7g.2xlarge` | 32 GiB | about $248.80/month | Candidate after sustained load growth |
 
 The `m7g.large` is the only stable 8 GiB budget match. It is not a promise of
 safe commercial capacity: representative load testing and restore testing are
@@ -29,10 +34,10 @@ full existing workload or any customer count is supported. Keep customer
 traffic, financial workers, custody, and blockchain execution disabled until
 production-shaped load, restore, and feature-level safety tests pass.
 
-If a 16 GiB host is mandatory from day one, the approved budget cannot satisfy
-it through on-demand EC2 plus storage, IPv4, backups and monitoring. A one-year
-Savings Plan or capacity reservation must be quoted before approval. Do not use
-Spot capacity for PostgreSQL, Redis or custody-bearing workloads.
+Do not treat the instance-price comparison as proof that the full feature set
+or custody workload fits. Recompute the full architecture cost before adding
+chargeable resources; do not use Spot capacity for PostgreSQL, Redis or
+custody-bearing workloads.
 
 ## Commercial service model
 
@@ -64,25 +69,13 @@ deployment model.
 
 ## Itemized budget estimate
 
-Planning basis: US East (N. Virginia), Linux ARM64, 730 hours/month, before tax.
-
-| Item | Basis | USD/month |
-|---|---|---:|
-| EC2 `m7g.large` | about $0.0852/hour × 730 | $62.20 |
-| gp3 root | 30 GiB × about $0.08 | $2.40 |
-| gp3 data | 60 GiB × about $0.08 | $4.80 |
-| Public IPv4 | about $0.005/hour × 730 | $3.65 |
-| AWS Backup/Snapshots | 60 GiB incremental allowance | $2.00 |
-| S3 PostgreSQL dumps | 10 GiB allowance × $0.023 | $0.23 |
-| CloudWatch logs/metrics/alarms | bounded low-volume allowance | $2.50 |
-| ECR image storage | 5 GiB × about $0.10 | $0.50 |
-| KMS/SSM/SNS | low-volume request allowance | $0.50 |
-| AWS Basic Support | $0 | $0 |
-| **Planning subtotal** | | **$79.78** |
-
-The estimate is approximately $20–30 below the `m7g.xlarge` baseline and leaves
-essentially no growth allowance. Refresh account-specific prices and support
-charges in the AWS Pricing Calculator before approval.
+The [current cost estimate](./COST_ESTIMATE.md) includes the application and
+provisional custody hosts, eight private interface endpoints, KMS keys,
+storage/backup/monitoring allowance, current account charges, estimated tax,
+and a usage reserve. It projects **$212.57/month** against the approved
+**$220** ceiling. The custody design and its host sizing are not validated;
+recalculate from the completed templates before adding further chargeable
+resources.
 
 Price references:
 
@@ -96,14 +89,16 @@ Price references:
 - [AWS Budgets](https://aws.amazon.com/aws-cost-management/aws-budgets/)
 - [AWS Pricing Calculator](https://calculator.aws/)
 
-AWS Pricing was checked from public pricing pages on 2026-12-13. Public offer
-indexes, Reserved Instance/Savings Plan discounts and account invoices can
-change estimates. The host is not to be provisioned until a current calculator
-estimate is attached to the approval record.
+AWS Price List rates were checked on 2026-12-15. Public offer indexes,
+Reserved Instance/Savings Plan discounts, account invoices, taxes, and actual
+usage can change estimates. Do not provision additional chargeable resources
+if the updated projected total exceeds the approved ceiling.
 
 ## Architecture
 
 - One ARM64 `m7g.large` EC2 host in one Availability Zone
+- Docker Compose is installed as the pinned ARM64 v5.8.1 plugin and
+  SHA-256 verified during host bootstrap
 - 30 GiB encrypted gp3 root volume
 - 60 GiB encrypted gp3 data volume
 - Docker data root on the data volume
@@ -143,22 +138,33 @@ stack.
 7. Queue and scheduler services use explicit approval profiles.
 8. Blockchain financial execution remains disabled until a separate approval.
 
+The SSM loader preserves Laravel-facing RPC keys and supplies the Node service's
+canonical names for the existing aliases (`ETH` to `ETHEREUM`, `BNB` to `BSC`,
+`BTC` to `BITCOIN`, `BTC_RPC_` to `BTC_RPC_BACKUP`, `SOL` to `SOLANA`, and
+`XRP` to `XRPL`). The known `_PYTHON_TEST` parameter is retained in SSM but
+excluded from the production environment because it is not a valid environment
+key. Compose passes only the RPC settings needed by the blockchain service; it
+does not expose the full application environment to that container. Missing
+provider settings remain unconfigured and must be securely supplied before
+their chain integrations are validated or enabled.
+
 Before enabling the manual production workflow, configure the GitHub
-`production` environment to allow only `main` and require an authorized reviewer.
+`Production` environment to allow only `main` and require an authorized reviewer.
 Set the repository variables `AWS_PRODUCTION_INSTANCE_ID`,
 `AWS_PRODUCTION_BACKUP_BUCKET`, `AWS_PRODUCTION_DEPLOY_ROLE_ARN`,
-`AWS_PRODUCTION_DEPLOYMENT_ROLE_ARN`, `AWS_PRODUCTION_POSTGRES_IMAGE`,
-`AWS_PRODUCTION_REDIS_IMAGE`, and `AWS_PRODUCTION_NGINX_IMAGE`. The three
-service image values must be reviewed, scanned, and pinned by SHA-256 digest.
+`AWS_PRODUCTION_POSTGRES_IMAGE`, `AWS_PRODUCTION_REDIS_IMAGE`, and
+`AWS_PRODUCTION_NGINX_IMAGE`. The three service image values must be reviewed,
+scanned, and pinned by SHA-256 digest.
 Keep the environment variable `DEPLOY_PRODUCTION` unset or `false` until a
 separate production approval authorizes deployment. The protected host must
-already have the mode-600 environment file populated from SSM, the reviewed
-Cloudflare proxy ranges (set `TRUSTED_PROXIES` in the approved local secret
-source before provisioning), and origin TLS files. Workflow dispatch does not
-provision AWS resources, configure those protections, or enable financial
-operations. Secret provisioning requires an existing approved customer-managed
-KMS key ARN in `SSM_KMS_KEY_ID` and the matching scoped instance-role policy;
-the template does not create that key.
+have reviewed Cloudflare proxy ranges (set `TRUSTED_PROXIES` in the approved SSM
+parameters before deployment) and the origin TLS bundle in the approved
+Secrets Manager secret. The deployment document loads `/exaearn/production/app/*`
+to a mode-600 environment file immediately before deployment; values are not
+printed. Workflow dispatch does not provision AWS resources, configure those
+protections, or enable financial operations. Secret provisioning requires an
+existing approved customer-managed KMS key and the matching scoped
+instance-role policy; the template does not create that key.
 
 No static AWS access key is stored in GitHub or on the host. The deployment
 role is limited to the ECR repositories and the approved SSM parameters. No
@@ -199,15 +205,11 @@ required. RTO is not established until restore drills run on a replacement host.
 
 ## Budget alerts
 
-Create AWS Budget thresholds for actual and forecasted spend:
-
-- $50
-- $65
-- $75
-- $80
-
-Send alerts to an approved financial/operations operator. Alert thresholds do not
-spend-cap AWS; they provide warning before the hard plan ceiling.
+The existing monthly AWS budget alert is set to **$220**. Confirm notification
+recipients and actual/forecasted alert thresholds before deployment. Budgets
+send alerts; they do not hard-cap AWS spending. Recalculate before adding
+chargeable resources and stop if projected total account spend exceeds the
+approved ceiling.
 
 ## Load testing and safe initial capacity
 
@@ -287,7 +289,8 @@ an application's runtime readiness or mark a feature complete.
 
 ## Blockers
 
-Within $50–80, the following cannot be guaranteed:
+The current $220 projection does not establish that the following are
+available or validated:
 
 - A 16 GiB dedicated EC2 host with 100 GiB storage and all backups/monitoring
 - A third-party managed PostgreSQL and Redis HA pair
@@ -295,4 +298,5 @@ Within $50–80, the following cannot be guaranteed:
 - A production load-tested commercial customer count
 - A custody-signing HSM or full multi-region disaster recovery architecture
 
-These are explicit budget/capacity constraints, not feature exclusions.
+These are explicit capacity/security readiness constraints, not feature
+exclusions. Do not remove planned features to fit the budget.

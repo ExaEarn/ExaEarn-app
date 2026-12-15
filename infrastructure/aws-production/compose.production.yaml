@@ -60,6 +60,42 @@ services:
       NODE_SERVICE_SECRET: ${NODE_SERVICE_SECRET:?set a strong shared service secret}
       PORT: "4000"
       REDIS_URL: ${REDIS_URL:?set an internal Redis URL with URL-encoded authentication}
+      ETHEREUM_RPC_URL: ${ETHEREUM_RPC_URL:-}
+      ETHEREUM_WSS_URL: ${ETHEREUM_WSS_URL:-}
+      ETHEREUM_RPC_BACKUP: ${ETHEREUM_RPC_BACKUP:-}
+      ETHEREUM_WSS_BACKUP: ${ETHEREUM_WSS_BACKUP:-}
+      BASE_RPC_URL: ${BASE_RPC_URL:-}
+      BASE_WSS_URL: ${BASE_WSS_URL:-}
+      BASE_RPC_BACKUP: ${BASE_RPC_BACKUP:-}
+      BASE_WSS_BACKUP: ${BASE_WSS_BACKUP:-}
+      BSC_RPC_URL: ${BSC_RPC_URL:-}
+      BSC_WSS_URL: ${BSC_WSS_URL:-}
+      BSC_RPC_BACKUP: ${BSC_RPC_BACKUP:-}
+      BSC_WSS_BACKUP: ${BSC_WSS_BACKUP:-}
+      POLYGON_RPC_URL: ${POLYGON_RPC_URL:-}
+      POLYGON_WSS_URL: ${POLYGON_WSS_URL:-}
+      POLYGON_RPC_BACKUP: ${POLYGON_RPC_BACKUP:-}
+      POLYGON_WSS_BACKUP: ${POLYGON_WSS_BACKUP:-}
+      ARBITRUM_RPC_URL: ${ARBITRUM_RPC_URL:-}
+      ARBITRUM_WSS_URL: ${ARBITRUM_WSS_URL:-}
+      ARBITRUM_RPC_BACKUP: ${ARBITRUM_RPC_BACKUP:-}
+      ARBITRUM_WSS_BACKUP: ${ARBITRUM_WSS_BACKUP:-}
+      BITCOIN_RPC_URL: ${BITCOIN_RPC_URL:-}
+      BTC_RPC_BACKUP: ${BTC_RPC_BACKUP:-}
+      BTC_RPC_AUTH_TOKEN: ${BTC_RPC_AUTH_TOKEN:-}
+      SOLANA_RPC_URL: ${SOLANA_RPC_URL:-}
+      SOL_WSS_URL: ${SOL_WSS_URL:-}
+      SOL_RPC_BACKUP: ${SOL_RPC_BACKUP:-}
+      HELIUS_API_KEY: ${HELIUS_API_KEY:-}
+      XRPL_RPC_URL: ${XRPL_RPC_URL:-}
+      XRPL_WSS: ${XRPL_WSS:-}
+      XRP_RPC_BACKUP_URL: ${XRP_RPC_BACKUP_URL:-}
+      XRP_RPC_BACKUP_WSS_URL: ${XRP_RPC_BACKUP_WSS_URL:-}
+      TRON_RPC_URL: ${TRON_RPC_URL:-}
+      TRON_RPC_BACKUP: ${TRON_RPC_BACKUP:-}
+      TRON_API_KEY: ${TRON_API_KEY:-}
+      TON_RPC_URL: ${TON_RPC_URL:-}
+      TON_RPC_BACKUP_API_KEY: ${TON_RPC_BACKUP_API_KEY:-}
       BLOCKCHAIN_EVENT_LISTENER_ENABLED: "false"
       BLOCKCHAIN_TRANSACTION_EXECUTION_ENABLED: "false"
       WITHDRAWAL_SIGNING_KEY: ""
@@ -113,7 +149,7 @@ services:
     mem_limit: 768m
     cpus: 0.60
     healthcheck:
-      test: ["CMD-SHELL", "php-fpm -t >/dev/null 2>&1 && php -r '$s = @fsockopen(\"127.0.0.1\", 9000); exit($s ? 0 : 1);'"]
+      test: ["CMD-SHELL", "php-fpm -t >/dev/null 2>&1 && php -r '$$s = @fsockopen(\"127.0.0.1\", 9000); exit($$s ? 0 : 1);'"]
       interval: 15s
       timeout: 5s
       retries: 5

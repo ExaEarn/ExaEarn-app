@@ -10,10 +10,14 @@ if [[ "${ENABLE_API_TRAFFIC:-false}" != "true" ]]; then
   exit 2
 fi
 
+"$ROOT/scripts/load-secrets.sh"
+
 if [[ ! -f "$ENV_FILE" || "$(stat -c '%a' "$ENV_FILE")" != "600" ]]; then
   echo "Expected $ENV_FILE with mode 600, sourced from the approved secret manager." >&2
   exit 2
 fi
+
+"$ROOT/scripts/load-cloudflare-tls.sh"
 
 for file in origin.crt origin.key cloudflare-origin-pull-ca.pem; do
   if [[ ! -s "/srv/exaearn/tls/$file" ]]; then
@@ -121,6 +125,7 @@ done
 BACKUP_BUCKET="$BACKUP_BUCKET" "$ROOT/scripts/backup-postgres.sh"
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" run --rm api php artisan migrate --force
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d api edge
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" restart edge
 
 cat >/etc/systemd/system/exaearn-postgres-backup.service <<UNIT
 [Unit]
