@@ -7,12 +7,12 @@
 
 ## Executive summary
 
-No AWS deployment or resource change was performed. The unqualified
-`aws sts get-caller-identity --region us-east-1` call reports an expired CLI
-session and instructs the operator to reauthenticate with `aws login`. The
+No AWS deployment or resource change was performed. The deployment shell's
+unqualified STS call still reports an expired CLI session. The authenticated
+browser confirms account `552466033756`, but CloudShell's STS identity is the
+account root ARN, not the approved `ExaEarnProductionDeployer` role. I stopped
+AWS work at that point and did not run inventory commands as root. The
 available AWS profiles do not include `exaearn` or `exaearn-production`.
-Therefore the account identity, IAM permissions, resource inventory, current
-spend, and incremental deployment cost remain unverified.
 
 The local `.env.production.local` file was not used for AWS authentication. It
 contains a Bitcoin RPC token variable, not AWS credentials. Do not copy that
@@ -47,10 +47,10 @@ signing and real-money operations remain disabled.
     failed while checking live deployments on a pre-deployment push.
 - PR #13's status checks are rerun when its head changes; consult the PR for
   their live results. Local actionlint and focused tests passed.
-- The production environment is named `Production`. It had no required
-  reviewers. I restricted it to protected branches; the existing main
-  ruleset protects `main`. Required production reviewers still need to be
-  supplied before deployment is enabled.
+- The production environment is named `Production`. It is restricted to
+  protected branches, requires approval from `Charity-Voting`, and does not
+  allow administrators to bypass environment protection. The existing main
+  ruleset protects `main`.
 - The active `ExaEarn Main Branch` ruleset applies to `refs/heads/main`, has
   no bypass actors, requires one approving review and thread resolution, and
   requires the `backend`, `node-realtime`, `security-supply-chain`,
@@ -100,35 +100,33 @@ configure an AWS OIDC provider or deploy role.
 
 | Area | Verified result |
 |---|---|
-| Caller identity | Not obtained; AWS CLI session expired |
-| Requested account | `552466033756` is user-provided, not verified by STS |
-| Region | `us-east-1` requested; account/role association unverified |
-| IAM roles, policies, boundaries | Not inspected |
-| EC2, VPCs, subnets, routes, security groups, public IPs | Not inspected |
+| Caller identity | CloudShell STS returned `arn:aws:iam::552466033756:root`; expected deploy role not active |
+| Requested account | `552466033756` verified by CloudShell STS |
+| Region | `us-east-1` verified in the console |
+| IAM roles, policies, boundaries | No policies inspected; Identity Center lists the `ExaEarnProductionDeployer` permission set |
+| EC2 | EC2 console showed no instances in `us-east-1`; recheck under the approved deploy role |
+| VPCs, subnets, routes, security groups, public IPs | Not verified |
 | EBS, snapshots, S3 backup buckets | Not inspected |
 | RDS, ElastiCache, KMS, SSM, Secrets Manager | Not inspected |
 | CloudTrail, CloudWatch, SNS, AWS Budgets/billing | Not inspected |
 | Resources changed or created | None |
 
-### AWS authentication action and remaining access blocker
+### AWS role correction and remaining access blocker
 
-In the PowerShell terminal with the intended AWS CLI login, run:
+The active browser/CloudShell session is root and must not be used for
+deployment. Sign out of the root session, use IAM Identity Center to select
+account `552466033756` and the `ExaEarnProductionDeployer` permission set, then
+reopen CloudShell and verify:
 
 ```powershell
-aws login
 aws sts get-caller-identity --region us-east-1
 ```
 
-The user completed browser authorization in their terminal, but those
-credentials were not visible to this deployment shell. A separate
-deployment-shell `aws login` also failed: the integrated browser could not
-reach its localhost callback, and the pending flow expired. The expected STS
-account is `552466033756` and the role must be `ExaEarnProductionDeployer`;
-neither was verified. Do not paste tokens, access keys, or session credentials
-into chat. The host must expose the authenticated role to the execution
-environment through its supported secure mechanism before AWS inventory can
-continue. Once available, the next step is still a read-only inventory; no
-provisioning will occur until the full cost and security gates pass.
+The deployment-shell `aws login` flow also failed because the integrated
+browser could not reach its localhost callback. Do not paste tokens, access
+keys, or session credentials into chat. The next step is read-only inventory
+only after STS verifies the approved deploy role; do not use root or provision
+anything until the full cost and security gates pass.
 
 ## Exposed provider credentials and remediation
 
@@ -269,13 +267,14 @@ cap until its IAM, SSM, mTLS, and KMS boundaries are proven.
 
 ## Remaining blockers and next steps
 
-1. Reauthenticate with `aws login`; verify STS returns the expected account and
-   role. Then complete a read-only inventory of existing resources, IAM,
-   billing, logging, KMS, and secrets.
+1. Switch away from root to the `ExaEarnProductionDeployer` permission set and
+   verify STS returns account `552466033756` and that role. Then complete a
+   read-only inventory of existing resources, IAM, billing, logging, KMS, and
+   secrets.
 2. Revoke/rotate the exposed Alchemy, Chainstack, dRPC, ValidationCloud,
    Dwellir, and Brevo/Sendinblue credentials; review provider usage.
-3. Provide the authorized GitHub production reviewer username(s) or team(s).
-   The production environment has no required reviewers yet.
+3. Verify that the `Production` environment's `Charity-Voting` approval gate
+   works end-to-end before enabling any production workflow.
 4. Review and merge PR #13 after required checks and approval. Complete the
    history rewrite only with separate owner approval; do not force-push without
    it.
@@ -286,7 +285,7 @@ cap until its IAM, SSM, mTLS, and KMS boundaries are proven.
    deployment. Validate rollback, restore, workload scale, and independent
    custody controls before customer traffic or financial activation.
 
-**Final decision: NO-GO for Phase 2 provisioning.** AWS authentication,
-inventory, production reviewers, provider rotation, secure architecture cost,
-and custody readiness remain unresolved. No chargeable AWS resource has been
-created.
+**Final decision: NO-GO for Phase 2 provisioning.** The active AWS identity is
+root rather than the approved deploy role; inventory, provider rotation,
+secure architecture cost, and custody readiness remain unresolved. No
+chargeable AWS resource has been created.
