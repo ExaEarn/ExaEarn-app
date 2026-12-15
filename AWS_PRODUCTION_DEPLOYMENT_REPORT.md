@@ -1,6 +1,6 @@
 # ExaEarn AWS Production Deployment Report
 
-**Assessment updated:** 2026-12-14
+**Assessment updated:** 2026-12-15
 **Decision:** NO-GO for provisioning, customer onboarding, or real-money operations
 **Region:** `us-east-1`
 **Production API:** `https://api.exaearn.com` — not verified
@@ -45,12 +45,8 @@ signing and real-money operations remain disabled.
     failed at “Configure AWS OIDC”.
   - [Production deployment smoke checks](https://github.com/ExaEarn/ExaEarn-app/actions/runs/49350171506)
     failed while checking live deployments on a pre-deployment push.
-- On PR #13, `workflow-validation`, `dependency-audits`, `node-realtime`,
-  `blockchain-safety`, `mobile-typecheck`, `contracts-and-clients`, and
-  `reward-service-safety` passed at the last check. Backend,
-  `laravel-safety`, `security-supply-chain`, `container-security`,
-  `compose-and-container-scans`, and two Vercel preview deployments were still
-  pending.
+- PR #13's status checks are rerun when its head changes; consult the PR for
+  their live results. Local actionlint and focused tests passed.
 - The production environment is named `Production`. It had no required
   reviewers. I restricted it to protected branches; the existing main
   ruleset protects `main`. Required production reviewers still need to be
@@ -97,9 +93,8 @@ configure an AWS OIDC provider or deploy role.
 - Production config validation and fixtures: passed.
 - Secret-loader Bash syntax check: passed.
 - `git diff --check`: passed.
-- On PR #13, workflow validation, dependency audits, Node, blockchain,
-  mobile, contracts, and reward-service checks passed; the remaining checks
-  were still pending at the last inspection.
+- GitHub-hosted CI is configured through the active main ruleset and is
+  visible on PR #13; checks are rerun after each update.
 
 ## AWS identity and inventory
 
