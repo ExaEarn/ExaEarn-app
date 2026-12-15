@@ -16,6 +16,10 @@ Parameters:
     MinValue: 60
     MaxValue: 1000
     Description: Encrypted application and database data volume; monitor capacity before any release.
+  BackupBucketName:
+    Type: String
+    AllowedPattern: '^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$'
+    Description: Existing encrypted, versioned production backup bucket.
 
 Resources:
   ProductionVpc:
@@ -108,50 +112,6 @@ Resources:
       LogGroupName: /exaearn/production/host
       RetentionInDays: 14
 
-  BackupBucket:
-    Type: AWS::S3::Bucket
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-    Properties:
-      BucketEncryption:
-        ServerSideEncryptionConfiguration:
-          - ServerSideEncryptionByDefault:
-              SSEAlgorithm: AES256
-      VersioningConfiguration:
-        Status: Enabled
-      LifecycleConfiguration:
-        Rules:
-          - Id: ExpireDatabaseBackups
-            Status: Enabled
-            ExpirationInDays: 35
-            NoncurrentVersionExpiration:
-              NoncurrentDays: 7
-      PublicAccessBlockConfiguration:
-        BlockPublicAcls: true
-        BlockPublicPolicy: true
-        IgnorePublicAcls: true
-        RestrictPublicBuckets: true
-
-  BackupBucketPolicy:
-    Type: AWS::S3::BucketPolicy
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-    Properties:
-      Bucket: !Ref BackupBucket
-      PolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Sid: DenyInsecureTransport
-            Effect: Deny
-            Principal: '*'
-            Action: s3:*
-            Resource:
-              - !GetAtt BackupBucket.Arn
-              - !Sub '${BackupBucket.Arn}/*'
-            Condition:
-              Bool:
-                aws:SecureTransport: false
-
   ProductionRuntimeExtensionPolicy:
     Type: AWS::IAM::Policy
     Properties:
@@ -184,13 +144,13 @@ Resources:
             Effect: Allow
             Action:
               - s3:GetBucketLocation
-            Resource: !GetAtt BackupBucket.Arn
+            Resource: !Sub 'arn:${AWS::Partition}:s3:::${BackupBucketName}'
           - Sid: ListDatabaseBackupObjects
             Effect: Allow
             Action:
               - s3:ListBucket
               - s3:ListBucketMultipartUploads
-            Resource: !GetAtt BackupBucket.Arn
+            Resource: !Sub 'arn:${AWS::Partition}:s3:::${BackupBucketName}'
             Condition:
               StringLike:
                 s3:prefix:
@@ -203,7 +163,7 @@ Resources:
               - s3:PutObject
               - s3:AbortMultipartUpload
               - s3:ListMultipartUploadParts
-            Resource: !Sub '${BackupBucket.Arn}/postgres/*'
+            Resource: !Sub 'arn:${AWS::Partition}:s3:::${BackupBucketName}/postgres/*'
   ProductionElasticIp:
     Type: AWS::EC2::EIP
     Properties:
@@ -467,6 +427,12 @@ Outputs:
     Value: !Ref ProductionInstance
   InstanceArn:
     Value: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${ProductionInstance}'
+  VpcId:
+    Value: !Ref ProductionVpc
+  AppSubnetId:
+    Value: !Ref ProductionSubnet
+  AppSecurityGroupId:
+    Value: !Ref ProductionSecurityGroup
   OriginElasticIp:
     Value: !Ref ProductionElasticIp
   OriginPublicIp:
@@ -476,7 +442,7 @@ Outputs:
   BlockchainEcrRepositoryUri:
     Value: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/exaearn-production-blockchain'
   DatabaseBackupBucket:
-    Value: !Ref BackupBucket
+    Value: !Ref BackupBucketName
   AlarmNotificationTopic:
     Value: !Ref AlarmTopic
   SsmInstanceRole:
