@@ -62,6 +62,8 @@ function pageHtml(language, page) {
                       ? "About ExaEarn"
     : page.path === "/partners"
       ? "Partnerships | ExaEarn"
+    : page.path === "/roadmap"
+      ? "Roadmap | ExaEarn"
                     : page.path === "/exalaunch"
                       ? "ExaLaunch | ExaEarn"
                     : page.path === "/" ? translate(page.title) : `${translate(page.title)} | ExaEarn`;
@@ -101,6 +103,8 @@ function pageHtml(language, page) {
                     ? "Discover published lead traders, compare approved historical performance and explore risk-controlled Copy Trading through ExaEarn."
                     : page.path === "/partners"
                       ? "Explore partnership opportunities with ExaEarn across payments, technology, liquidity, institutions and strategic integrations."
+                    : page.path === "/roadmap"
+                      ? "Discover the strategic roadmap for ExaEarn’s connected financial ecosystem, from foundational infrastructure to responsible global innovation."
                     : page.path === "/exalaunch"
                       ? "Explore verified token details and prepare sandbox project drafts using your existing ExaEarn account. Token deployment, fundraising and subscriptions are not enabled."
                     : translate(page.description);

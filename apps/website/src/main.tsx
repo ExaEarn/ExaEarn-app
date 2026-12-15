@@ -40,6 +40,7 @@ import PublicBuyCryptoPage from "./PublicBuyCryptoPage";
 import AboutPage from "./AboutPage";
 import CareersPage from "./CareersPage";
 import PartnershipsPage from "./PartnershipsPage";
+import RoadmapPage from "./RoadmapPage";
 import { SiteHelpCenter, SiteSupportWidget } from "./SupportExperience";
 import LanguageSelector from "./components/LanguageSelector";
 import { completeLanguages, getIntlLocale, initializeI18n, i18n, localizedPath, localeFromPath, normalizeLanguage, routeFromPath, tx } from "./i18n";
@@ -1449,8 +1450,6 @@ function MobileDownloadPage() {
   return <StandardShell><section className="page-hero mobile-download-hero"><StatusBadge status={statusMap.mobile}/><span>{tx("EXAEARN MOBILE")}</span><h1>{tx("Your ExaEarn account, wherever you go.")}</h1><p>{tx("ExaEarn’s mobile app is being prepared for the official stores. We’ll link the verified listings here as soon as they are available.")}</p><div className="store-downloads"><StoreDownload platform="Google Play" image={playStoreBadge} href={ANDROID_STORE}/><StoreDownload platform="the App Store" image={appStoreBadge} href={IOS_STORE}/></div><small className="store-disclosure">{tx("Only official ExaEarn store listings will be linked here.")}</small></section><section className="page-disclosure"><ShieldCheck size={21}/><div><strong>{tx("Stay safe")}</strong><p>{tx("Install ExaEarn only from the official Apple App Store or Google Play listing linked on this page. We will never ask you to install an app from an unverified file-sharing link.")}</p></div></section></StandardShell>;
 }
 
-function RoadmapPage() { return <StandardShell><section className="page-hero"><span>{tx("ROADMAP")}</span><h1>{tx("What is live, developing and planned.")}</h1><p>{tx("Status reflects software and public-product availability conservatively. External approvals and providers remain separate gates.")}</p></section><section className="roadmap-grid">{(["LIVE","BETA","IN DEVELOPMENT","COMING SOON"] as Status[]).map(status => <article key={status}><StatusBadge status={status}/><h2>{tx(status === "LIVE" ? "Available now" : status)}</h2>{Object.entries(statusMap).filter(([,value]) => value === status).map(([name]) => <span key={name}>{name.replaceAll("_"," ")}</span>)}</article>)}</section></StandardShell>; }
-
 function InstitutionalPage() { return <StandardShell><section className="page-hero"><StatusBadge status={statusMap.institutional}/><span>{tx("INSTITUTIONAL")}</span><h1>{tx("Infrastructure for professional digital-asset operations.")}</h1><p>{tx("Institutional onboarding, team controls, subaccounts, treasury operations and scoped API access are subject to KYB and approval.")}</p><a className="button button-primary" href={appUrl("/register")}>{tx("Start secure application")}<ArrowRight size={16}/></a></section><section className="page-points">{["KYB-gated onboarding","Team permissions","Segregated subaccounts","Institutional API access"].map(point => <div key={point}><Check size={18}/><strong>{point}</strong></div>)}</section></StandardShell>; }
 function DeveloperPage() { return <StandardShell><section className="page-hero"><StatusBadge status={statusMap.developers}/><span>{tx("DEVELOPERS")}</span><h1>{tx("Build on ExaEarn infrastructure.")}</h1><p>{tx("Use public market data, signed private APIs, WebSocket streams, sandbox projects and supported SDK tooling.")}</p><a className="button button-primary" href={DEVELOPERS}>{tx("Open Developer Portal")}<ArrowRight size={16}/></a></section></StandardShell>; }
 function ListingPage() { return <StandardShell><section className="page-hero"><StatusBadge status="BETA"/><span>{tx("ASSET LISTING")}</span><h1>{tx("Apply through the dedicated listing portal.")}</h1><p>{tx("Project submissions, evidence, due diligence and review status are handled outside the retail exchange experience.")}</p><a className="button button-primary" href={LISTING === "/listing" ? appUrl("/support") : LISTING}>{tx("Open Listing Portal")}<ArrowRight size={16}/></a></section></StandardShell>; }
@@ -1610,7 +1609,7 @@ function App() {
   if (path === "/nft" || path.startsWith("/nft/")) return <PublicNFTPageRoute routePath={path}/>;
   if (path === "/gaming" || path === "/games") return <PublicGamingPageRoute />;
   if (path === "/products") return <ProductsPage/>;
-  if (path === "/roadmap") return <RoadmapPage/>;
+  if (path === "/roadmap") return <StandardShell><RoadmapPage siteHref={siteHref} appUrl={appUrl}/></StandardShell>;
   if (path === "/institutional") return <InstitutionalPage/>;
   if (path === "/developers") return <DeveloperPage/>;
   if (path === "/listing") return <ListingPage/>;

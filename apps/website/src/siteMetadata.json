@@ -5,7 +5,7 @@
     { "path": "/more", "title": "More", "description": "Everything you can do with ExaEarn." },
     { "path": "/markets", "title": "Markets", "description": "Public market information comes from the ExaEarn Market Data API and identifies internally operated and reference sources." },
     { "path": "/products", "title": "PRODUCTS", "description": "Start with markets and trading, then explore money, intelligence, earning and broader products." },
-    { "path": "/roadmap", "title": "ROADMAP", "description": "Status reflects software and public-product availability conservatively. External approvals and providers remain separate gates." },
+    { "path": "/roadmap", "title": "Roadmap | ExaEarn", "description": "Discover the strategic roadmap for ExaEarn’s connected financial ecosystem, from foundational infrastructure to responsible global innovation." },
     { "path": "/institutional", "title": "INSTITUTIONAL", "description": "Institutional onboarding, team controls, subaccounts, treasury operations and scoped API access are subject to KYB and approval." },
     { "path": "/developers", "title": "DEVELOPERS", "description": "Use public market data, signed private APIs, WebSocket streams, sandbox projects and supported SDK tooling." },
     { "path": "/listing", "title": "ASSET LISTING", "description": "Project submissions, evidence, due diligence and review status are handled outside the retail exchange experience." },
