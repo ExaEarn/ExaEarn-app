@@ -9,12 +9,17 @@ use App\Models\User;
 use App\Services\ExaPay\Offline\OfflineReconciliationClaimService;
 use App\Services\ExaPay\Offline\OfflineRedemptionService;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 use App\Services\ExaPay\Offline\ExaPayFinancialInvariantMonitor;
 use App\Services\ExaPay\Offline\ExaPayReleaseGateService;
 use App\Models\CareerApplication;
 use App\Models\CareerDocument;
 use App\Models\CareerTalentProfile;
 use App\Services\CareerDocumentService;
+use App\Models\PartnerApplication;
+use App\Models\PartnerDocument;
+use App\Services\PartnerDocumentService;
+use App\Jobs\SendPartnerEmail;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 
@@ -41,6 +46,18 @@ Artisan::command('careers:prune', function (CareerDocumentService $documents) {
     });
     $this->info('Expired recruitment documents and candidate personal data were removed.');
 })->purpose('Enforce configured recruitment data-retention periods');
+
+Artisan::command('partnerships:prune', function (PartnerDocumentService $documents) {
+    PartnerDocument::query()->whereNotNull('delete_after')->where('delete_after','<=',now())->chunkById(100,function($rows)use($documents):void{foreach($rows as $document)$documents->delete($document);});
+    PartnerApplication::query()->whereNull('deleted_at')->whereNotNull('retention_until')->where('retention_until','<=',now())->chunkById(100,function($rows)use($documents):void{foreach($rows as $application){foreach($application->documents as $document)$documents->delete($document);$application->update(['company_name_encrypted'=>Crypt::encryptString('[deleted]'),'company_name_hash'=>hash_hmac('sha256','expired-company:'.$application->id.':'.Str::random(24),(string)config('app.key')),'contact_name_encrypted'=>Crypt::encryptString('[deleted]'),'contact_email_encrypted'=>Crypt::encryptString('[deleted]'),'contact_email_hash'=>hash_hmac('sha256','expired-email:'.$application->id.':'.Str::random(24),(string)config('app.key')),'contact_role_encrypted'=>null,'contact_phone_encrypted'=>null,'objectives_encrypted'=>Crypt::encryptString('[deleted]'),'commercial_proposal_encrypted'=>null,'expected_volumes_encrypted'=>null,'integration_requirements_encrypted'=>null,'reference_key_encrypted'=>null,'reference_key_hash'=>hash('sha256',Str::random(64)),'deleted_at'=>now(),'status'=>'expired']);}});
+    $this->info('Expired partnership documents and application personal data were removed.');
+})->purpose('Enforce configured partnership data-retention periods');
+
+Artisan::command('partnerships:renewal-reminders', function () {
+    $contracts=DB::table('partner_contracts')->join('partner_companies','partner_companies.id','=','partner_contracts.company_id')->where('partner_contracts.status','signed')->whereBetween('partner_contracts.renewal_reminder_at',[now(),now()->addDays(7)])->select('partner_contracts.id','partner_contracts.company_id','partner_contracts.reference')->get();
+    foreach($contracts as $contract){$application=PartnerApplication::query()->where('company_id',$contract->company_id)->whereNull('deleted_at')->latest()->first();if(!$application)continue;SendPartnerEmail::dispatch($application->id,$contract->company_id,'renewal','partner-renewal-'.$contract->id.'-'.hash('sha256',(string)$contract->reference),['{{contract}}'=>$contract->reference])->afterCommit();}
+    $this->info('Partnership renewal notifications queued.');
+})->purpose('Queue deduplicated notifications for upcoming partnership renewals');
 
 Artisan::command('kyc:sandbox-check', function (KycProviderService $provider) {
     $this->info('Running KYC provider sandbox check...');

@@ -55,6 +55,11 @@
       <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/careers" />
       <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/careers" />
   </url>
+    <url>
+      <loc>https://exaearn.com/partners</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/partners" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/partners" />
+    </url>
   <url>
     <loc>https://exaearn.com/buy-crypto</loc>
       <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/buy-crypto" />

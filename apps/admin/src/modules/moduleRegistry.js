@@ -10,6 +10,7 @@ import { ExaPayOfflineOperationsPage } from "../pages/ExaPayOfflineOperationsPag
 import { ExaLaunchAdminPage } from "../pages/ExaLaunchAdminPage";
 import { MobileAppWaitlistPage } from "../pages/MobileAppWaitlistPage";
 import { CareersAdminPage } from "../pages/CareersAdminPage";
+import { PartnershipsAdminPage } from "../pages/PartnershipsAdminPage";
 
 export const routeRegistry = {
   "/admin": { key: "dashboard", element: DashboardPage },
@@ -18,6 +19,7 @@ export const routeRegistry = {
   "/admin/mobile-app-waitlist": { key: "mobile-app-waitlist", element: MobileAppWaitlistPage },
   "/admin/users": { key: "users", element: ModulePage },
   "/admin/careers": { key: "careers", element: CareersAdminPage },
+  "/admin/partnerships": { key: "partnerships", element: PartnershipsAdminPage },
   "/admin/wallets": { key: "wallets", element: ModulePage },
   "/admin/transactions": { key: "transactions", element: ModulePage },
   "/admin/trading": { key: "trading", element: ModulePage },

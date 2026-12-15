@@ -39,6 +39,7 @@ import PublicGamingPage from "./PublicGamingPage";
 import PublicBuyCryptoPage from "./PublicBuyCryptoPage";
 import AboutPage from "./AboutPage";
 import CareersPage from "./CareersPage";
+import PartnershipsPage from "./PartnershipsPage";
 import { SiteHelpCenter, SiteSupportWidget } from "./SupportExperience";
 import LanguageSelector from "./components/LanguageSelector";
 import { completeLanguages, getIntlLocale, initializeI18n, i18n, localizedPath, localeFromPath, normalizeLanguage, routeFromPath, tx } from "./i18n";
@@ -1235,7 +1236,7 @@ const footerGroups: Record<string, string[][]> = {
   Business: [["Institutional","/institutional"],["Market Makers","/institutional"],["OTC","/institutional"],["Listings",LISTING]],
   Developers: [["API",DEVELOPERS],["Documentation",DEVELOPERS],["SDK",DEVELOPERS],["System Status","/status"]],
   Support: [["Help Center","/support"],["Fees","/fees"],["Announcements","/roadmap"],["Contact","/support"],["FAQ","/#faq"]],
-  Company: [["About","/about"],["Careers","/careers"],["Partners","/about"],["Roadmap","/roadmap"]],
+  Company: [["About","/about"],["Careers","/careers"],["Partners","/partners"],["Roadmap","/roadmap"]],
   Legal: [["Terms","/terms"],["Privacy","/privacy"],["Risk Disclosure","/risk"],["AML/KYC","/legal"],["Security","/security"]],
 };
 function Footer() { return <footer><div className="footer-main"><div className="footer-intro"><Logo/><p>{tx("A digital-asset exchange and financial platform for markets, money and more.")}</p><div className="social-row" aria-label={tx("ExaEarn social profiles")}>{socialProfiles.map(profile => profile.href ? <a key={profile.name} href={profile.href} rel="noreferrer" target="_blank" aria-label={tx("ExaEarn on {{name}}", { name: profile.name })} title={profile.name}><img src={profile.image} alt=""/></a> : <span key={profile.name} aria-label={tx("{{name}} profile link not configured", { name: profile.name })} title={tx("{{name}} profile link not configured", { name: profile.name })}><img src={profile.image} alt=""/></span>)}</div></div><div className="footer-groups">{Object.entries(footerGroups).map(([group,links]) => <div key={group}><strong>{tx(group)}</strong>{links.map(([label,href]) => <a key={label} href={siteHref(href)}>{tx(label)}</a>)}</div>)}</div></div><div className="footer-bottom"><span>© {new Intl.DateTimeFormat(getIntlLocale(), { year: "numeric" }).format(new Date())}{" "}{tx("ExaEarn. Product availability varies by jurisdiction.")}</span><span>{tx("Digital assets involve risk.")}</span></div></footer>; }
@@ -1584,6 +1585,7 @@ function App() {
   useEffect(() => { window.scrollTo(0, 0); }, [path]);
   if (path === "/") return <HomePage/>;
   if (path === "/careers" || path.startsWith("/careers/")) return <StandardShell><CareersPage apiUrl={apiUrl} siteHref={siteHref} routePath={path}/></StandardShell>;
+  if (path === "/partners" || path.startsWith("/partners/")) return <StandardShell><PartnershipsPage apiUrl={apiUrl} siteHref={siteHref} routePath={path}/></StandardShell>;
   if (path === "/about" || path === "/about/") return <StandardShell><AboutPage appUrl={appUrl} siteHref={siteHref}/></StandardShell>;
   if (path === "/more") return <MorePage/>;
   if (path === "/spot") return <SpotTradingPage/>;

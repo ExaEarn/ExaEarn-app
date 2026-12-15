@@ -228,6 +228,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->dailyAt('03:30')
             ->withoutOverlapping()
             ->onOneServer();
+        $schedule->command('partnerships:prune')->dailyAt('03:45')->withoutOverlapping()->onOneServer();
+        $schedule->command('partnerships:renewal-reminders')->dailyAt('09:00')->withoutOverlapping()->onOneServer();
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(function (AuthenticationException $exception, Request $request) {

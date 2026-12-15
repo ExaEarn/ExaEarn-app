@@ -131,6 +131,7 @@ use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Internal\DeveloperRealtimeAuthorityController;
 use App\Http\Controllers\CareerController;
+use App\Http\Controllers\PartnershipController;
 
 // Public, read-only Copy Trading discovery. Trading activation and personal
 // relationships remain under authenticated Copy Trading routes below.
@@ -149,6 +150,14 @@ Route::prefix('v1/public/careers')->middleware('throttle:60,1')->group(function 
 Route::post('public/careers/talent', [CareerController::class, 'registerTalent'])->middleware('throttle:5,1');
 Route::post('public/careers/talent/withdraw', [CareerController::class, 'withdrawTalent'])->middleware('throttle:10,1');
 Route::post('public/careers/applications/withdraw', [CareerController::class, 'withdrawApplication'])->middleware('throttle:10,1');
+
+Route::prefix('v1/public/partnerships')->middleware('throttle:60,1')->group(function (): void {
+    Route::get('categories', [PartnershipController::class, 'categories']);
+    Route::get('showcase', [PartnershipController::class, 'showcase']);
+    Route::post('applications', [PartnershipController::class, 'apply'])->middleware('throttle:5,1');
+    Route::post('withdraw', [PartnershipController::class, 'withdraw'])->middleware('throttle:10,1');
+});
+Route::get('admin/v1/partnerships/documents/{document}/download', [PartnershipController::class,'download'])->middleware(['signed','throttle:10,1'])->name('admin.partnerships.documents.download');
 
 Route::prefix('v1/public/crowdfunding')->middleware('throttle:60,1')->group(function (): void {
     Route::get('campaigns', [CrowdfundingController::class, 'publicIndex']);
@@ -1070,6 +1079,35 @@ Route::prefix('admin')->group(function (): void {
             Route::get('analytics', [CareerController::class,'analytics'])->middleware('check.permission:careers.analytics.view');
             Route::get('templates', [CareerController::class,'templates'])->middleware('check.permission:careers.templates.manage');
             Route::put('templates', [CareerController::class,'saveTemplate'])->middleware(['check.permission:careers.templates.manage','rate.limit']);
+        });
+        Route::prefix('v1/partnerships')->middleware('throttle:120,1')->group(function (): void {
+            Route::get('applications', [PartnershipController::class,'index'])->middleware('check.permission:partnerships.view');
+            Route::get('applications/{application}', [PartnershipController::class,'show'])->middleware('check.permission:partnerships.view');
+            Route::delete('applications/{application}', [PartnershipController::class,'deleteApplication'])->middleware(['check.permission:partnerships.delete','rate.limit']);
+            Route::post('applications/{application}/transition', [PartnershipController::class,'transition'])->middleware(['check.permission:partnerships.applications.manage','rate.limit']);
+            Route::post('applications/{application}/request-documents', [PartnershipController::class,'requestDocuments'])->middleware(['check.permission:partnerships.applications.manage','rate.limit']);
+            Route::get('companies', [PartnershipController::class,'companies'])->middleware('check.permission:partnerships.view');
+            Route::post('companies', [PartnershipController::class,'createCompany'])->middleware(['check.permission:partnerships.companies.manage','rate.limit']);
+            Route::get('companies/{company}', [PartnershipController::class,'company'])->middleware('check.permission:partnerships.view');
+            Route::post('companies/{company}/notes', [PartnershipController::class,'note'])->middleware(['check.permission:partnerships.companies.manage','rate.limit']);
+            Route::post('companies/{company}/meetings', [PartnershipController::class,'createMeeting'])->middleware(['check.permission:partnerships.companies.manage','rate.limit']);
+            Route::post('companies/{company}/followups', [PartnershipController::class,'createFollowup'])->middleware(['check.permission:partnerships.companies.manage','rate.limit']);
+            Route::patch('followups/{followup}', [PartnershipController::class,'completeFollowup'])->whereNumber('followup')->middleware(['check.permission:partnerships.companies.manage','rate.limit']);
+            Route::post('companies/{company}/due-diligence', [PartnershipController::class,'diligence'])->middleware(['check.permission:partnerships.diligence.manage','rate.limit']);
+            Route::post('companies/{company}/proposals', [PartnershipController::class,'proposal'])->middleware(['check.permission:partnerships.commercial.manage','rate.limit']);
+            Route::patch('proposals/{proposal}/status', [PartnershipController::class,'proposalStatus'])->whereNumber('proposal')->middleware(['check.permission:partnerships.commercial.manage','rate.limit']);
+            Route::post('companies/{company}/contracts', [PartnershipController::class,'contract'])->middleware(['check.permission:partnerships.commercial.manage','rate.limit']);
+            Route::post('companies/{company}/integrations', [PartnershipController::class,'integration'])->middleware(['check.permission:partnerships.integrations.manage','rate.limit']);
+            Route::post('integrations/{integration}/approve-commercial', [PartnershipController::class,'approveCommercial'])->whereNumber('integration')->middleware(['check.permission:partnerships.commercial.manage','rate.limit']);
+            Route::post('integrations/{integration}/approve-activation', [PartnershipController::class,'approveActivation'])->whereNumber('integration')->middleware(['check.permission:partnerships.integrations.manage','rate.limit']);
+            Route::get('showcase', [PartnershipController::class,'showcaseManage'])->middleware('check.permission:partnerships.showcase.manage');
+            Route::post('showcase', [PartnershipController::class,'saveShowcase'])->middleware(['check.permission:partnerships.showcase.manage','rate.limit']);
+            Route::put('showcase/{showcase}', [PartnershipController::class,'saveShowcase'])->middleware(['check.permission:partnerships.showcase.manage','rate.limit']);
+            Route::get('analytics', [PartnershipController::class,'analytics'])->middleware('check.permission:partnerships.analytics.view');
+            Route::get('companies/{company}/audit', [PartnershipController::class,'audit'])->middleware('check.permission:partnerships.view');
+            Route::get('documents/{document}/link', [PartnershipController::class,'documentLink'])->middleware('check.permission:partnerships.documents.view');
+            Route::get('templates', [PartnershipController::class,'templates'])->middleware('check.permission:partnerships.templates.manage');
+            Route::put('templates', [PartnershipController::class,'saveTemplate'])->middleware(['check.permission:partnerships.templates.manage','rate.limit']);
         });
         Route::prefix('v1/mobile-app-waitlist')->middleware('throttle:120,1')->group(function (): void {
             Route::get('', [MobileAppWaitlistAdminController::class, 'index'])->middleware('check.permission:app_waitlist.view');

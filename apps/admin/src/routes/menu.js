@@ -36,6 +36,7 @@ export const adminMenu = [
   { key: "mobile-app-waitlist", label: "App Waitlist", icon: Smartphone, permissions: ["app_waitlist.view"] },
   { key: "users", label: "Users", icon: Users, permissions: ["users.view"] },
   { key: "careers", label: "Careers & Recruitment", icon: BriefcaseBusiness, permissions: ["careers.view"] },
+  { key: "partnerships", label: "Partnerships & BD", icon: BriefcaseBusiness, permissions: ["partnerships.view"] },
   { key: "wallets", label: "Wallets", icon: Wallet, permissions: ["wallets.view"] },
   { key: "transactions", label: "Transactions", icon: Activity, permissions: ["transactions.view"] },
   { key: "trading", label: "Trading", icon: CandlestickChart, permissions: ["trade.manage"] },
