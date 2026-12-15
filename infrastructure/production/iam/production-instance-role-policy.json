@@ -2,14 +2,35 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "ReadProductionParametersOnly",
-      "Effect": "Allow",
+      "Sid": "DenyCustodyParameterReads",
+      "Effect": "Deny",
       "Action": [
         "ssm:GetParameter",
         "ssm:GetParameters",
         "ssm:GetParametersByPath"
       ],
+      "Resource": [
+        "arn:aws:ssm:us-east-1:552466033756:parameter/exaearn/production/custody",
+        "arn:aws:ssm:us-east-1:552466033756:parameter/exaearn/production/custody/*"
+      ]
+    },
+    {
+      "Sid": "ReadProductionParametersOnly",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetParameter",
+        "ssm:GetParameters"
+      ],
       "Resource": "arn:aws:ssm:us-east-1:552466033756:parameter/exaearn/production/app/*"
+    },
+    {
+      "Sid": "ReadProductionParameterPath",
+      "Effect": "Allow",
+      "Action": ["ssm:GetParametersByPath"],
+      "Resource": [
+        "arn:aws:ssm:us-east-1:552466033756:parameter/exaearn/production/app",
+        "arn:aws:ssm:us-east-1:552466033756:parameter/exaearn/production/app/*"
+      ]
     },
     {
       "Sid": "DecryptProductionParameters",

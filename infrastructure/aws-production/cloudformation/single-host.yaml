@@ -207,6 +207,22 @@ Resources:
             Action:
               - secretsmanager:GetSecretValue
             Resource: !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:exaearn/production/cloudflare/origin-*'
+          - Sid: DenyCustodyParameterReads
+            Effect: Deny
+            Action:
+              - ssm:GetParameter
+              - ssm:GetParameters
+              - ssm:GetParametersByPath
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/exaearn/production/custody'
+              - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/exaearn/production/custody/*'
+          - Sid: ReadProductionParameterPath
+            Effect: Allow
+            Action:
+              - ssm:GetParametersByPath
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/exaearn/production/app'
+              - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/exaearn/production/app/*'
           - Sid: PublishHostMetrics
             Effect: Allow
             Action:
