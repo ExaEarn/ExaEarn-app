@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Models\Admin;
 use App\Models\LegalDocument;
 use App\Models\LegalDocumentVersion;
+use App\Models\User;
 use App\Models\UserLegalConsent;
 use App\Services\AdminAuditService;
 use App\Services\LegalDocumentService;
@@ -44,7 +45,9 @@ class LegalDocumentController extends Controller
 
     public function requiredForLogin(Request $request): JsonResponse
     {
-        return response()->json(['data' => $this->legal->requiredForLogin($request->user(), strtoupper((string) ($request->user()->residence_country ?: 'GLOBAL')))]);
+        $user = $request->user();
+        abort_unless($user instanceof User, 403, 'User account required.');
+        return response()->json(['data' => $this->legal->requiredForLogin($user, strtoupper((string) ($user->residence_country ?: 'GLOBAL')))]);
     }
 
     public function accept(Request $request): JsonResponse
@@ -54,12 +57,15 @@ class LegalDocumentController extends Controller
             'versions' => ['required', 'array', 'min:1', 'max:30'],
             'versions.*' => ['required', 'integer', 'distinct', 'exists:legal_document_versions,id'],
         ]);
-        $required = $this->legal->requiredForLogin($request->user(), strtoupper((string) ($request->user()->residence_country ?: 'GLOBAL')));
+        $user = $request->user();
+        abort_unless($user instanceof User, 403, 'User account required.');
+        $region = strtoupper((string) ($user->residence_country ?: 'GLOBAL'));
+        $required = $this->legal->requiredForLogin($user, $region);
         $requiredIds = collect($required)->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
         $acceptedIds = collect($data['versions'])->map(fn ($id) => (int) $id)->sort()->values()->all();
         abort_unless($requiredIds !== [] && $requiredIds === $acceptedIds, 409, 'The required legal document set changed. Reload and review the current versions.');
         $versions = LegalDocumentVersion::query()->with('document')->whereIn('id', $requiredIds)->where('status', 'PUBLISHED')->get();
-        $this->legal->recordAcceptances($request->user(), $versions->all(), strtoupper((string) ($request->user()->residence_country ?: 'GLOBAL')), 'login', $request->ip(), $request->userAgent());
+        $this->legal->recordAcceptances($user, $versions->all(), $region, 'login', $request->ip(), $request->userAgent());
         return response()->json(['message' => 'Current required document versions have been recorded.']);
     }
 
