@@ -83,7 +83,7 @@ function Heading({ eyebrow, title, copy, action }: { eyebrow: string; title: str
 export default function PublicAffiliatePage({ appUrl }: PublicAffiliatePageProps) {
   const [revenue, setRevenue] = useState("");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-  const authUrl = appUrl("/login?returnTo=/referral&mode=affiliate");
+  const authUrl = appUrl(`/login?${new URLSearchParams({ returnTo: "/referral", mode: "affiliate" }).toString()}`);
   const dashboardUrl = appUrl("/referral");
 
   const estimate = useMemo(() => {

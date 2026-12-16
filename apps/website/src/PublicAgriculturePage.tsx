@@ -171,7 +171,7 @@ export default function PublicAgriculturePage({ apiBaseUrl, appUrl, routePath }:
     setSelected(null);
   }
 
-  const authUrl = appUrl("/login?returnTo=/agriculture&mode=agritech");
+  const authUrl = appUrl(`/login?${new URLSearchParams({ returnTo: "/agriculture" }).toString()}`);
   const dashboardUrl = appUrl("/agriculture");
 
   if (selected) {
@@ -179,7 +179,7 @@ export default function PublicAgriculturePage({ apiBaseUrl, appUrl, routePath }:
     const totalShares = Number(share?.total_shares || 0);
     const availableShares = Number(share?.shares_available || 0);
     const funded = totalShares > 0 ? Math.max(0, Math.min(100, ((totalShares - availableShares) / totalShares) * 100)) : 0;
-    const participateUrl = appUrl(`/login?returnTo=/agriculture/${selected.id}&projectId=${selected.id}&mode=agritech`);
+    const participateUrl = appUrl(`/login?${new URLSearchParams({ returnTo: "/agriculture/project", projectId: String(selected.id), mode: "agritech" }).toString()}`);
     return (
       <div className="agri-public">
         <section className="agri-detail">

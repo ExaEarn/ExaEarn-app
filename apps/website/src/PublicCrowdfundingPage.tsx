@@ -173,14 +173,16 @@ export default function PublicCrowdfundingPage({ apiBaseUrl, appUrl, routePath }
     setSelected(null);
   }
 
-  const authUrl = appUrl("/login?returnTo=/crowdfunding&mode=crowdfunding");
-  const dashboardUrl = appUrl("/crowdfunding");
+  const authParams = new URLSearchParams({ returnTo: "/crowdfunding", mode: "crowdfunding" });
+  const authUrl = appUrl(`/login?${authParams.toString()}`);
+  const dashboardUrl = authUrl;
 
   if (selected) {
     const goal = Number(selected.funding_goal || 0);
     const raised = Number(selected.raised_amount || 0);
     const progress = goal > 0 ? Math.max(0, Math.min(100, (raised / goal) * 100)) : 0;
-    const supportUrl = appUrl(`/login?returnTo=/crowdfunding&campaignId=${encodeURIComponent(selected.public_id)}&mode=crowdfunding`);
+    const supportParams = new URLSearchParams({ returnTo: "/crowdfunding/support", campaignId: selected.public_id, mode: "crowdfunding" });
+    const supportUrl = appUrl(`/login?${supportParams.toString()}`);
     return (
       <div className="crowd-public">
         <section className="crowd-detail">
@@ -297,7 +299,7 @@ export default function PublicCrowdfundingPage({ apiBaseUrl, appUrl, routePath }
 
       <section className="crowd-section" id="start">
         <div className="crowd-container crowd-start-grid">
-          <div><div className="crowd-section-heading"><div><span>START A CAMPAIGN</span><h2>Turn Your Vision Into Reality</h2><p>Present a project, define funding terms and submit supporting documents for required review.</p></div></div><a className="crowd-button crowd-button--gold" href={appUrl("/login?returnTo=/crowdfunding&mode=create")} >Start Your Campaign <ArrowRight size={16} /></a></div>
+          <div><div className="crowd-section-heading"><div><span>START A CAMPAIGN</span><h2>Turn Your Vision Into Reality</h2><p>Present a project, define funding terms and submit supporting documents for required review.</p></div></div><a className="crowd-button crowd-button--gold" href={appUrl(`/login?${new URLSearchParams({ returnTo: "/crowdfunding/create" })}`)} >Start Your Campaign <ArrowRight size={16} /></a></div>
           <div className="crowd-dashboard-preview"><div><span>Campaign overview</span><small>DEMONSTRATION</small></div><div className="crowd-dashboard-metrics"><span><strong>—</strong><small>Raised</small></span><span><strong>—</strong><small>Supporters</small></span><span><strong>—</strong><small>Progress</small></span></div><div className="crowd-dashboard-line" /></div>
         </div>
       </section>
@@ -322,7 +324,7 @@ export default function PublicCrowdfundingPage({ apiBaseUrl, appUrl, routePath }
         <div className="crowd-container crowd-faq-grid"><div className="crowd-section-heading"><div><span>FAQ</span><h2>Frequently Asked Questions</h2></div></div><div className="crowd-faq-list">{faqs.map(([question, answer], index) => <article className={openFaq === index ? "is-open" : ""} key={question}><button type="button" aria-expanded={openFaq === index} onClick={() => setOpenFaq(openFaq === index ? null : index)}><span>{question}</span>{openFaq === index ? <X size={15} /> : <ShieldCheck size={15} />}</button>{openFaq === index && <p>{answer}</p>}</article>)}</div></div>
       </section>
 
-      <section className="crowd-final"><div className="crowd-container crowd-final-inner"><div><span>EXAEARN CROWDFUNDING</span><h2>Turn Ideas Into Meaningful Progress</h2><p>Discover approved projects or submit a campaign for responsible review.</p></div><div><a className="crowd-button crowd-button--gold" href="#projects">Discover Projects <ArrowRight size={16} /></a><a className="crowd-button crowd-button--outline" href={appUrl("/register?returnTo=/crowdfunding")}>Create an Account</a></div></div></section>
+      <section className="crowd-final"><div className="crowd-container crowd-final-inner"><div><span>EXAEARN CROWDFUNDING</span><h2>Turn Ideas Into Meaningful Progress</h2><p>Discover approved projects or submit a campaign for responsible review.</p></div><div><a className="crowd-button crowd-button--gold" href="#projects">Discover Projects <ArrowRight size={16} /></a><a className="crowd-button crowd-button--outline" href={appUrl(`/register?${new URLSearchParams({ returnTo: "/crowdfunding" })}`)}>Create an Account</a></div></div></section>
     </div>
   );
 }

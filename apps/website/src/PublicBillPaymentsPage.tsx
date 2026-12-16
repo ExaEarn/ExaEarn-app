@@ -89,7 +89,7 @@ function statusMessage(category?: PublicCategory) {
 function webAppBase() {
   const configured = String(import.meta.env.VITE_WEB_APP_URL || "").trim();
   if (configured && (import.meta.env.DEV || !isLoopbackUrl(configured))) return configured.replace(/\/+$/, "");
-  return import.meta.env.DEV ? "http://127.0.0.1:5173" : "/app";
+  return import.meta.env.DEV ? "http://127.0.0.1:5173" : "https://app.exaearn.com";
 }
 
 function signInUrl(selection: { category: string; provider?: string; product?: string; amount?: string; currency: string; country: string }) {
