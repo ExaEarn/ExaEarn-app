@@ -155,6 +155,15 @@ Set the repository variables `AWS_PRODUCTION_INSTANCE_ID`,
 `AWS_PRODUCTION_POSTGRES_IMAGE`, `AWS_PRODUCTION_REDIS_IMAGE`, and
 `AWS_PRODUCTION_NGINX_IMAGE`. The three service image values must be reviewed,
 scanned, and pinned by SHA-256 digest.
+
+The PostgreSQL candidate image is defined in `Dockerfile.postgres`. Its PR
+security workflow rebuilds the upstream `gosu` binary with a pinned Go 1.27.5
+toolchain and scans the ARM64 image for HIGH and CRITICAL findings. The workflow
+does not publish an image or change production settings. Keep the existing
+production digest until a candidate has passed that scan, been published
+through the authorized process, and its immutable digest has been approved for
+`AWS_PRODUCTION_POSTGRES_IMAGE`.
+
 Keep the environment variable `DEPLOY_PRODUCTION` unset or `false` until a
 separate production approval authorizes deployment. The protected host must
 have reviewed Cloudflare proxy ranges (set `TRUSTED_PROXIES` in the approved SSM
