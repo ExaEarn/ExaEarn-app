@@ -78,6 +78,7 @@ function AuthProvider({ children }) {
   const [authError, setAuthError] = useState("");
   const [authReady, setAuthReady] = useState(false);
   const [supportWidgetHidden, setSupportWidgetHidden] = useState(true);
+  const [pendingLegalSession, setPendingLegalSession] = useState(null);
 
   const apiBaseUrl = getApiBaseUrl();
   const demoAuthEnabled = isDemoAuthEnabled();
@@ -184,7 +185,21 @@ function AuthProvider({ children }) {
       const payload = await request("/api/user", { method: "GET" });
       const nextUser = payload.user ?? payload.data?.user ?? null;
       if (nextUser) {
-        setUser(nextUser);
+        let requiredDocuments = [];
+        try {
+          const legal = await request("/api/v1/legal/acceptance-required", { method: "GET" });
+          requiredDocuments = Array.isArray(legal.data) ? legal.data : [];
+        } catch {
+          // Keep access available if the legal acceptance service is temporarily unavailable;
+          // legal acceptance is checked again at the next successful sign-in.
+        }
+        if (requiredDocuments.length) {
+          setPendingLegalSession({ user: nextUser, token, documents: requiredDocuments });
+          setUser(null);
+        } else {
+          setPendingLegalSession(null);
+          setUser(nextUser);
+        }
       }
     } catch (error) {
       if (error?.status === 401 || error?.status === 403) {
@@ -239,6 +254,14 @@ function AuthProvider({ children }) {
           return { success: false };
         }
 
+        const legalDocuments = Array.isArray(payload.legal_acceptance_required) ? payload.legal_acceptance_required : [];
+        if (legalDocuments.length) {
+          setPendingLegalSession({ user: payload.user ?? payload.data?.user ?? null, token: payload.token || "", documents: legalDocuments });
+          setUser(null);
+          setAuthReady(true);
+          return { success: false, requiresLegalAcceptance: true, legalDocuments };
+        }
+
         if (payload.user || payload.data?.user) {
           setUser(payload.user ?? payload.data.user);
         } else {
@@ -268,6 +291,35 @@ function AuthProvider({ children }) {
     },
     [apiBaseUrl, demoAuthEnabled, fetchMe, localApiPreview, request]
   );
+
+  const acceptLegalDocuments = useCallback(async () => {
+    if (!pendingLegalSession?.documents?.length) return { success: false, message: "There are no pending legal documents." };
+    setAuthError("");
+    setAuthLoading(true);
+    try {
+      const payload = await request("/api/v1/legal/accept", {
+        method: "POST",
+        headers: pendingLegalSession.token ? { Authorization: `Bearer ${pendingLegalSession.token}` } : {},
+        body: JSON.stringify({ accept: true, versions: pendingLegalSession.documents.map((document) => document.id) }),
+      });
+      if (payload.success === false) throw new Error(payload.message || "Unable to record legal acceptance.");
+      setUser(pendingLegalSession.user);
+      setToken(pendingLegalSession.token);
+      setPendingLegalSession(null);
+      setAuthReady(true);
+      return { success: true };
+    } catch (error) {
+      setAuthError(error.message || "Unable to record legal acceptance.");
+      return { success: false, message: error.message || "Unable to record legal acceptance." };
+    } finally {
+      setAuthLoading(false);
+    }
+  }, [pendingLegalSession, request]);
+
+  const requiredLegalForRegistration = useCallback(async (region = "GLOBAL") => {
+    const payload = await request(`/api/v1/public/legal/required-for-registration?region=${encodeURIComponent(region)}`, { method: "GET" });
+    return Array.isArray(payload.data) ? payload.data : [];
+  }, [request]);
 
   const checkAccountAvailability = useCallback(
     async ({ name, email, password, passwordConfirmation, referralCode, validateCredentials = false }) => {
@@ -329,7 +381,7 @@ function AuthProvider({ children }) {
   );
 
   const register = useCallback(
-    async ({ name, email, password, passwordConfirmation, referralCode, dashboardPreferences }) => {
+    async ({ name, email, country, password, passwordConfirmation, referralCode, dashboardPreferences, legalAcceptances, legalConsent }) => {
       setAuthError("");
       setAuthLoading(true);
       try {
@@ -355,10 +407,13 @@ function AuthProvider({ children }) {
           body: JSON.stringify({
             name,
             email,
+            country: country || undefined,
             password,
             password_confirmation: passwordConfirmation,
             referral_code: referralCode || undefined,
             dashboard_preferences: dashboardPreferences || undefined,
+            legal_consent: legalConsent || undefined,
+            legal_acceptances: legalAcceptances?.length ? legalAcceptances : undefined,
           }),
           timeoutMs: localApiPreview ? 30000 : 45000,
         });
@@ -394,7 +449,7 @@ function AuthProvider({ children }) {
         }
 
         setAuthError(error.message || "Registration failed.");
-        return { success: false };
+        return { success: false, requiredDocuments: error.payload?.data?.required_documents ?? [] };
       } finally {
         setAuthLoading(false);
       }
@@ -471,6 +526,7 @@ function AuthProvider({ children }) {
     } finally {
       setUser(null);
       setToken("");
+      setPendingLegalSession(null);
       setAuthReady(true);
     }
   }, [request]);
@@ -483,6 +539,7 @@ function AuthProvider({ children }) {
       setToken,
       setAuthReady,
       authReady,
+      pendingLegalDocuments: pendingLegalSession?.documents ?? [],
       authLoading,
       authError,
       apiBaseUrl,
@@ -491,6 +548,8 @@ function AuthProvider({ children }) {
       login,
       checkAccountAvailability,
       register,
+      acceptLegalDocuments,
+      requiredLegalForRegistration,
       forgotPassword,
       resetPassword,
       logout,
@@ -504,6 +563,7 @@ function AuthProvider({ children }) {
       user,
       token,
       authReady,
+      pendingLegalSession,
       authLoading,
       authError,
       apiBaseUrl,
@@ -512,6 +572,8 @@ function AuthProvider({ children }) {
       login,
       checkAccountAvailability,
       register,
+      acceptLegalDocuments,
+      requiredLegalForRegistration,
       forgotPassword,
       resetPassword,
       logout,

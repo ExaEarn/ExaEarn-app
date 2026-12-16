@@ -6,6 +6,16 @@ import { languages, localizedPath, publicPages, siteOrigin } from "./site-config
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const outputDirectory = resolve(root, "dist");
 const baseHtml = readFileSync(resolve(outputDirectory, "index.html"), "utf8");
+const legalPageTitles = Object.fromEntries([
+  ["/legal", "Legal Centre"], ["/terms", "Terms of Service"], ["/privacy", "Privacy Notice"],
+  ["/risk-disclosure", "Risk Disclosure"], ["/trading-rules", "Trading Rules"], ["/acceptable-use", "Acceptable Use Policy"],
+  ["/legal/aml-kyc", "AML & Identity Verification"], ["/legal/fees", "Fees & Charges"], ["/legal/custody", "Custody & Asset Safeguards"],
+  ["/legal/withdrawals", "Withdrawals Policy"], ["/legal/p2p-disputes", "P2P Trading & Disputes"],
+  ["/legal/exapay", "ExaPay Service Terms"], ["/legal/exacard", "ExaCard Service Terms"],
+  ["/legal/token-creation", "Token Creation & Distribution"], ["/legal/rewards", "Rewards & Earn Disclosure"],
+  ["/legal/ai-tools", "AI Tools Disclosure"], ["/legal/third-party-providers", "Third-Party Providers"],
+  ["/legal/complaints", "Complaints Procedure"],
+]);
 
 function escapeAttribute(value) {
   return String(value).replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -24,7 +34,9 @@ function pageHtml(language, page) {
     if (typeof value !== "string" || !value.trim()) throw new Error(`Missing ${language} SEO message: ${key}`);
     return value;
   };
-  const title = page.path === "/p2p"
+  const title = legalPageTitles[page.path]
+    ? `${legalPageTitles[page.path]} | ExaEarn`
+    : page.path === "/p2p"
     ? "ExaEarn P2P — Buy and Sell Crypto"
     : page.path === "/gaming"
       ? "ExaEarn Web3 Gaming — Discover Blockchain Games & Digital Assets"
@@ -67,7 +79,9 @@ function pageHtml(language, page) {
                     : page.path === "/exalaunch"
                       ? "ExaLaunch | ExaEarn"
                     : page.path === "/" ? translate(page.title) : `${translate(page.title)} | ExaEarn`;
-  const description = page.path === "/p2p"
+  const description = legalPageTitles[page.path]
+    ? `Review ExaEarn's ${legalPageTitles[page.path].toLowerCase()} review draft, version, status and effective-date information. This content requires qualified legal approval before publication.`
+    : page.path === "/p2p"
     ? "Compare live peer-to-peer cryptocurrency advertisements from eligible ExaEarn merchants using available local payment methods."
     : page.path === "/gaming"
       ? "Explore ExaEarn Web3 Gaming status, gaming assets, rewards and authenticated gaming access."

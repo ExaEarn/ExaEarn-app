@@ -41,6 +41,7 @@ import AboutPage from "./AboutPage";
 import CareersPage from "./CareersPage";
 import PartnershipsPage from "./PartnershipsPage";
 import RoadmapPage from "./RoadmapPage";
+import LegalCentrePage from "./LegalCentrePage";
 import { SiteHelpCenter, SiteSupportWidget } from "./SupportExperience";
 import LanguageSelector from "./components/LanguageSelector";
 import { completeLanguages, getIntlLocale, initializeI18n, i18n, localizedPath, localeFromPath, normalizeLanguage, routeFromPath, tx } from "./i18n";
@@ -122,6 +123,15 @@ function siteHref(path: string) {
   const locale = normalizeLanguage(i18n.resolvedLanguage) || "en";
   return localizedPath(locale, path);
 }
+
+const legalRouteSlugs: Record<string, string> = {
+  "/legal": "overview", "/terms": "terms", "/privacy": "privacy", "/risk": "risk-disclosure",
+  "/risk-disclosure": "risk-disclosure", "/trading-rules": "trading-rules", "/acceptable-use": "acceptable-use",
+  "/legal/aml-kyc": "aml-kyc", "/legal/fees": "fees", "/legal/custody": "custody",
+  "/legal/withdrawals": "withdrawals", "/legal/p2p-disputes": "p2p-disputes", "/legal/exapay": "exapay",
+  "/legal/exacard": "exacard", "/legal/token-creation": "token-creation", "/legal/rewards": "rewards",
+  "/legal/ai-tools": "ai-tools", "/legal/third-party-providers": "third-party-providers", "/legal/complaints": "complaints",
+};
 
 function resolveStoreUrl(value: string | undefined, expectedHost: string): string | undefined {
   try {
@@ -1238,7 +1248,7 @@ const footerGroups: Record<string, string[][]> = {
   Developers: [["API",DEVELOPERS],["Documentation",DEVELOPERS],["SDK",DEVELOPERS],["System Status","/status"]],
   Support: [["Help Center","/support"],["Fees","/fees"],["Announcements","/roadmap"],["Contact","/support"],["FAQ","/#faq"]],
   Company: [["About","/about"],["Careers","/careers"],["Partners","/partners"],["Roadmap","/roadmap"]],
-  Legal: [["Terms","/terms"],["Privacy","/privacy"],["Risk Disclosure","/risk"],["AML/KYC","/legal"],["Security","/security"]],
+  Legal: [["Terms","/terms"],["Privacy","/privacy"],["Risk Disclosure","/risk-disclosure"],["Trading Rules","/trading-rules"],["Acceptable Use","/acceptable-use"],["AML/KYC","/legal/aml-kyc"],["Security","/security"]],
 };
 function Footer() { return <footer><div className="footer-main"><div className="footer-intro"><Logo/><p>{tx("A digital-asset exchange and financial platform for markets, money and more.")}</p><div className="social-row" aria-label={tx("ExaEarn social profiles")}>{socialProfiles.map(profile => profile.href ? <a key={profile.name} href={profile.href} rel="noreferrer" target="_blank" aria-label={tx("ExaEarn on {{name}}", { name: profile.name })} title={profile.name}><img src={profile.image} alt=""/></a> : <span key={profile.name} aria-label={tx("{{name}} profile link not configured", { name: profile.name })} title={tx("{{name}} profile link not configured", { name: profile.name })}><img src={profile.image} alt=""/></span>)}</div></div><div className="footer-groups">{Object.entries(footerGroups).map(([group,links]) => <div key={group}><strong>{tx(group)}</strong>{links.map(([label,href]) => <a key={label} href={siteHref(href)}>{tx(label)}</a>)}</div>)}</div></div><div className="footer-bottom"><span>© {new Intl.DateTimeFormat(getIntlLocale(), { year: "numeric" }).format(new Date())}{" "}{tx("ExaEarn. Product availability varies by jurisdiction.")}</span><span>{tx("Digital assets involve risk.")}</span></div></footer>; }
 
@@ -1430,8 +1440,6 @@ function InfoPage({ kind }: { kind: string }) {
     fees: ["Fees", "Server-calculated commercial terms.", ["Trading fees depend on product and tier", "Provider fees may apply", "Quotes show applicable charges", "Final fees appear before confirmation"]],
     risk: ["Risk disclosure", "Understand the products you use.", ["Digital assets can lose value", "Futures can liquidate positions", "Earn returns are not guaranteed", "Provider and jurisdiction risk can affect availability"]],
     legal: ["Legal and compliance", "Product access follows applicable policy.", ["KYC and identity controls", "Jurisdiction eligibility", "AML monitoring", "Product-specific disclosures"]],
-    terms: ["Terms", "Rules governing ExaEarn access.", ["Account responsibilities", "Product eligibility", "Prohibited activity", "Service availability"]],
-    privacy: ["Privacy", "How account information is handled.", ["Data minimization", "Security controls", "Service providers", "User rights"]],
     support: ["Support", "Search verified guidance across ExaEarn products and services.", ["Published help articles", "Account protection and scam awareness", "Account-specific support tickets in the Web App"]],
     about: ["About ExaEarn", "A digital-asset exchange built around markets, money and useful products.", ["Retail exchange", "Financial products", "Institutional infrastructure", "Developer platform"]],
   };
@@ -1457,7 +1465,7 @@ function StandardShell({ children }: { children: ReactNode }) { return <><Header
 
 function setPageMetadata(path: string) {
   const language = normalizeLanguage(i18n.resolvedLanguage) || "en";
-  const metadataPath = path.startsWith("/markets/")
+  const metadataPath = path === "/risk" ? "/risk-disclosure" : path.startsWith("/markets/")
     ? "/markets"
     : path.startsWith("/earn/")
       ? "/earn"
@@ -1467,7 +1475,9 @@ function setPageMetadata(path: string) {
           ? "/exapay"
           : path;
   const page = siteMetadata.pages.find((entry) => entry.path === metadataPath);
-  const title = path === "/p2p"
+  const title = legalRouteSlugs[metadataPath] && page
+    ? page.title
+    : path === "/p2p"
     ? "ExaEarn P2P — Buy and Sell Crypto"
     : path === "/gaming" || path === "/games"
       ? "ExaEarn Web3 Gaming — Discover Blockchain Games & Digital Assets"
@@ -1503,7 +1513,9 @@ function setPageMetadata(path: string) {
             ? page.path === "/" ? tx(page.title) : `${tx(page.title)} | ExaEarn`
             : `${tx("Page not found.")} | ExaEarn`;
   document.title = title;
-  const description = path === "/p2p"
+  const description = legalRouteSlugs[metadataPath] && page
+    ? page.description
+    : path === "/p2p"
     ? "Compare live peer-to-peer cryptocurrency advertisements from eligible ExaEarn merchants using available local payment methods."
     : path === "/gaming" || path === "/games"
       ? "Explore ExaEarn Web3 Gaming status, gaming assets, rewards and authenticated gaming access."
@@ -1553,14 +1565,14 @@ function setPageMetadata(path: string) {
       sameAs: socialProfiles.flatMap((profile) => profile.href ? [profile.href] : []),
     });
   }
-  const canonical = `${SITE_ORIGIN}${localizedPath(language, path) || "/"}`;
+  const canonical = `${SITE_ORIGIN}${localizedPath(language, metadataPath) || "/"}`;
   document.querySelector('link[rel="canonical"]')?.setAttribute("href", canonical);
   for (const link of document.head.querySelectorAll('link[rel="alternate"][hreflang]')) link.remove();
   for (const supported of completeLanguages) {
     const alternate = document.createElement("link");
     alternate.rel = "alternate";
     alternate.hreflang = supported.code;
-    alternate.href = `${SITE_ORIGIN}${localizedPath(supported.code, path) || "/"}`;
+    alternate.href = `${SITE_ORIGIN}${localizedPath(supported.code, metadataPath) || "/"}`;
     document.head.appendChild(alternate);
   }
   const defaultAlternate = document.createElement("link");
@@ -1609,6 +1621,7 @@ function App() {
   if (path === "/nft" || path.startsWith("/nft/")) return <PublicNFTPageRoute routePath={path}/>;
   if (path === "/gaming" || path === "/games") return <PublicGamingPageRoute />;
   if (path === "/products") return <ProductsPage/>;
+  if (legalRouteSlugs[path]) return <StandardShell><LegalCentrePage apiUrl={apiUrl} siteHref={siteHref} slug={legalRouteSlugs[path]}/></StandardShell>;
   if (path === "/roadmap") return <StandardShell><RoadmapPage siteHref={siteHref} appUrl={appUrl}/></StandardShell>;
   if (path === "/institutional") return <InstitutionalPage/>;
   if (path === "/developers") return <DeveloperPage/>;
@@ -1617,7 +1630,7 @@ function App() {
   if (path === "/mobile") return <MobileDownloadPage/>;
   if (productPages[path]) return <ProductPage data={productPages[path]}/>;
   if (path === "/support" || path.startsWith("/support/articles/")) return <StandardShell><SiteHelpCenter/></StandardShell>;
-  if (["/security","/status","/fees","/risk","/legal","/terms","/privacy"].includes(path)) return <InfoPage kind={path.slice(1)}/>;
+  if (["/security","/status","/fees"].includes(path)) return <InfoPage kind={path.slice(1)}/>;
   return <StandardShell><section className="page-hero"><span>404</span><h1>{tx("Page not found.")}</h1><p>{tx("The page may have moved as ExaEarn's public website was reorganized.")}</p><a className="button button-primary" href={siteHref("/")}>{tx("Return home")}</a></section></StandardShell>;
 }
 

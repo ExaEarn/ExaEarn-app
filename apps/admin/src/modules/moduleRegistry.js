@@ -11,6 +11,7 @@ import { ExaLaunchAdminPage } from "../pages/ExaLaunchAdminPage";
 import { MobileAppWaitlistPage } from "../pages/MobileAppWaitlistPage";
 import { CareersAdminPage } from "../pages/CareersAdminPage";
 import { PartnershipsAdminPage } from "../pages/PartnershipsAdminPage";
+import { LegalDocumentsAdminPage } from "../pages/LegalDocumentsAdminPage";
 
 export const routeRegistry = {
   "/admin": { key: "dashboard", element: DashboardPage },
@@ -20,6 +21,7 @@ export const routeRegistry = {
   "/admin/users": { key: "users", element: ModulePage },
   "/admin/careers": { key: "careers", element: CareersAdminPage },
   "/admin/partnerships": { key: "partnerships", element: PartnershipsAdminPage },
+  "/admin/legal": { key: "legal", element: LegalDocumentsAdminPage },
   "/admin/wallets": { key: "wallets", element: ModulePage },
   "/admin/transactions": { key: "transactions", element: ModulePage },
   "/admin/trading": { key: "trading", element: ModulePage },

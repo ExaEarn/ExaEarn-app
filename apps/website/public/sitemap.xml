@@ -55,11 +55,101 @@
       <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/careers" />
       <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/careers" />
   </url>
-    <url>
-      <loc>https://exaearn.com/partners</loc>
+  <url>
+    <loc>https://exaearn.com/partners</loc>
       <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/partners" />
       <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/partners" />
-    </url>
+  </url>
+  <url>
+    <loc>https://exaearn.com/legal</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/legal" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/legal" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/terms</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/terms" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/terms" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/privacy</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/privacy" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/privacy" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/risk-disclosure</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/risk-disclosure" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/risk-disclosure" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/trading-rules</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/trading-rules" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/trading-rules" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/acceptable-use</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/acceptable-use" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/acceptable-use" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/legal/aml-kyc</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/legal/aml-kyc" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/legal/aml-kyc" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/legal/fees</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/legal/fees" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/legal/fees" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/legal/custody</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/legal/custody" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/legal/custody" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/legal/withdrawals</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/legal/withdrawals" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/legal/withdrawals" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/legal/p2p-disputes</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/legal/p2p-disputes" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/legal/p2p-disputes" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/legal/exapay</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/legal/exapay" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/legal/exapay" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/legal/exacard</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/legal/exacard" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/legal/exacard" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/legal/token-creation</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/legal/token-creation" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/legal/token-creation" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/legal/rewards</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/legal/rewards" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/legal/rewards" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/legal/ai-tools</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/legal/ai-tools" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/legal/ai-tools" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/legal/third-party-providers</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/legal/third-party-providers" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/legal/third-party-providers" />
+  </url>
+  <url>
+    <loc>https://exaearn.com/legal/complaints</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/legal/complaints" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/legal/complaints" />
+  </url>
   <url>
     <loc>https://exaearn.com/buy-crypto</loc>
       <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/buy-crypto" />
