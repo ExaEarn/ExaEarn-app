@@ -1,0 +1,107 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: ExaEarn production PostgreSQL image repository and narrowly scoped image access policies.
+
+Resources:
+  PostgresImageRepository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: exaearn-production-postgres
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {
+            "rules": [
+              {
+                "rulePriority": 1,
+                "description": "Expire untagged images after 14 days",
+                "selection": {
+                  "tagStatus": "untagged",
+                  "countType": "sinceImagePushed",
+                  "countUnit": "days",
+                  "countNumber": 14
+                },
+                "action": {
+                  "type": "expire"
+                }
+              },
+              {
+                "rulePriority": 2,
+                "description": "Retain the 30 newest tagged images for rollback",
+                "selection": {
+                  "tagStatus": "tagged",
+                  "tagPatternList": ["*"],
+                  "countType": "imageCountMoreThan",
+                  "countNumber": 30
+                },
+                "action": {
+                  "type": "expire"
+                }
+              }
+            ]
+          }
+      Tags:
+        - Key: Environment
+          Value: production
+        - Key: Service
+          Value: postgres
+        - Key: ManagedBy
+          Value: cloudformation
+
+  GitHubPostgresImageAccess:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: ExaEarnProductionPostgresImagePublish
+      Roles:
+        - ExaEarnGitHubProductionDeployRole
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: PublishAndScanPostgresImage
+            Effect: Allow
+            Action:
+              - ecr:BatchCheckLayerAvailability
+              - ecr:BatchGetImage
+              - ecr:CompleteLayerUpload
+              - ecr:GetDownloadUrlForLayer
+              - ecr:InitiateLayerUpload
+              - ecr:PutImage
+              - ecr:UploadLayerPart
+            Resource: !GetAtt PostgresImageRepository.Arn
+
+  ProductionHostPostgresImageAccess:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: ExaEarnProductionPostgresImagePull
+      Roles:
+        - ExaEarnProductionInstanceRole
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: GetRegionalEcrAuthorizationToken
+            Effect: Allow
+            Action: ecr:GetAuthorizationToken
+            Resource: '*'
+            Condition:
+              StringEquals:
+                aws:RequestedRegion: !Ref AWS::Region
+          - Sid: PullPostgresImageOnly
+            Effect: Allow
+            Action:
+              - ecr:BatchCheckLayerAvailability
+              - ecr:BatchGetImage
+              - ecr:GetDownloadUrlForLayer
+            Resource: !GetAtt PostgresImageRepository.Arn
+
+Outputs:
+  PostgresEcrRepositoryArn:
+    Description: Repository ARN for PostgreSQL image publishing and pull access.
+    Value: !GetAtt PostgresImageRepository.Arn
+  PostgresEcrRepositoryUri:
+    Description: Repository URI for the production PostgreSQL image.
+    Value: !GetAtt PostgresImageRepository.RepositoryUri

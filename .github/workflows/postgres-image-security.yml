@@ -4,7 +4,9 @@ on:
   pull_request:
     paths:
       - .github/workflows/postgres-image-security.yml
+      - .github/workflows/aws-production-deploy.yml
       - infrastructure/aws-production/Dockerfile.postgres
+      - infrastructure/aws-production/cloudformation/postgres-ecr.yaml
       - infrastructure/aws-production/README.md
 
 permissions:

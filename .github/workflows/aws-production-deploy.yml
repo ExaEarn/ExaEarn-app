@@ -22,7 +22,7 @@ jobs:
       AWS_REGION: us-east-1
       INSTANCE_ID: ${{ vars.AWS_PRODUCTION_INSTANCE_ID }}
       BACKUP_BUCKET: ${{ vars.AWS_PRODUCTION_BACKUP_BUCKET }}
-      POSTGRES_IMAGE: ${{ vars.AWS_PRODUCTION_POSTGRES_IMAGE }}
+      POSTGRES_BASE_IMAGE: ${{ vars.AWS_PRODUCTION_POSTGRES_IMAGE }}
       REDIS_IMAGE: ${{ vars.AWS_PRODUCTION_REDIS_IMAGE }}
       NGINX_IMAGE: ${{ vars.AWS_PRODUCTION_NGINX_IMAGE }}
     steps:
@@ -77,17 +77,32 @@ jobs:
           tags: ${{ steps.ecr.outputs.registry }}/exaearn-production-blockchain:${{ github.sha }}
           provenance: false
 
+      - name: Build and publish patched PostgreSQL image
+        id: postgres
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/aws-production/Dockerfile.postgres
+          build-args: |
+            POSTGRES_BASE_IMAGE=${{ env.POSTGRES_BASE_IMAGE }}
+          push: true
+          platforms: linux/arm64
+          tags: ${{ steps.ecr.outputs.registry }}/exaearn-production-postgres:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          provenance: false
+
       - name: Validate immutable image digests
         env:
           API_DIGEST: ${{ steps.api.outputs.digest }}
           BLOCKCHAIN_DIGEST: ${{ steps.blockchain.outputs.digest }}
+          POSTGRES_DIGEST: ${{ steps.postgres.outputs.digest }}
         run: |
           [[ "$API_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
           [[ "$BLOCKCHAIN_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$POSTGRES_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
           [[ "$INSTANCE_ID" =~ ^i-[a-f0-9]{8,17}$ ]]
           [[ "$BACKUP_BUCKET" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]]
           image_pattern='^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$'
-          [[ "$POSTGRES_IMAGE" =~ $image_pattern ]]
+          [[ "$POSTGRES_BASE_IMAGE" =~ $image_pattern ]]
           [[ "$REDIS_IMAGE" =~ $image_pattern ]]
           [[ "$NGINX_IMAGE" =~ $image_pattern ]]
 
@@ -107,10 +122,10 @@ jobs:
           exit-code: '1'
           ignore-unfixed: 'false'
 
-      - name: Scan the pinned PostgreSQL image
+      - name: Scan the production PostgreSQL image
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
-          image-ref: ${{ env.POSTGRES_IMAGE }}
+          image-ref: ${{ steps.ecr.outputs.registry }}/exaearn-production-postgres@${{ steps.postgres.outputs.digest }}
           severity: HIGH,CRITICAL
           exit-code: '1'
           ignore-unfixed: 'false'
@@ -135,6 +150,7 @@ jobs:
         env:
           API_DIGEST: ${{ steps.ecr.outputs.registry }}/exaearn-production-api@${{ steps.api.outputs.digest }}
           BLOCKCHAIN_DIGEST: ${{ steps.ecr.outputs.registry }}/exaearn-production-blockchain@${{ steps.blockchain.outputs.digest }}
+          POSTGRES_IMAGE: ${{ steps.ecr.outputs.registry }}/exaearn-production-postgres@${{ steps.postgres.outputs.digest }}
           RELEASE_COMMIT: ${{ github.sha }}
         run: |
           command_id="$(aws ssm send-command \
