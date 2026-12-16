@@ -46,6 +46,38 @@ return [
             'report' => true,
         ],
 
+        'careers_quarantine' => [
+            'driver' => 'local',
+            'root' => storage_path('app/quarantine/careers'),
+            'serve' => false,
+            'throw' => true,
+            'report' => true,
+        ],
+        'partnerships_quarantine' => [
+            'driver' => env('PARTNERSHIPS_QUARANTINE_DRIVER', 's3'),
+            'key' => env('PARTNERSHIPS_AWS_ACCESS_KEY_ID'),
+            'secret' => env('PARTNERSHIPS_AWS_SECRET_ACCESS_KEY'),
+            'region' => env('PARTNERSHIPS_AWS_DEFAULT_REGION', env('AWS_DEFAULT_REGION', 'us-east-1')),
+            'bucket' => env('PARTNERSHIPS_QUARANTINE_BUCKET'),
+            'url' => env('PARTNERSHIPS_AWS_URL'),
+            'endpoint' => env('PARTNERSHIPS_AWS_ENDPOINT'),
+            'use_path_style_endpoint' => env('PARTNERSHIPS_AWS_USE_PATH_STYLE_ENDPOINT', false),
+            'throw' => true,
+            'visibility' => 'private',
+        ],
+        'partnerships_approved' => [
+            'driver' => env('PARTNERSHIPS_APPROVED_DRIVER', 's3'),
+            'key' => env('PARTNERSHIPS_APPROVED_AWS_ACCESS_KEY_ID'),
+            'secret' => env('PARTNERSHIPS_APPROVED_AWS_SECRET_ACCESS_KEY'),
+            'region' => env('PARTNERSHIPS_APPROVED_AWS_DEFAULT_REGION', env('AWS_DEFAULT_REGION', 'us-east-1')),
+            'bucket' => env('PARTNERSHIPS_APPROVED_BUCKET'),
+            'url' => env('PARTNERSHIPS_APPROVED_AWS_URL'),
+            'endpoint' => env('PARTNERSHIPS_APPROVED_AWS_ENDPOINT'),
+            'use_path_style_endpoint' => env('PARTNERSHIPS_APPROVED_AWS_USE_PATH_STYLE_ENDPOINT', false),
+            'throw' => true,
+            'visibility' => 'private',
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

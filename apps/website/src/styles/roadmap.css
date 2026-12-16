@@ -1,0 +1,95 @@
+.roadmap-page{--rm-navy:#07111f;--rm-deep:#050b13;--rm-panel:#0b1726;--rm-gold:#d8bb7c;--rm-gold-soft:#bda36b;--rm-slate:#8b9bb0;--rm-line:rgba(186,202,220,.14);--rm-copy:#aab5c4;background:var(--rm-deep);color:#f3f4f6;font-family:Montserrat,Arial,sans-serif;overflow:hidden}
+.roadmap-shell{width:min(1180px,calc(100% - 72px));margin-inline:auto}
+.roadmap-hero{position:relative;min-height:min(820px,calc(100svh - 72px));display:flex;align-items:center;background:#070e19;isolation:isolate;overflow:hidden}
+.roadmap-hero-image,.roadmap-hero-shade{position:absolute;inset:0;z-index:-1}
+.roadmap-hero-image{background-image:url('/roadmap-architecture.jpg');background-position:center 56%;background-size:cover;transform:scale(1.015);animation:roadmap-settle 1.4s cubic-bezier(.2,.7,.2,1) both}
+.roadmap-hero-shade{background:linear-gradient(90deg,rgba(4,9,17,.96) 0%,rgba(4,9,17,.88) 31%,rgba(4,9,17,.56) 57%,rgba(4,9,17,.14) 100%),linear-gradient(0deg,#050b13 0%,transparent 25%,rgba(5,11,19,.14) 78%,rgba(5,11,19,.38) 100%)}
+.roadmap-hero-content{position:relative;padding-top:35px;padding-bottom:76px}
+.roadmap-overline{display:inline-flex;align-items:center;gap:11px;color:#ddc58f;font-size:9px;font-weight:600;letter-spacing:.2em;text-transform:uppercase}
+.roadmap-overline i{display:inline-block;width:25px;height:1px;background:var(--rm-gold)}
+.roadmap-hero h1,.roadmap-final h2{font-family:'Red Hat Display',sans-serif;font-size:clamp(68px,8.3vw,120px);font-weight:500;line-height:.91;letter-spacing:-.065em;margin:32px 0 25px;max-width:820px}
+.roadmap-hero h1 em,.roadmap-page em{font-style:normal;color:transparent;background:linear-gradient(110deg,#f0dfb5 0%,#d5b875 52%,#f4ead2 100%);background-clip:text;-webkit-background-clip:text}
+.roadmap-hero-content>p{max-width:505px;margin:0;color:#c2cad5;font-size:14px;line-height:1.9}
+.roadmap-hero-actions{display:flex;align-items:center;gap:31px;margin-top:34px}
+.roadmap-button{min-height:48px;display:inline-flex;align-items:center;justify-content:center;gap:13px;padding:0 19px;font-size:10px;font-weight:700;letter-spacing:.025em;text-decoration:none;transition:transform .2s,background .2s,border-color .2s}
+.roadmap-button:hover{transform:translateY(-2px)}
+.roadmap-button-gold{background:linear-gradient(115deg,#e2ca91,#c8a95f);color:#10151d;border:1px solid #d5b875}
+.roadmap-button-text{padding-inline:0;color:#f2f1ec}
+.roadmap-button-text svg,.roadmap-ecosystem-links>a>svg{color:var(--rm-gold)}
+.roadmap-hero-caption{position:absolute;bottom:0;left:0;display:flex;align-items:center;gap:13px;color:#bec8d5;font-size:8px;letter-spacing:.16em}
+.roadmap-hero-caption span:first-child{color:var(--rm-gold)}
+.roadmap-hero-caption i{width:42px;height:1px;background:rgba(224,202,151,.66)}
+.roadmap-scroll-cue{position:absolute;right:max(36px,calc((100vw - 1180px)/2));bottom:42px;display:flex;align-items:center;gap:13px;color:#d0d6de;font-size:8px;letter-spacing:.16em;writing-mode:vertical-rl;text-decoration:none}
+.roadmap-scroll-cue svg{color:var(--rm-gold)}
+.roadmap-intro{min-height:360px;padding-block:100px;display:grid;grid-template-columns:.65fr 1.1fr 1fr;align-items:center;gap:52px}
+.roadmap-intro-mark{height:130px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;color:var(--rm-gold)}
+.roadmap-intro-mark span{font:600 35px 'Red Hat Display',sans-serif;letter-spacing:.16em}
+.roadmap-intro-mark i{width:56px;height:1px;background:var(--rm-gold-soft);margin:11px 0}
+.roadmap-intro-mark small{font-size:7px;letter-spacing:.17em;color:#8492a4}
+.roadmap-dark-overline{color:#b8a16c}
+.roadmap-intro h2,.roadmap-heading-row h2,.roadmap-ecosystem-heading h2{font:500 clamp(39px,4.7vw,64px)/1.02 'Red Hat Display',sans-serif;letter-spacing:-.05em;margin:17px 0 0}
+.roadmap-intro>p,.roadmap-heading-row>p,.roadmap-ecosystem-heading>p{margin:0;color:var(--rm-copy);font-size:11px;line-height:2}
+.roadmap-journey{padding:112px 0 95px;background:linear-gradient(180deg,#0a1422 0%,#091320 100%);border-block:1px solid rgba(211,224,240,.07)}
+.roadmap-heading-row{display:grid;grid-template-columns:1fr .65fr;align-items:end;gap:60px;margin-bottom:41px}
+.roadmap-heading-row h2{margin-top:17px}
+.roadmap-heading-row>p{max-width:370px;justify-self:end}
+.roadmap-filters{display:flex;flex-wrap:wrap;gap:8px;padding:17px 0 28px;border-top:1px solid var(--rm-line)}
+.roadmap-filters button{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 12px;border:1px solid rgba(190,205,222,.14);background:transparent;color:#a5b2c2;font:500 9px Montserrat,sans-serif;cursor:pointer;transition:color .18s,border-color .18s,background .18s}
+.roadmap-filters button:hover,.roadmap-filters button.is-active{color:#f0dfb5;border-color:rgba(216,187,124,.58);background:rgba(216,187,124,.06)}
+.roadmap-filters button svg{color:var(--rm-gold-soft)}
+.roadmap-timeline{position:relative}
+.roadmap-timeline:before{content:"";position:absolute;left:31px;top:24px;bottom:64px;width:1px;background:linear-gradient(180deg,rgba(216,187,124,.62),rgba(181,198,216,.12))}
+.roadmap-phase{position:relative;display:grid;grid-template-columns:64px minmax(0,1fr) 180px;gap:32px;min-height:370px;padding:56px 0 68px;border-bottom:1px solid var(--rm-line);opacity:0;transform:translateY(18px);transition:opacity .65s ease,transform .65s ease}
+.roadmap-phase[data-visible=true]{opacity:1;transform:translateY(0)}
+.roadmap-phase:first-child{padding-top:40px}
+.roadmap-phase-marker{position:relative;z-index:1;padding-top:8px}
+.roadmap-phase-marker span{width:63px;height:63px;display:grid;place-items:center;border:1px solid rgba(216,187,124,.63);border-radius:50%;background:#091320;color:#e5cc92;font:500 18px 'Red Hat Display',sans-serif;box-shadow:0 0 0 8px #0a1422}
+.roadmap-phase-marker i{position:absolute;left:31px;top:77px;height:calc(100% - 55px);width:1px;background:linear-gradient(rgba(216,187,124,.4),transparent)}
+.roadmap-phase-body{grid-column:2;grid-row:1;max-width:650px}
+.roadmap-phase-reverse .roadmap-phase-body{grid-column:3;justify-self:end}
+.roadmap-phase-meta{display:flex;align-items:center;gap:12px;color:#d7c18b;font-size:8px;letter-spacing:.14em;text-transform:uppercase}
+.roadmap-phase-meta b{font-weight:500;color:#728196;letter-spacing:.05em;border-left:1px solid var(--rm-line);padding-left:12px}
+.roadmap-phase-body h3{margin:18px 0 12px;font:500 clamp(31px,4vw,48px)/1.04 'Red Hat Display',sans-serif;letter-spacing:-.043em}
+.roadmap-phase-body h3:first-line{color:#aeb9c8}
+.roadmap-phase-intro{max-width:610px;margin:0 0 22px;color:#a2afbf;font-size:11px;line-height:1.85}
+.roadmap-milestones{border-top:1px solid var(--rm-line)}
+.roadmap-milestone{border-bottom:1px solid var(--rm-line)}
+.roadmap-milestone summary{min-height:57px;display:grid;grid-template-columns:32px 1fr 18px;gap:12px;align-items:center;cursor:pointer;list-style:none}
+.roadmap-milestone summary::-webkit-details-marker{display:none}
+.roadmap-milestone-index{color:#8f7c53;font:500 9px 'Red Hat Display',sans-serif}
+.roadmap-milestone summary strong{color:#e7eaf0;font-size:10px;font-weight:600;letter-spacing:.01em}
+.roadmap-milestone summary>i{position:relative;width:13px;height:13px}
+.roadmap-milestone summary>i:before,.roadmap-milestone summary>i:after{content:"";position:absolute;top:6px;left:1px;width:11px;height:1px;background:var(--rm-gold)}
+.roadmap-milestone summary>i:after{transform:rotate(90deg);transition:transform .2s}
+.roadmap-milestone[open] summary>i:after{transform:rotate(0)}
+.roadmap-milestone-detail{padding:0 24px 17px 44px}
+.roadmap-milestone-detail p{margin:0;color:#96a5b8;font-size:10px;line-height:1.85}
+.roadmap-milestone-links{display:flex;flex-wrap:wrap;gap:15px;margin-top:11px}
+.roadmap-milestone-links a{display:inline-flex;align-items:center;gap:5px;color:#dfc88f;font-size:9px}
+.roadmap-phase-aside{grid-column:3;grid-row:1;align-self:center;display:flex;flex-direction:column;align-items:flex-end;color:rgba(218,192,136,.2)}
+.roadmap-phase-reverse .roadmap-phase-aside{grid-column:2;grid-row:1;align-items:flex-start}
+.roadmap-phase-aside>span{font:500 clamp(72px,10vw,126px)/.8 'Red Hat Display',sans-serif;letter-spacing:-.08em}
+.roadmap-phase-aside>i{width:44px;height:1px;background:rgba(216,187,124,.45);margin:20px 0 13px}
+.roadmap-phase-aside small{color:#7d8999;font-size:7px;letter-spacing:.16em}
+.roadmap-disclosure{display:flex;align-items:flex-start;gap:10px;max-width:840px;margin:31px 0 0 96px;color:#7f8ea1;font-size:9px;line-height:1.8}
+.roadmap-disclosure svg{flex:none;color:var(--rm-gold-soft);margin-top:1px}
+.roadmap-ecosystem{display:grid;grid-template-columns:.85fr 1.15fr;gap:95px;padding-block:116px}
+.roadmap-ecosystem-heading h2{margin-top:18px}
+.roadmap-ecosystem-heading>p{max-width:335px;margin-top:20px}
+.roadmap-ecosystem-links{border-top:1px solid var(--rm-line)}
+.roadmap-ecosystem-links>a{min-height:88px;display:grid;grid-template-columns:42px 1fr 18px;align-items:center;gap:17px;border-bottom:1px solid var(--rm-line);text-decoration:none}
+.roadmap-ecosystem-links>a>span{width:37px;height:37px;display:grid;place-items:center;border:1px solid rgba(216,187,124,.33);color:var(--rm-gold)}
+.roadmap-ecosystem-links>a>div{display:grid;gap:6px}
+.roadmap-ecosystem-links>a strong{font-size:11px;font-weight:600;color:#e8eaf0}
+.roadmap-ecosystem-links>a small{font-size:9px;color:#8998aa}
+.roadmap-ecosystem-links>a:hover strong{color:#e3c987}
+.roadmap-final{position:relative;text-align:center;padding:81px 24px 94px;margin-bottom:70px;background:radial-gradient(ellipse at 50% 100%,rgba(50,73,101,.26),transparent 63%);border-block:1px solid rgba(216,187,124,.17)}
+.roadmap-final>.roadmap-overline{justify-content:center}
+.roadmap-final h2{font-size:clamp(52px,7vw,88px);margin:24px auto 17px}
+.roadmap-final>p{color:#a7b2c1;font-size:11px;line-height:1.8}
+.roadmap-final>div{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:25px}
+.roadmap-button-outline{border:1px solid rgba(216,187,124,.45);color:#ecd9aa}
+@keyframes roadmap-settle{from{opacity:.55;transform:scale(1.04)}to{opacity:1;transform:scale(1.015)}}
+@media(max-width:900px){.roadmap-intro{grid-template-columns:.5fr 1fr;gap:33px}.roadmap-intro>p{grid-column:2;max-width:550px}.roadmap-phase{grid-template-columns:58px minmax(0,1fr) 100px;gap:23px}.roadmap-phase-aside>span{font-size:75px}.roadmap-ecosystem{gap:52px}}
+@media(max-width:640px){.roadmap-shell{width:calc(100% - 38px)}.roadmap-hero{min-height:720px;min-height:calc(88svh - 60px);align-items:flex-end}.roadmap-hero-image{background-position:62% center}.roadmap-hero-shade{background:linear-gradient(0deg,rgba(4,9,17,.97),rgba(4,9,17,.8) 42%,rgba(4,9,17,.16) 100%),linear-gradient(90deg,rgba(4,9,17,.38),transparent)}.roadmap-hero-content{padding-top:90px;padding-bottom:99px}.roadmap-overline{font-size:8px}.roadmap-hero h1{font-size:clamp(54px,15vw,78px);margin:25px 0 16px}.roadmap-hero-content>p{max-width:400px;font-size:12px;line-height:1.8}.roadmap-hero-actions{align-items:flex-start;flex-direction:column;gap:13px;margin-top:25px}.roadmap-button{min-height:45px}.roadmap-button-text{min-height:32px}.roadmap-hero-caption{bottom:30px;font-size:7px;gap:9px}.roadmap-scroll-cue{display:none}.roadmap-intro{padding-block:69px;grid-template-columns:1fr;gap:24px;min-height:0}.roadmap-intro-mark{height:auto;flex-direction:row;align-items:center;gap:12px}.roadmap-intro-mark i{width:26px;margin:0}.roadmap-intro-mark span{font-size:24px}.roadmap-intro-mark small{font-size:6px}.roadmap-intro h2,.roadmap-heading-row h2,.roadmap-ecosystem-heading h2{font-size:43px}.roadmap-intro>p{grid-column:auto;line-height:1.9}.roadmap-journey{padding:73px 0 62px}.roadmap-heading-row{grid-template-columns:1fr;gap:17px;margin-bottom:25px}.roadmap-heading-row>p{justify-self:start}.roadmap-filters{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding-bottom:22px}.roadmap-filters button{min-height:39px;padding:0 8px;gap:6px;text-align:left}.roadmap-filters button span{font-size:8px;line-height:1.35}.roadmap-filters button:first-child{grid-column:1/-1}.roadmap-timeline:before{left:18px;top:19px;bottom:45px}.roadmap-phase,.roadmap-phase-reverse{grid-template-columns:39px minmax(0,1fr);gap:13px;min-height:0;padding:37px 0 40px}.roadmap-phase:first-child{padding-top:24px}.roadmap-phase-marker{padding-top:4px}.roadmap-phase-marker span{width:38px;height:38px;font-size:12px;box-shadow:0 0 0 5px #0a1422}.roadmap-phase-marker i{left:18px;top:48px;height:calc(100% - 28px)}.roadmap-phase-body,.roadmap-phase-reverse .roadmap-phase-body{grid-column:2;grid-row:1;justify-self:stretch}.roadmap-phase-aside,.roadmap-phase-reverse .roadmap-phase-aside{display:none}.roadmap-phase-meta{font-size:7px;gap:8px}.roadmap-phase-meta b{padding-left:8px}.roadmap-phase-body h3{font-size:34px;margin:14px 0 10px}.roadmap-phase-intro{font-size:10px;margin-bottom:17px}.roadmap-milestone summary{min-height:54px;grid-template-columns:24px 1fr 14px;gap:8px}.roadmap-milestone summary strong{font-size:9px;line-height:1.5}.roadmap-milestone-detail{padding-left:32px;padding-right:7px}.roadmap-milestone-detail p{font-size:9px}.roadmap-disclosure{margin:25px 0 0 0;font-size:8px}.roadmap-ecosystem{grid-template-columns:1fr;gap:28px;padding-block:75px}.roadmap-ecosystem-links>a{min-height:78px;grid-template-columns:37px 1fr 17px;gap:12px}.roadmap-ecosystem-links>a>span{width:33px;height:33px}.roadmap-ecosystem-links>a small{font-size:8px;line-height:1.5}.roadmap-final{padding:65px 10px 70px;margin-bottom:45px}.roadmap-final h2{font-size:56px}.roadmap-final>p{max-width:330px;margin-inline:auto;font-size:10px}.roadmap-final>div{align-items:stretch;flex-direction:column;max-width:300px;margin-inline:auto;margin-top:22px}.roadmap-final .roadmap-button{width:100%}}
+@media(prefers-reduced-motion:reduce){.roadmap-page *{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.roadmap-phase{opacity:1;transform:none}}

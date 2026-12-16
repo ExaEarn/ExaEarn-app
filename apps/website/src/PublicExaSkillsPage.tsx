@@ -200,11 +200,11 @@ export default function PublicExaSkillsPage({ apiBaseUrl, appUrl, routePath }: P
     setSelectedCourse(null);
   }
 
-  const authUrl = appUrl("/login?returnTo=/exaskills&mode=education");
+  const authUrl = appUrl(`/login?${new URLSearchParams({ returnTo: "/exaskills" }).toString()}`);
   const dashboardUrl = appUrl("/exaskills");
 
   if (selectedCourse) {
-    const courseAuthUrl = appUrl(`/login?returnTo=/exaskills/${selectedCourse.slug}&course=${encodeURIComponent(selectedCourse.slug)}&mode=education`);
+    const courseAuthUrl = appUrl(`/login?${new URLSearchParams({ returnTo: `/exaskills/${selectedCourse.slug}`, course: selectedCourse.slug, mode: "education" }).toString()}`);
     return (
       <div className="skills-public">
         <section className="skills-course-detail">
@@ -269,7 +269,7 @@ export default function PublicExaSkillsPage({ apiBaseUrl, appUrl, routePath }: P
             <p>Discover practical learning experiences, develop valuable digital skills and explore professional opportunities through the ExaEarn ecosystem.</p>
             <div className="skills-hero-actions">
               <a className="skills-button skills-button--gold" href="#courses">Explore Courses <ArrowRight size={16} /></a>
-              <a className="skills-button skills-button--outline" href={`${appUrl("/login?returnTo=/exaskills&mode=instructor")} `}>Become an Instructor</a>
+              <a className="skills-button skills-button--outline" href={appUrl(`/login?${new URLSearchParams({ returnTo: "/exaskills/instructor" }).toString()}`)}>Become an Instructor</a>
             </div>
             <label className="skills-search">
               <Search size={16} />
@@ -408,7 +408,7 @@ export default function PublicExaSkillsPage({ apiBaseUrl, appUrl, routePath }: P
       </section>
 
       <section className="skills-final">
-        <div className="skills-container skills-final-inner"><div><span>EXASKILLS</span><h2>Learning That Opens More Opportunities</h2><p>Build skills and connect learning progress to the ExaEarn ecosystem.</p></div><div><a className="skills-button skills-button--gold" href="#courses">Explore Courses <ArrowRight size={16} /></a><a className="skills-button skills-button--outline" href={appUrl("/register?returnTo=/exaskills")}>Create an Account</a></div></div>
+        <div className="skills-container skills-final-inner"><div><span>EXASKILLS</span><h2>Learning That Opens More Opportunities</h2><p>Build skills and connect learning progress to the ExaEarn ecosystem.</p></div><div><a className="skills-button skills-button--gold" href="#courses">Explore Courses <ArrowRight size={16} /></a><a className="skills-button skills-button--outline" href={appUrl(`/register?${new URLSearchParams({ returnTo: "/exaskills" })}`)}>Create an Account</a></div></div>
       </section>
     </div>
   );

@@ -262,7 +262,7 @@ export default function PublicExaAiPage({ apiBaseUrl, appUrl, siteHref, routePat
           <h1>{tx("Trade Smarter with ExaAI")}</h1>
           <p>{tx("Discover AI-powered strategies, automated execution and intelligent market insights through one unified trading ecosystem.")}</p>
           <div>
-            <a href={appUrl("/login?returnTo=/exaai")}>{tx("Start AI Trading")}<ArrowRight size={16}/></a>
+            <a href={appUrl(`/login?${new URLSearchParams({ returnTo: "/exaai" }).toString()}`)}>{tx("Start AI Trading")}<ArrowRight size={16}/></a>
             <button type="button" onClick={scrollToMarketplace}>{tx("Explore Strategies")}</button>
           </div>
         </div>

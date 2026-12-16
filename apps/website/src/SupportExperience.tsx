@@ -6,7 +6,10 @@ import { useTranslation } from "react-i18next";
 import { localizedPath, normalizeLanguage, routeFromPath } from "./i18n";
 import "./support.css";
 
-const webAppBase = String(import.meta.env.VITE_WEB_APP_URL || "").trim() || (import.meta.env.DEV ? "http://127.0.0.1:5173" : "/app");
+const configuredWebApp = String(import.meta.env.VITE_WEB_APP_URL || "").trim();
+const webAppBase = configuredWebApp && (import.meta.env.DEV || !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(configuredWebApp))
+  ? configuredWebApp.replace(/\/+$/, "")
+  : import.meta.env.DEV ? "http://127.0.0.1:5173" : "https://app.exaearn.com";
 
 export async function publicSupportRequest(path: string, options: RequestInit = {}) {
   const base = getApiBaseUrl();
@@ -115,7 +118,7 @@ export function SiteHelpCenter() {
           {loading ? [1,2,3].map((id) => <div key={id} className="site-help-skeleton"/>) : articles.map((article) => <button type="button" className="site-help-row" key={article.id} onClick={() => void open(article)}><BookOpen size={18}/><span><strong>{article.title}</strong><small>{article.category?.name || article.category || "Help article"}</small></span><ChevronRight size={17}/></button>)}
           {!loading && !articles.length && !error ? <p className="site-help-empty">No published articles match your search.</p> : null}
         </div>
-        <aside className="site-help-aside"><article><ShieldAlert size={19}/><h3>Protect your account</h3><p>ExaEarn support will never ask for your password, OTP, PIN, private key or recovery phrase.</p><a href={supportPath("/security")}>Security guidance <ArrowRight size={14}/></a></article><article><h3>Need account-specific help?</h3><p>Sign in to create a private support ticket and track replies securely.</p><a href={`https://app.exaearn.com/login?returnTo=${encodeURIComponent(supportPath("/support"))}`}>Open ExaEarn Web App <ArrowRight size={14}/></a></article><a className="site-help-utility" href={supportPath("/status")}>System status <ChevronRight size={15}/></a><a className="site-help-utility" href={supportPath("/roadmap")}>Announcements & product updates <ChevronRight size={15}/></a></aside>
+        <aside className="site-help-aside"><article><ShieldAlert size={19}/><h3>Protect your account</h3><p>ExaEarn support will never ask for your password, OTP, PIN, private key or recovery phrase.</p><a href={supportPath("/security")}>Security guidance <ArrowRight size={14}/></a></article><article><h3>Need account-specific help?</h3><p>Sign in to create a private support ticket and track replies securely.</p><a href={`${webAppBase}/login?returnTo=${encodeURIComponent(supportPath("/support"))}`}>Open ExaEarn Web App <ArrowRight size={14}/></a></article><a className="site-help-utility" href={supportPath("/status")}>System status <ChevronRight size={15}/></a><a className="site-help-utility" href={supportPath("/roadmap")}>Announcements & product updates <ChevronRight size={15}/></a></aside>
       </section> : <article className="site-help-article"><button className="site-help-back" type="button" onClick={() => { setSelected(null); setError(""); window.history.pushState({}, "", supportPath("/support")); }}>← All help articles</button><p className="site-help-category">{selected.category || "Help article"} · {selected.locale || "en"}</p><div className="site-help-copy">{String(selected.body || "").split(/\n+/).map((line, index) => <p key={`${index}-${line.slice(0,20)}`}>{line}</p>)}</div><div className="site-help-vote"><span>Was this article helpful?</span><button type="button" onClick={() => void vote(true)}><ThumbsUp size={15}/> Yes</button><button type="button" onClick={() => void vote(false)}><ThumbsDown size={15}/> No</button>{feedback ? <small role="status">{feedback}</small> : null}</div></article>}
     </div></section>
   </>;

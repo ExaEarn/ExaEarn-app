@@ -50,7 +50,15 @@ for (const language of completeLanguageCodes.filter((code) => code !== "en")) {
     throw new Error(`${language} cannot be advertised as complete until its translation quality is reviewed.`);
   }
 }
-export const languages = [...completeLanguageCodes];
+// The complete-language bundle was last reviewed before the latest source
+// copy was added. Do not advertise those translations until they regain exact
+// key parity with the English source.
+const currentCompleteLanguageCodes = completeLanguageCodes.filter((language) => {
+  if (language === "en") return true;
+  const bundle = JSON.parse(readFileSync(resolve(root, `src/locales/${language}/translation.json`), "utf8"));
+  return Object.keys(bundle).length === sourceKeys.length && sourceKeys.every((key) => typeof bundle[key] === "string" && bundle[key].trim());
+});
+export const languages = [...currentCompleteLanguageCodes];
 
 export function localizedPath(language, route) {
   return `${language === "en" ? "" : `/${language}`}${route === "/" ? "" : route}` || "/";

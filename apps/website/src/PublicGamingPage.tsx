@@ -15,9 +15,10 @@ import "./styles/public-gaming.css";
 
 type PublicGamingProps = {
   appUrl: (path: string) => string;
+  siteHref: (path: string) => string;
 };
 
-export default function PublicGamingPage({ appUrl }: PublicGamingProps) {
+export default function PublicGamingPage({ appUrl, siteHref }: PublicGamingProps) {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const gamingUrl = appUrl("/games");
   const nftUrl = appUrl("/nft");
@@ -110,7 +111,7 @@ export default function PublicGamingPage({ appUrl }: PublicGamingProps) {
 
       <section className="gaming-section" id="developers">
         <div className="gaming-container gaming-developer-grid">
-          <div><div className="gaming-section-heading"><div><span>GAME DEVELOPERS</span><h2>Build the Next Generation of Gaming With ExaEarn</h2><p>Developer and studio partnerships require moderation, technical review and approval.</p></div></div><a className="gaming-button gaming-button--gold" href={appUrl("/login?returnTo=/developers&mode=gaming")}>Become a Gaming Partner <ArrowRight size={16} /></a></div>
+          <div><div className="gaming-section-heading"><div><span>GAME DEVELOPERS</span><h2>Build the Next Generation of Gaming With ExaEarn</h2><p>Developer and studio partnerships require moderation, technical review and approval.</p></div></div><a className="gaming-button gaming-button--gold" href={siteHref("/developers")}>Become a Gaming Partner <ArrowRight size={16} /></a></div>
           <div className="gaming-developer-preview"><span>Partner submission</span><strong>Authenticated review required</strong><p>Game name, studio, category, platforms, networks and security documentation must be submitted through the approved application workflow.</p></div>
         </div>
       </section>
