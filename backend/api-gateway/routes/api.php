@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\P2POperationsController;
 use App\Http\Controllers\AgriController;
 use App\Http\Controllers\AffiliateController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\LegalDocumentController;
 use App\Http\Controllers\BillPaymentWebhookController;
 use App\Http\Controllers\BillPaymentsController;
 use App\Http\Controllers\RegistrationMetadataController;
@@ -211,10 +212,29 @@ Route::prefix('admin/v1/trading-guidelines')->middleware(['auth:sanctum', 'admin
 });
 
 Route::prefix('v1')->middleware('throttle:120,1')->group(function (): void {
+    Route::get('public/legal/documents', [LegalDocumentController::class, 'publicIndex']);
+    Route::get('public/legal/documents/{slug}', [LegalDocumentController::class, 'publicShow']);
+    Route::get('public/legal/required-for-registration', [LegalDocumentController::class, 'requiredForRegistration']);
     Route::get('exaai/marketplace', [ExaAiController::class, 'publicMarketplace']);
     Route::get('exacard/products', [ExaCardController::class, 'publicProducts']);
     Route::get('buy-crypto/capabilities', [WalletController::class, 'publicBuyCryptoCapabilities']);
     Route::post('buy-crypto/indicative', [SwapController::class, 'publicIndicative'])->middleware('throttle:30,1');
+});
+
+Route::prefix('v1/legal')->middleware(['auth:sanctum', 'throttle:60,1'])->group(function (): void {
+    Route::get('acceptance-required', [LegalDocumentController::class, 'requiredForLogin']);
+    Route::post('accept', [LegalDocumentController::class, 'accept'])->middleware('rate.limit');
+});
+
+Route::prefix('admin/v1/legal')->middleware(['auth:sanctum', 'admin.security', 'admin.audit', 'throttle:120,1'])->group(function (): void {
+    Route::get('documents', [LegalDocumentController::class, 'adminIndex'])->middleware('check.permission:legal.documents.view');
+    Route::post('documents/{slug}/draft', [LegalDocumentController::class, 'saveDraft'])->middleware(['check.permission:legal.documents.manage', 'rate.limit']);
+    Route::post('versions/{version}/submit', [LegalDocumentController::class, 'submitForReview'])->middleware(['check.permission:legal.documents.manage', 'rate.limit']);
+    Route::post('versions/{version}/legal-review', [LegalDocumentController::class, 'legalReview'])->middleware(['check.permission:legal.documents.legal_review', 'rate.limit']);
+    Route::post('versions/{version}/approve', [LegalDocumentController::class, 'approve'])->middleware(['check.permission:legal.documents.approve', 'rate.limit']);
+    Route::post('versions/{version}/publish', [LegalDocumentController::class, 'publish'])->middleware(['check.permission:legal.documents.approve', 'rate.limit']);
+    Route::post('versions/{version}/archive', [LegalDocumentController::class, 'archive'])->middleware(['check.permission:legal.documents.manage', 'rate.limit']);
+    Route::get('audit', [LegalDocumentController::class, 'audit'])->middleware('check.permission:legal.documents.audit');
 });
 
 Route::prefix('v1/options')->middleware('throttle:60,1')->group(function (): void {

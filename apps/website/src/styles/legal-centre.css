@@ -1,0 +1,76 @@
+.legal-centre{--lc-bg:#07101c;--lc-deep:#050b13;--lc-surface:#0c1725;--lc-text:#e9edf3;--lc-copy:#9baabd;--lc-gold:#d6b675;--lc-line:rgba(208,222,239,.12);background:var(--lc-deep);color:var(--lc-text);font-family:Montserrat,Arial,sans-serif;min-height:75vh}
+.legal-shell{width:min(1180px,calc(100% - 64px));margin-inline:auto}
+.legal-hero{position:relative;padding:64px 0 58px;background:radial-gradient(ellipse at 79% 0%,rgba(38,62,91,.35),transparent 37%),linear-gradient(120deg,#091522,#07111e 70%);border-bottom:1px solid rgba(218,230,245,.09)}
+.legal-back{display:inline-flex;align-items:center;gap:8px;color:#99a9bb;font-size:9px;letter-spacing:.17em;text-decoration:none;margin-bottom:38px}
+.legal-back:hover{color:var(--lc-gold)}
+.legal-kicker{display:inline-flex;align-items:center;gap:10px;color:#d0b16f;font-size:8px;font-weight:700;letter-spacing:.2em;text-transform:uppercase}
+.legal-kicker>i{height:1px;width:22px;background:var(--lc-gold)}
+.legal-hero h1{font:500 clamp(54px,7vw,81px)/.95 'Red Hat Display',sans-serif;letter-spacing:-.06em;margin:18px 0 12px}
+.legal-hero h1 em,.legal-document-heading h2 em{font-style:normal;color:transparent;background:linear-gradient(110deg,#efdfb7,#cfaf68);background-clip:text;-webkit-background-clip:text}
+.legal-hero p{max-width:610px;color:#a8b5c5;font-size:12px;line-height:1.8;margin:0}
+.legal-hero-note{display:flex;align-items:center;gap:9px;color:#95a2b3;font-size:9px;margin-top:22px}
+.legal-hero-note svg{color:var(--lc-gold)}
+.legal-layout{display:grid;grid-template-columns:266px minmax(0,1fr);gap:75px;padding-block:46px 100px;align-items:start}
+.legal-sidebar{position:sticky;top:86px;max-height:calc(100vh - 104px);overflow:auto;scrollbar-width:thin;scrollbar-color:#38485e transparent}
+.legal-search{min-height:42px;display:flex;align-items:center;gap:9px;padding:0 12px;border:1px solid var(--lc-line);background:#091421;color:#8191a5}
+.legal-search:focus-within{border-color:rgba(214,182,117,.65)}
+.legal-search input{width:100%;min-width:0;outline:none;border:0;background:transparent;color:#e7ebf2;font:10px Montserrat,sans-serif}
+.legal-search input::placeholder{color:#718096}
+.legal-nav{display:grid;margin-top:22px}
+.legal-nav>a{position:relative;min-height:50px;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;border-left:1px solid transparent;color:#a3afbf;text-decoration:none}
+.legal-nav>a:hover,.legal-nav>a.active{background:rgba(214,182,117,.05);border-color:var(--lc-gold);color:#f1e4c4}
+.legal-nav>a>span{display:grid;gap:4px}
+.legal-nav>a small{color:#718198;font-size:7px;text-transform:uppercase;letter-spacing:.14em}
+.legal-nav>a b{font-size:9px;font-weight:600}
+.legal-nav>a>svg{flex:none;color:var(--lc-gold)}
+.legal-nav>a>i{height:5px;width:5px;border-radius:50%;background:#8ab9a1;flex:none}
+.legal-sidebar-note{display:flex;gap:10px;margin-top:23px;padding:14px 12px;border-top:1px solid var(--lc-line);color:#7f8fa3}
+.legal-sidebar-note svg{flex:none;color:#b69b5f;width:14px}
+.legal-sidebar-note p{margin:0;font-size:8px;line-height:1.75}
+.legal-mobile-nav{display:none}
+.legal-document-area{min-width:0}
+.legal-document-heading{border-bottom:1px solid var(--lc-line);padding-bottom:26px}
+.legal-document-heading h2{max-width:800px;margin:17px 0 12px;color:#f0f2f6;font:500 clamp(38px,5vw,60px)/1.03 'Red Hat Display',sans-serif;letter-spacing:-.05em}
+.legal-document-heading>p{max-width:650px;color:#9eacbe;font-size:11px;line-height:1.9;margin:0}
+.legal-document-topline{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.legal-status{display:inline-flex;align-items:center;min-height:24px;padding:0 9px;border:1px solid rgba(214,182,117,.32);color:#dec996;font-size:7px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+.legal-status.published{border-color:rgba(115,183,145,.35);color:#9bc9a9}
+.legal-version-bar{display:flex;align-items:center;gap:0;margin-top:26px;border-block:1px solid var(--lc-line)}
+.legal-version-bar>span{min-width:120px;display:grid;gap:5px;padding:12px 18px 12px 0;margin-right:18px;border-right:1px solid var(--lc-line)}
+.legal-version-bar>span small{color:#76869b;font-size:7px;font-weight:600;letter-spacing:.14em}
+.legal-version-bar>span b{font-size:9px;font-weight:600;color:#d5dbe4}
+.legal-version-bar>button{display:inline-flex;align-items:center;gap:7px;margin-left:auto;padding:8px 11px;border:1px solid rgba(214,182,117,.32);background:transparent;color:#e2cc98;font:600 8px Montserrat,sans-serif;cursor:pointer}
+.legal-version-bar>button:hover{background:rgba(214,182,117,.08)}
+.legal-history{display:flex;align-items:center;gap:12px;margin-top:15px;color:#8f9db0;font-size:8px}
+.legal-history select{max-width:270px;min-height:31px;padding:0 9px;border:1px solid var(--lc-line);background:#0a1522;color:#d7dfe9;font:8px Montserrat,sans-serif}
+.legal-draft-banner{display:flex;align-items:flex-start;gap:12px;margin-top:20px;padding:14px 15px;border:1px solid rgba(214,182,117,.25);background:linear-gradient(100deg,rgba(214,182,117,.07),rgba(12,23,37,.5));color:#e4d4ad}
+.legal-draft-banner svg{flex:none;width:16px;margin-top:2px;color:var(--lc-gold)}
+.legal-draft-banner strong{display:block;font-size:9px;font-weight:700}
+.legal-draft-banner p{margin:5px 0 0;color:#9ca9b8;font-size:8px;line-height:1.8}
+.legal-table-of-contents{padding:24px 0 12px;border-bottom:1px solid var(--lc-line)}
+.legal-table-of-contents>span{display:block;margin-bottom:9px;color:#9a8353;font-size:7px;letter-spacing:.18em;font-weight:700}
+.legal-table-of-contents>a{min-height:37px;display:flex;align-items:center;gap:11px;color:#bbc5d2;font-size:9px;text-decoration:none}
+.legal-table-of-contents>a:hover{color:#ecd9a9}
+.legal-table-of-contents>a b{width:23px;color:#927d50;font:500 9px 'Red Hat Display',sans-serif}
+.legal-table-of-contents>a svg{margin-left:auto;color:#718199}
+.legal-table-of-contents>small{color:#8290a2;font-size:9px}
+.legal-content>section{display:grid;grid-template-columns:36px minmax(0,1fr);gap:13px;padding:27px 0;border-bottom:1px solid var(--lc-line);scroll-margin-top:90px}
+.legal-content>section>span{color:#a38c59;font:500 10px 'Red Hat Display',sans-serif;padding-top:3px}
+.legal-content h3{margin:0 0 10px;color:#e8ebf1;font:600 17px/1.3 'Red Hat Display',sans-serif;letter-spacing:-.02em}
+.legal-content p{max-width:760px;margin:0;color:#9ca9b9;font-size:10px;line-height:1.95;white-space:pre-wrap}
+.legal-doc-footer{display:flex;justify-content:space-between;gap:15px;padding-top:17px;color:#728197;font-size:8px}
+.legal-doc-footer a{color:#d7be86;text-decoration:underline;text-underline-offset:3px}
+.legal-library{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--lc-line);border-left:1px solid var(--lc-line);margin-top:28px}
+.legal-library>a{position:relative;min-height:165px;padding:20px 38px 18px 17px;border-right:1px solid var(--lc-line);border-bottom:1px solid var(--lc-line);text-decoration:none;transition:background .18s}
+.legal-library>a:hover{background:rgba(214,182,117,.045)}
+.legal-library>a>span{color:#bd9f61;font-size:7px;font-weight:700;text-transform:uppercase;letter-spacing:.13em}
+.legal-library h3{margin:12px 0 6px;color:#e6eaf0;font:600 17px 'Red Hat Display',sans-serif}
+.legal-library p{margin:0;color:#8998aa;font-size:8px;line-height:1.7}
+.legal-library small{display:block;margin-top:13px;color:#758499;font-size:7px}
+.legal-library>a>svg{position:absolute;right:14px;top:20px;color:#c8ab70}
+.legal-document-heading .legal-draft-banner{margin-top:24px}
+.legal-empty,.legal-state{padding:22px;border:1px dashed var(--lc-line);color:#92a0b2;font-size:10px}
+.legal-inline-error{margin-bottom:14px;padding:10px 12px;border-left:2px solid #d6b675;background:rgba(214,182,117,.05);color:#c6b887;font-size:9px}
+@media(max-width:900px){.legal-layout{grid-template-columns:220px minmax(0,1fr);gap:36px}.legal-shell{width:min(100% - 48px,1180px)}.legal-library{grid-template-columns:1fr}.legal-library>a{min-height:145px}}
+@media(max-width:640px){.legal-shell{width:calc(100% - 34px)}.legal-hero{padding:39px 0 30px}.legal-back{margin-bottom:25px}.legal-hero h1{font-size:58px}.legal-hero p{font-size:10px}.legal-hero-note{align-items:flex-start;font-size:8px;line-height:1.6}.legal-hero-note svg{flex:none}.legal-layout{display:block;padding-block:20px 65px}.legal-sidebar{position:static;max-height:none;overflow:visible}.legal-nav,.legal-sidebar-note{display:none}.legal-mobile-nav{display:grid;gap:7px;margin-top:9px}.legal-mobile-nav label{color:#8291a5;font-size:8px}.legal-mobile-nav select{width:100%;height:39px;padding:0 10px;border:1px solid var(--lc-line);background:#0a1522;color:#e1e6ee;font:10px Montserrat,sans-serif}.legal-document-area{margin-top:24px}.legal-document-heading h2{font-size:42px}.legal-document-heading>p{font-size:9px}.legal-version-bar{display:grid;grid-template-columns:1fr 1fr;gap:0}.legal-version-bar>span{min-width:0;padding:10px 8px 10px 0;margin-right:8px}.legal-version-bar>span:nth-child(2){border-right:0}.legal-version-bar>span:nth-child(3){grid-column:1/-1;border-top:1px solid var(--lc-line);border-right:0}.legal-version-bar>button{grid-column:1/-1;justify-self:start;margin:5px 0 10px}.legal-history{align-items:flex-start;flex-direction:column;gap:7px}.legal-history select{max-width:none;width:100%}.legal-table-of-contents{padding-top:19px}.legal-content>section{grid-template-columns:27px minmax(0,1fr);gap:9px;padding:21px 0}.legal-content h3{font-size:15px}.legal-content p{font-size:9px}.legal-doc-footer{flex-direction:column;font-size:7px}.legal-library{grid-template-columns:1fr}.legal-library>a{min-height:134px;padding:17px 37px 15px 13px}.legal-library h3{font-size:16px}}
+@media print{.legal-centre{background:#fff;color:#111}.legal-hero{padding:20px 0;background:#fff;color:#111;border-bottom:1px solid #aaa}.legal-hero p,.legal-hero-note,.legal-back{color:#555}.legal-layout{display:block;width:100%;padding:20px 0}.legal-sidebar,.legal-version-bar>button,.legal-history,.legal-back{display:none!important}.legal-document-heading h2,.legal-content h3{color:#111}.legal-document-heading>p,.legal-content p,.legal-doc-footer{color:#333}.legal-draft-banner{background:#f8f4e9;border-color:#b19b62;color:#5c4d2b}.legal-draft-banner p{color:#514b3f}.legal-content>section{break-inside:avoid;border-color:#ccc}.legal-table-of-contents a{color:#333}.legal-status{color:#574414;border-color:#9b8345}.legal-centre a{text-decoration:none}.legal-hero-note svg{color:#63552f}}

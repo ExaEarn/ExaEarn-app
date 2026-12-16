@@ -149,10 +149,21 @@ class AuthController extends Controller
             'dashboard_preferences.onboarding_version' => ['nullable', 'integer', 'min:4'],
             'dashboard_preferences.onboarding_completed' => ['nullable', 'boolean'],
             'registration_context' => ['nullable', 'string', 'in:exchange,developers,listing'],
-            'country' => ['exclude_unless:registration_context,listing', 'required', 'string', 'size:2'],
+            'country' => ['required_if:registration_context,listing', 'nullable', 'string', 'size:2'],
             'terms_accepted' => ['exclude_unless:registration_context,listing', 'required', 'accepted'],
             'listing_terms_accepted' => ['exclude_unless:registration_context,listing', 'required', 'accepted'],
+            'legal_consent' => ['sometimes', 'accepted'],
+            'legal_acceptances' => ['nullable', 'array', 'max:30'],
+            'legal_acceptances.*' => ['required', 'integer', 'distinct', 'exists:legal_document_versions,id'],
         ]);
+
+        $legalRegion = strtoupper((string) ($validated['country'] ?? $request->input('country', 'GLOBAL')));
+        $requiredLegal = app(\App\Services\LegalDocumentService::class)->requiredForRegistration($legalRegion);
+        $requiredLegalIds = collect($requiredLegal)->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        $acceptedLegalIds = collect($validated['legal_acceptances'] ?? [])->map(fn ($id) => (int) $id)->sort()->values()->all();
+        if ($requiredLegalIds !== [] && (!$request->boolean('legal_consent') || $requiredLegalIds !== $acceptedLegalIds)) {
+            return response()->json(['success' => false, 'message' => 'Review and accept the current required legal documents before creating your account.', 'code' => 'LEGAL_ACCEPTANCE_REQUIRED', 'data' => ['required_documents' => $requiredLegal]], 422);
+        }
 
         $email = strtolower(trim((string) $validated['email']));
 
@@ -186,7 +197,7 @@ class AuthController extends Controller
 
         try {
             $dashboardPreferences = $this->normalizeOnboardingPreferences((array) ($validated['dashboard_preferences'] ?? []));
-            $user = DB::transaction(function () use ($validated, $email, $request, $dashboardPreferences): User {
+            $user = DB::transaction(function () use ($validated, $email, $request, $dashboardPreferences, $requiredLegal, $legalRegion): User {
                 $user = User::create([
                     'name' => trim((string) $validated['name']),
                     'email' => $email,
@@ -216,6 +227,11 @@ class AuthController extends Controller
                         'accepted_at' => now(),
                         'context' => $consentContext,
                     ]));
+                }
+
+                if ($requiredLegal !== []) {
+                    $versions = \App\Models\LegalDocumentVersion::query()->with('document')->whereIn('id', array_map('intval', $validated['legal_acceptances'] ?? []))->get();
+                    app(\App\Services\LegalDocumentService::class)->recordAcceptances($user, $versions->all(), $legalRegion, 'registration', $request->ip(), $request->userAgent());
                 }
 
                 $this->referralService->ensureReferralCode($user);
@@ -532,6 +548,7 @@ class AuthController extends Controller
             'message' => 'Login successful.',
             ...$this->tokenPayload($request, $user, 'auth_token'),
             'user' => $this->userPayload($user->fresh()),
+            'legal_acceptance_required' => app(\App\Services\LegalDocumentService::class)->requiredForLogin($user, strtoupper((string) ($user->residence_country ?: 'GLOBAL'))),
             'risk' => $risk,
         ]);
     }

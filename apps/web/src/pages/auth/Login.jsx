@@ -14,10 +14,14 @@ function Login({ onSuccess, onCreateAccount, onForgotPassword, onOfflinePay }) {
   const [showPasswordForm, setShowPasswordForm] = useState(true);
   const [requiresTwoFactor, setRequiresTwoFactor] = useState(false);
   const [twoFactorCode, setTwoFactorCode] = useState("");
+  const [legalConsent, setLegalConsent] = useState(false);
   const googleLoginStarted = useRef(false);
   const {
     user,
     login,
+    pendingLegalDocuments,
+    acceptLegalDocuments,
+    logout,
     authLoading,
     authError,
     isGoogleAuthLoading,
@@ -46,6 +50,25 @@ function Login({ onSuccess, onCreateAccount, onForgotPassword, onOfflinePay }) {
     if (requiresTwoFactor && !result.success) setTwoFactorCode("");
     if (result.success) onSuccess?.();
   };
+
+  const handleLegalAccept = async () => {
+    const result = await acceptLegalDocuments();
+    if (result.success) onSuccess?.();
+  };
+
+  if (pendingLegalDocuments.length) {
+    return <ExaAuthShell title="Review updated legal documents" subtitle="Your sign-in is waiting for your confirmation of the current document versions.">
+      <div className="space-y-4">
+        <div className="rounded-xl border border-[var(--exa-border)] bg-[var(--exa-bg-tertiary)] p-3">
+          <ul className="space-y-3">{pendingLegalDocuments.map((document) => <li key={document.id} className="flex flex-col gap-1 text-xs text-[var(--exa-text-secondary)]"><span className="font-semibold text-white">{document.title} · {document.version}</span><span>Region {document.region_code} · effective {document.effective_at ? new Date(document.effective_at).toLocaleDateString() : "date pending"}</span><a className="text-[var(--exa-gold-light)] underline" href={document.slug === "terms" ? "/terms" : document.slug === "privacy" ? "/privacy" : document.slug === "risk-disclosure" ? "/risk-disclosure" : `/legal/${document.slug}`} target="_blank" rel="noreferrer">Read this document</a></li>)}</ul>
+        </div>
+        <label className="flex items-start gap-3 text-xs leading-5 text-[var(--exa-text-muted)]"><input type="checkbox" className="mt-1 h-4 w-4 accent-[var(--exa-gold)]" checked={legalConsent} onChange={(event) => setLegalConsent(event.target.checked)} /><span>I have reviewed the document versions listed above and agree to them.</span></label>
+        <ExaButton type="button" loading={authLoading} disabled={!legalConsent || authLoading} onClick={handleLegalAccept} className="w-full">Accept and continue</ExaButton>
+        <button type="button" onClick={logout} className="exa-focusable min-h-10 w-full text-xs text-[var(--exa-text-muted)] hover:text-white">Sign out</button>
+        {authError ? <p role="alert" className="rounded-xl border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{authError}</p> : null}
+      </div>
+    </ExaAuthShell>;
+  }
 
   if (!showPasswordForm) {
     return (

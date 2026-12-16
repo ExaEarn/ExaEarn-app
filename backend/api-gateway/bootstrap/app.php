@@ -230,6 +230,7 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onOneServer();
         $schedule->command('partnerships:prune')->dailyAt('03:45')->withoutOverlapping()->onOneServer();
         $schedule->command('partnerships:renewal-reminders')->dailyAt('09:00')->withoutOverlapping()->onOneServer();
+        $schedule->call(fn () => app(\App\Services\LegalDocumentService::class)->publishScheduled())->name('legal-documents:publish-due')->everyMinute()->withoutOverlapping()->onOneServer();
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(function (AuthenticationException $exception, Request $request) {
