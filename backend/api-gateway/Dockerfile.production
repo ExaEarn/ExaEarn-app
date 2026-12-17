@@ -15,7 +15,8 @@ RUN apk upgrade --no-cache \
     && docker-php-ext-enable redis opcache \
     && apk del .build-deps \
     && apk upgrade --no-cache \
-    && rm -f /usr/local/lib/php/extensions/*/pdo_sqlite.so /usr/local/lib/php/extensions/*/sqlite3.so
+    && rm -f /usr/local/lib/php/extensions/*/pdo_sqlite.so /usr/local/lib/php/extensions/*/sqlite3.so \
+    && apk del --purge --no-cache --force-broken-world sqlite-libs
 WORKDIR /var/www/html
 COPY --from=vendor /app/vendor vendor
 COPY . .
