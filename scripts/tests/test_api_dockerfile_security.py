@@ -15,11 +15,7 @@ class ApiDockerfileSecurityTest(unittest.TestCase):
             content = dockerfile.read_text(encoding="utf-8")
             self.assertIn("apk upgrade --no-cache", content, dockerfile)
             self.assertNotIn("apk upgrade --no-cache busybox", content, dockerfile)
-            self.assertIn(
-                "apk del --purge --no-cache --force-broken-world sqlite-libs",
-                content,
-                dockerfile,
-            )
+            self.assertIn("php:8.3-fpm-alpine3.26", content, dockerfile)
 
 
 if __name__ == "__main__":
