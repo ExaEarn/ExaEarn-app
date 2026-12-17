@@ -15,7 +15,7 @@ class ApiDockerfileSecurityTest(unittest.TestCase):
             content = dockerfile.read_text(encoding="utf-8")
             self.assertIn("apk upgrade --no-cache", content, dockerfile)
             self.assertIn("php:8.3-fpm-alpine3.25", content, dockerfile)
-            self.assertIn("P:sqlite-libs", content, dockerfile)
+            self.assertIn("alpine/edge/main", content, dockerfile)
 
 
 if __name__ == "__main__":
