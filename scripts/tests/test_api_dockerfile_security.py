@@ -13,9 +13,8 @@ class ApiDockerfileSecurityTest(unittest.TestCase):
     def test_runtime_packages_are_fully_upgraded(self):
         for dockerfile in DOCKERFILES:
             content = dockerfile.read_text(encoding="utf-8")
-            self.assertIn("apk upgrade --no-cache", content, dockerfile)
-            self.assertNotIn("apk upgrade --no-cache busybox", content, dockerfile)
-            self.assertIn("php:8.3-fpm-alpine3.26", content, dockerfile)
+            self.assertIn("apt-get upgrade -y", content, dockerfile)
+            self.assertIn("php:8.3-fpm-trixie", content, dockerfile)
 
 
 if __name__ == "__main__":
