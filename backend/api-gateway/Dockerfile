@@ -9,7 +9,7 @@ RUN apk upgrade --no-cache \
     && docker-php-ext-install bcmath intl opcache pcntl pdo_pgsql zip \
     && pecl install redis-6.3.0 \
     && docker-php-ext-enable redis \
-    && apk del .build-deps
+    && apk del .build-deps sqlite-libs
 WORKDIR /app
 COPY --from=vendor /usr/bin/composer /usr/bin/composer
 COPY --from=vendor /app/vendor vendor
