@@ -14,7 +14,7 @@ RUN apk upgrade --no-cache busybox busybox-binsh ssl_client sqlite-libs \
     && apk del .build-deps \
     && apk upgrade --no-cache busybox busybox-binsh ssl_client sqlite-libs \
     && rm -f /usr/local/lib/php/extensions/*/pdo_sqlite.so /usr/local/lib/php/extensions/*/sqlite3.so \
-    && apk del --no-cache sqlite-libs
+    && apk del --purge --no-cache sqlite-libs
 WORKDIR /app
 COPY --from=vendor /usr/bin/composer /usr/bin/composer
 COPY --from=vendor /app/vendor vendor
