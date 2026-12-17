@@ -3,7 +3,7 @@ WORKDIR /app
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --classmap-authoritative --no-scripts
 
-FROM serversideup/php:8.3-fpm-alpine3.24@sha256:c51e6bdb653f5392972f5d2642c5d932ec3b6f1b2f391cbfb0c638be38
+FROM serversideup/php:8.3-fpm-alpine3.24
 USER root
 RUN apk upgrade --no-cache \
     && docker-php-serversideup-install-php-extensions bcmath gd intl
