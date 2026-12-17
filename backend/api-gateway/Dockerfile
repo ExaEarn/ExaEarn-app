@@ -4,7 +4,7 @@ COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --classmap-authoritative --no-scripts
 
 FROM php:8.3-fpm-alpine3.25
-RUN apk upgrade --no-cache busybox busybox-binsh ssl_client sqlite-libs \
+RUN apk upgrade --no-cache \
     && apk add --no-cache icu-libs libpq libzip libpng libjpeg-turbo freetype \
     && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS icu-dev postgresql-dev libzip-dev libpng-dev libjpeg-turbo-dev freetype-dev \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
@@ -12,9 +12,8 @@ RUN apk upgrade --no-cache busybox busybox-binsh ssl_client sqlite-libs \
     && pecl install redis-6.3.0 \
     && docker-php-ext-enable redis opcache \
     && apk del .build-deps \
-    && apk upgrade --no-cache busybox busybox-binsh ssl_client sqlite-libs \
-    && rm -f /usr/local/lib/php/extensions/*/pdo_sqlite.so /usr/local/lib/php/extensions/*/sqlite3.so \
-    && apk del --purge --no-cache sqlite-libs
+    && apk upgrade --no-cache \
+    && rm -f /usr/local/lib/php/extensions/*/pdo_sqlite.so /usr/local/lib/php/extensions/*/sqlite3.so
 WORKDIR /app
 COPY --from=vendor /usr/bin/composer /usr/bin/composer
 COPY --from=vendor /app/vendor vendor

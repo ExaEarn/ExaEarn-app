@@ -24,7 +24,8 @@ jobs:
         with:
           args: .github/workflows/aws-staging-security.yml
       - name: Test Trivy report gate behavior
-        run: python -m unittest scripts.tests.test_validate_trivy_reports -v
+        run: |
+          python -m unittest scripts.tests.test_validate_trivy_reports scripts.tests.test_api_dockerfile_security -v
 
   laravel-safety:
     runs-on: ubuntu-latest
