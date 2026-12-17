@@ -5,7 +5,7 @@ RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --no-
 COPY . .
 RUN composer dump-autoload --no-dev --optimize --classmap-authoritative --no-scripts
 
-FROM php:8.3-fpm-bookworm
+FROM php:8.3-fpm-trixie
 RUN apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends $PHPIZE_DEPS libicu-dev libpq-dev libzip-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev \
@@ -13,7 +13,7 @@ RUN apt-get update \
     && docker-php-ext-install bcmath gd intl opcache pcntl pdo_pgsql zip \
     && pecl install redis \
     && docker-php-ext-enable redis opcache \
-    && apt-get purge -y --auto-remove $PHPIZE_DEPS \
+    && apt-get purge -y --auto-remove $PHPIZE_DEPS linux-libc-dev \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /var/www/html

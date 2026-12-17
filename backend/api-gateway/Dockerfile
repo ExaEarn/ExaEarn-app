@@ -3,14 +3,14 @@ WORKDIR /app
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --classmap-authoritative --no-scripts
 
-FROM php:8.3-fpm-bookworm
+FROM php:8.3-fpm-trixie
 RUN apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends $PHPIZE_DEPS libicu-dev libpq-dev libzip-dev \
     && docker-php-ext-install bcmath intl opcache pcntl pdo_pgsql zip \
     && pecl install redis-6.3.0 \
     && docker-php-ext-enable redis \
-    && apt-get purge -y --auto-remove $PHPIZE_DEPS \
+    && apt-get purge -y --auto-remove $PHPIZE_DEPS linux-libc-dev \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
