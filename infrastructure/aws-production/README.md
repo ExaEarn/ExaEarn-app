@@ -128,11 +128,11 @@ stack.
 ## Secure Docker deployment
 
 1. GitHub Actions assumes a dedicated AWS IAM role through OIDC.
-2. CI builds ARM64 API and blockchain images.
+2. CI builds ARM64 API, blockchain, and patched PostgreSQL images.
 3. CI validates tests, dependency audits and container scans; the production
    workflow rescans all five exact image digests and blocks HIGH/CRITICAL
    findings, including unfixed findings, before calling SSM.
-4. CI publishes immutable digests to existing or newly approved ECR repositories.
+4. CI publishes immutable digests to approved ECR repositories.
 5. An approved deployer pulls digests through ECR on the host.
 6. Docker Compose deploy validates migration, health and rollback state.
 7. Queue and scheduler services use explicit approval profiles.
@@ -158,11 +158,21 @@ scanned, and pinned by SHA-256 digest.
 
 The PostgreSQL candidate image is defined in `Dockerfile.postgres`. Its PR
 security workflow rebuilds the upstream `gosu` binary with a pinned Go 1.27.5
-toolchain and scans the ARM64 image for HIGH and CRITICAL findings. The workflow
-does not publish an image or change production settings. Keep the existing
-production digest until a candidate has passed that scan, been published
-through the authorized process, and its immutable digest has been approved for
-`AWS_PRODUCTION_POSTGRES_IMAGE`.
+toolchain and scans the ARM64 image for HIGH and CRITICAL findings without
+publishing it. The separate `cloudformation/postgres-ecr.yaml` template defines
+the dedicated production repository and scoped publisher/host-pull policies.
+After that stack is separately approved and applied, the protected production
+workflow builds the image from the digest-pinned
+`AWS_PRODUCTION_POSTGRES_IMAGE` base, publishes it to the dedicated ECR
+repository, scans the published digest, and passes only that digest to SSM.
+The base-image variable is not deployed directly.
+
+The ECR repository retains the 30 newest tagged images for rollback and expires
+untagged images after 14 days. A failed build or HIGH/CRITICAL scan blocks the
+SSM deployment step. Runtime rollback is not automatic: use a separately
+reviewed deployment of a retained immutable image digest, and do not reverse
+database migrations automatically. The deployment script creates a verified
+pre-migration backup before applying migrations.
 
 Keep the environment variable `DEPLOY_PRODUCTION` unset or `false` until a
 separate production approval authorizes deployment. The protected host must

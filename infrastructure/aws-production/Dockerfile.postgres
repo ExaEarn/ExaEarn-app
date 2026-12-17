@@ -19,4 +19,5 @@ RUN go mod download \
     && go version -m /out/gosu | grep -F "go1.27.5"
 
 FROM ${POSTGRES_BASE_IMAGE}
+RUN apk upgrade --no-cache krb5-libs
 COPY --from=gosu-builder --chmod=0755 /out/gosu /usr/local/bin/gosu

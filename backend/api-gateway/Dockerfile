@@ -3,13 +3,20 @@ WORKDIR /app
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --classmap-authoritative --no-scripts
 
-FROM php:8.3-fpm-alpine
-RUN apk upgrade --no-cache libxml2 \
-    && apk add --no-cache icu-libs libpq libzip && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS icu-dev postgresql-dev libzip-dev \
-    && docker-php-ext-install bcmath intl opcache pcntl pdo_pgsql zip \
+FROM php:8.3-fpm-alpine3.25
+RUN printf 'https://dl-cdn.alpinelinux.org/alpine/edge/main\n' >> /etc/apk/repositories \
+    && apk update --no-cache \
+    && apk upgrade --no-cache sqlite-libs \
+    && apk upgrade --no-cache \
+    && apk add --no-cache icu-libs libpq libzip libpng libjpeg-turbo freetype \
+    && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS icu-dev postgresql-dev libzip-dev libpng-dev libjpeg-turbo-dev freetype-dev \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install bcmath gd intl opcache pcntl pdo_pgsql zip \
     && pecl install redis-6.3.0 \
-    && docker-php-ext-enable redis \
-    && apk del .build-deps
+    && docker-php-ext-enable redis opcache \
+    && apk del .build-deps \
+    && apk upgrade --no-cache \
+    && rm -f /usr/local/lib/php/extensions/*/pdo_sqlite.so /usr/local/lib/php/extensions/*/sqlite3.so
 WORKDIR /app
 COPY --from=vendor /usr/bin/composer /usr/bin/composer
 COPY --from=vendor /app/vendor vendor
