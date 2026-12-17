@@ -3,10 +3,16 @@ WORKDIR /app
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --classmap-authoritative --no-scripts
 
-FROM serversideup/php:8.3-fpm-alpine3.24
-USER root
-RUN apk upgrade --no-cache \
-    && docker-php-serversideup-install-php-extensions bcmath gd intl
+FROM php:8.3-fpm-alpine3.25
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client sqlite-libs \
+    && apk add --no-cache icu-libs libpq libzip libpng libjpeg-turbo freetype \
+    && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS icu-dev postgresql-dev libzip-dev libpng-dev libjpeg-turbo-dev freetype-dev \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install bcmath gd intl opcache pcntl pdo_pgsql zip \
+    && pecl install redis-6.3.0 \
+    && docker-php-ext-enable redis opcache \
+    && apk del .build-deps \
+    && apk upgrade --no-cache busybox busybox-binsh ssl_client sqlite-libs
 WORKDIR /app
 COPY --from=vendor /usr/bin/composer /usr/bin/composer
 COPY --from=vendor /app/vendor vendor
