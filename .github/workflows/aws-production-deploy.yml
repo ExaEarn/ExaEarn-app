@@ -63,7 +63,7 @@ jobs:
           file: backend/api-gateway/Dockerfile.production
           push: true
           platforms: linux/arm64
-          tags: ${{ steps.ecr.outputs.registry }}/exaearn-production-api:${{ github.sha }}
+          tags: ${{ steps.ecr.outputs.registry }}/exaearn-production-api:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           provenance: false
 
       - name: Build and publish blockchain image
@@ -74,7 +74,7 @@ jobs:
           file: backend/services/blockchain-service/Dockerfile
           push: true
           platforms: linux/arm64
-          tags: ${{ steps.ecr.outputs.registry }}/exaearn-production-blockchain:${{ github.sha }}
+          tags: ${{ steps.ecr.outputs.registry }}/exaearn-production-blockchain:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           provenance: false
 
       - name: Build and publish patched PostgreSQL image
