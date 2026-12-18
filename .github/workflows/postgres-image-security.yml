@@ -69,6 +69,7 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build production API image from the deployment Dockerfile
+        id: build_api_candidate
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: backend/api-gateway
@@ -94,12 +95,15 @@ jobs:
           fi
 
       - name: Install pinned Trivy v0.77.0
+        if: ${{ !cancelled() && steps.build_api_candidate.outcome == 'success' }}
+        id: trivy
         uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
         with:
           version: 'v0.77.0'
           cache: 'true'
 
       - name: Scan production API candidate with Trivy
+        if: ${{ !cancelled() && steps.build_api_candidate.outcome == 'success' && steps.trivy.outcome == 'success' }}
         run: |
           trivy --version
           trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
