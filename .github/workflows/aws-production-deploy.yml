@@ -120,11 +120,19 @@ jobs:
         run: |
           set -euo pipefail
           docker pull --platform linux/arm64 "$API_IMAGE"
-          packages="$(docker run --rm --platform linux/arm64 --entrypoint apk "$API_IMAGE" info -v busybox busybox-binsh ssl_client)"
-          echo "$packages"
-          printf '%s\n' "$packages" | grep -Eq '^busybox-1\.38\.0-r(1[2-9]|[2-9][0-9])'
-          printf '%s\n' "$packages" | grep -Eq '^busybox-binsh-1\.38\.0-r(1[2-9]|[2-9][0-9])'
-          printf '%s\n' "$packages" | grep -Eq '^ssl_client-1\.38\.0-r(1[2-9]|[2-9][0-9])'
+          docker run --rm --platform linux/arm64 --entrypoint sh "$API_IMAGE" -ec '
+            apk info -v busybox busybox-binsh ssl_client sqlite-libs
+            for package_minimum in "busybox:1.38.0-r12" "busybox-binsh:1.38.0-r12" "ssl_client:1.38.0-r12" "sqlite-libs:3.54.1-r1"; do
+              package=${package_minimum%%:*}
+              minimum=${package_minimum#*:}
+              installed=$(apk info -v "$package" | sed "s/^${package}-//")
+              comparison=$(apk version -t "$installed" "$minimum")
+              if [ "$comparison" = "<" ]; then
+                echo "$package $installed is older than required $minimum" >&2
+                exit 1
+              fi
+            done
+          '
 
       - name: Install pinned Trivy v0.77.0
         uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
