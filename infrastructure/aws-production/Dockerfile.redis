@@ -9,6 +9,7 @@ RUN printf 'https://dl-cdn.alpinelinux.org/alpine/edge/main\n' >> /etc/apk/repos
     && apk upgrade --no-cache \
     && busybox_pkg="$(apk info -v busybox)" \
     && busybox_version="${busybox_pkg#busybox-}" \
-    && busybox_revision="${busybox_version##*-r}" \
-    && test "$busybox_revision" -ge 32
+    && case "$busybox_version" in \
+         1.37.0-r30|1.37.0-r31) exit 1 ;; \
+       esac
 USER redis
