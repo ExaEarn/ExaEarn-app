@@ -29,14 +29,17 @@ jobs:
           load: true
           tags: exaearn/postgres-gosu-patched:${{ github.sha }}
 
-      - name: Scan PostgreSQL image with Trivy
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
+      - name: Install pinned Trivy v0.77.0
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
         with:
-          image-ref: exaearn/postgres-gosu-patched:${{ github.sha }}
-          severity: HIGH,CRITICAL
-          exit-code: '1'
-          ignore-unfixed: 'false'
-          scanners: 'vuln,secret'
+          version: '0.77.0'
+          cache: 'true'
+
+      - name: Run PostgreSQL Trivy scan
+        run: |
+          trivy image --version
+          trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
+            'exaearn/postgres-gosu-patched:${{ github.sha }}'
 
       - name: Build patched Redis image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -48,10 +51,7 @@ jobs:
           tags: exaearn/redis-patched:${{ github.sha }}
 
       - name: Scan Redis image with Trivy
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
-        with:
-          image-ref: exaearn/redis-patched:${{ github.sha }}
-          severity: HIGH,CRITICAL
-          exit-code: '1'
-          ignore-unfixed: 'false'
-          scanners: 'vuln,secret'
+        run: |
+          trivy image --version
+          trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
+            'exaearn/redis-patched:${{ github.sha }}'
