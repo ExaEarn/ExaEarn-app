@@ -13,16 +13,12 @@ use App\Models\MarketMakerBotIncident;
 use App\Models\MarketMakerMarketAssignment;
 use App\Models\MarketMakerProfile;
 use App\Models\SpotOrderBookSnapshot;
-use App\Services\Spot\OrderBookSnapshotService;
 use Illuminate\Support\Str;
 use RuntimeException;
 
 class MarketMakerBotRiskService
 {
-    public function __construct(
-        private readonly CompliancePolicyService $compliance,
-        private readonly OrderBookSnapshotService $snapshots,
-    )
+    public function __construct(private readonly CompliancePolicyService $compliance)
     {
     }
 
@@ -66,11 +62,6 @@ class MarketMakerBotRiskService
             : null;
         if ($orderBookSnapshot) {
             $snapshotAgeSeconds = max(0, now()->timestamp - (int) $orderBookSnapshot->updated_at?->timestamp);
-            $snapshotChecksum = (string) ($orderBookSnapshot->checksum ?? '');
-            $currentChecksum = $this->snapshots->currentChecksum($market, (int) $orderBookSnapshot->last_sequence);
-            if ($snapshotChecksum === '' || ! hash_equals($snapshotChecksum, $currentChecksum)) {
-                $reasons[] = 'STALE_MARKET_DATA';
-            }
             if ($snapshotAgeSeconds > (int) ($limits['max_market_data_age_seconds'] ?? 60)) {
                 $reasons[] = 'STALE_MARKET_DATA';
             }
