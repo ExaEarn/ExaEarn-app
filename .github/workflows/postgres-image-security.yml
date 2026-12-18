@@ -78,25 +78,31 @@ jobs:
           load: true
           tags: exaearn/production-api-candidate:${{ github.sha }}
 
-      - name: Verify API runtime extensions and Debian base
+      - name: Verify API runtime extensions and removed BusyBox packages
         run: |
           set -euo pipefail
           image="exaearn/production-api-candidate:${{ github.sha }}"
           docker run --rm --entrypoint sh "$image" -ec '
             . /etc/os-release
-            test "$ID" = debian
-            test "$VERSION_CODENAME" = trixie
+            test "$ID" = alpine
+            case "$VERSION_ID" in 3.25.*) ;; *) exit 1 ;; esac
+            test -x /bin/sh
+            test -x /usr/bin/dash
+            command -v grep >/dev/null
+            command -v cgi-fcgi >/dev/null
+            php-fpm -t >/dev/null
+            apk info -v dash grep
             php -r '\''
               $required = ["redis", "pdo_pgsql", "bcmath", "gd", "intl", "Zend OPcache", "pcntl", "zip"];
               $missing = array_diff($required, get_loaded_extensions());
               if ($missing) { fwrite(STDERR, "Missing PHP extensions: ".implode(", ", $missing).PHP_EOL); exit(1); }
             '\''
-            packages="$(dpkg-query -W -f='\''${binary:Package} ${Version}\n'\'')"
-            printf "%s\n" "$packages"
-            if printf "%s\n" "$packages" | grep -Eq "^(busybox|busybox-binsh|ssl_client)(:| |$)"; then
-              echo "Reported Alpine BusyBox packages must not remain in the API candidate." >&2
-              exit 1
-            fi
+            for package in busybox busybox-binsh ssl_client; do
+              if apk info -e "$package" >/dev/null; then
+                echo "Vulnerable package remains in the API candidate: $package" >&2
+                exit 1
+              fi
+            done
           '
 
       - name: Install pinned Trivy v0.77.0

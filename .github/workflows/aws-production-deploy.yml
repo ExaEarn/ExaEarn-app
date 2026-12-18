@@ -115,7 +115,7 @@ jobs:
           image_pattern='^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$'
           [[ "$NGINX_IMAGE" =~ $image_pattern ]]
 
-      - name: Verify ARM64 API runtime and patched base
+      - name: Verify ARM64 API runtime and removed vulnerable packages
         id: api_runtime
         env:
           API_IMAGE: ${{ steps.ecr.outputs.registry }}/exaearn-production-api@${{ steps.api.outputs.digest }}
@@ -124,19 +124,25 @@ jobs:
           docker pull --platform linux/arm64 "$API_IMAGE"
           docker run --rm --platform linux/arm64 --entrypoint sh "$API_IMAGE" -ec '
             . /etc/os-release
-            test "$ID" = debian
-            test "$VERSION_CODENAME" = trixie
+            test "$ID" = alpine
+            case "$VERSION_ID" in 3.25.*) ;; *) exit 1 ;; esac
             php -r '\''
               $required = ["redis", "pdo_pgsql", "bcmath", "gd", "intl", "Zend OPcache", "pcntl", "zip"];
               $missing = array_diff($required, get_loaded_extensions());
               if ($missing) { fwrite(STDERR, "Missing PHP extensions: ".implode(", ", $missing).PHP_EOL); exit(1); }
             '\''
-            packages="$(dpkg-query -W -f='\''${binary:Package} ${Version}\n'\'')"
-            printf "%s\n" "$packages"
-            if printf "%s\n" "$packages" | grep -Eq "^(busybox|busybox-binsh|ssl_client)(:| |$)"; then
-              echo "Reported Alpine BusyBox packages must not remain in the production API image." >&2
-              exit 1
-            fi
+            test -x /bin/sh
+            test -x /usr/bin/dash
+            command -v grep >/dev/null
+            command -v cgi-fcgi >/dev/null
+            php-fpm -t >/dev/null
+            apk info -v dash grep
+            for package in busybox busybox-binsh ssl_client; do
+              if apk info -e "$package" >/dev/null; then
+                echo "Vulnerable package remains in the production API image: $package" >&2
+                exit 1
+              fi
+            done
           '
 
       - name: Install pinned Trivy v0.77.0
