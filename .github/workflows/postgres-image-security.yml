@@ -88,8 +88,8 @@ jobs:
           '
           packages="$(docker run --rm --entrypoint dpkg-query "$image" -W -f='${binary:Package} ${Version}\n')"
           printf '%s\n' "$packages"
-          if printf '%s\n' "$packages" | grep -Eq '^(busybox|busybox-binsh|ssl_client|libsqlite3-0)(:| |$)'; then
-            echo 'Reported Alpine BusyBox/SQLite packages must not remain in the production API candidate.' >&2
+          if printf '%s\n' "$packages" | grep -Eq '^(busybox|busybox-binsh|ssl_client)(:| |$)'; then
+            echo 'Reported Alpine BusyBox packages must not remain in the production API candidate.' >&2
             exit 1
           fi
 

@@ -7,7 +7,7 @@ RUN composer dump-autoload --no-dev --optimize --classmap-authoritative --no-scr
 
 FROM docker.io/library/php@sha256:91e22c46bcaec4bec0228ead6cfb66f9e9286adeea37eb7982336bdb104bd104
 RUN set -eux; \
-    savedAptMark="$(apt-mark showmanual | grep -Ev '^libsqlite3-0(:.*)?$' || true)"; \
+    savedAptMark="$(apt-mark showmanual)"; \
     apt-get update; \
     apt-get upgrade -y --no-install-recommends; \
     apt-get install -y --no-install-recommends $PHPIZE_DEPS git libicu-dev libpq-dev libzip-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev libfcgi-bin; \
@@ -28,7 +28,7 @@ RUN set -eux; \
     if [ -n "$savedAptMark" ]; then apt-mark manual $savedAptMark; fi; \
     apt-mark manual libfcgi-bin; \
     find /usr/local -type f \( -executable -o -name '*.so' \) -exec ldd '{}' ';' \
-        | awk '/=>/ { so = $(NF-1); if (index(so, "/usr/local/") == 1 || so ~ /\/libsqlite3\.so/) next; gsub("^/(usr/)?", "", so); printf "*%s\n", so }' \
+        | awk '/=>/ { so = $(NF-1); if (index(so, "/usr/local/") == 1) next; gsub("^/(usr/)?", "", so); printf "*%s\n", so }' \
         | sort -u \
         | xargs -rt dpkg-query --search \
         | awk 'sub(":$", "", $1) { print $1 }' \
