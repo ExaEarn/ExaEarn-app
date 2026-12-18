@@ -1,6 +1,5 @@
 const productionDeployments = [
   { app: "website", url: "https://exaearn.com" },
-  { app: "website", url: "https://www.exaearn.com" },
   { app: "web", url: "https://app.exaearn.com" },
 ];
 

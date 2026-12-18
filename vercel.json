@@ -19,6 +19,10 @@
   ],
   "rewrites": [
     {
+      "source": "/version.json",
+      "destination": "/version.json"
+    },
+    {
       "source": "/app/(.*)",
       "destination": "/app/index.html"
     },
