@@ -10,20 +10,18 @@ DOCKERFILES = (
 
 
 class ApiDockerfileSecurityTest(unittest.TestCase):
-    def test_runtime_uses_patched_alpine_packages_without_cross_repository_mixing(self):
+    def test_runtime_uses_supported_pinned_debian_base_and_security_updates(self):
         for dockerfile in DOCKERFILES:
             content = dockerfile.read_text(encoding="utf-8")
             self.assertIn(
-                "FROM docker.io/library/php@sha256:8cc9700b362a7bf73b510dfa71cae2dd51aafc5899b2a05f12eda316c48c9a06",
+                "FROM docker.io/library/php@sha256:91e22c46bcaec4bec0228ead6cfb66f9e9286adeea37eb7982336bdb104bd104",
                 content,
                 dockerfile,
             )
-            self.assertIn(
-                'apk add --no-cache --upgrade "busybox>=1.38.0-r12" "busybox-binsh>=1.38.0-r12" "ssl_client>=1.38.0-r12" "sqlite-libs>=3.54.1-r1"',
-                content,
-                dockerfile,
-            )
-            self.assertNotIn("alpine/edge", content, dockerfile)
+            self.assertIn("apt-get upgrade -y --no-install-recommends", content, dockerfile)
+            self.assertIn("libfcgi-bin", content, dockerfile)
+            self.assertIn("/usr/local/lib/php/extensions/*/pdo_sqlite.so", content, dockerfile)
+            self.assertNotIn("apk ", content, dockerfile)
 
     def test_redis_extension_uses_verified_immutable_upstream_release(self):
         for dockerfile in DOCKERFILES:

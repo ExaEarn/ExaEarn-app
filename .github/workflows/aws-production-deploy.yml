@@ -114,25 +114,18 @@ jobs:
           image_pattern='^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$'
           [[ "$NGINX_IMAGE" =~ $image_pattern ]]
 
-      - name: Verify exact ARM64 API packages
+      - name: Verify ARM64 API excludes reported Alpine packages
         env:
           API_IMAGE: ${{ steps.ecr.outputs.registry }}/exaearn-production-api@${{ steps.api.outputs.digest }}
         run: |
           set -euo pipefail
           docker pull --platform linux/arm64 "$API_IMAGE"
-          docker run --rm --platform linux/arm64 --entrypoint sh "$API_IMAGE" -ec '
-            apk info -v busybox busybox-binsh ssl_client sqlite-libs
-            for package_minimum in "busybox:1.38.0-r12" "busybox-binsh:1.38.0-r12" "ssl_client:1.38.0-r12" "sqlite-libs:3.54.1-r1"; do
-              package=${package_minimum%%:*}
-              minimum=${package_minimum#*:}
-              installed=$(apk info -v "$package" | sed "s/^${package}-//")
-              comparison=$(apk version -t "$installed" "$minimum")
-              if [ "$comparison" = "<" ]; then
-                echo "$package $installed is older than required $minimum" >&2
-                exit 1
-              fi
-            done
-          '
+          packages="$(docker run --rm --platform linux/arm64 --entrypoint dpkg-query "$API_IMAGE" -W -f='${binary:Package} ${Version}\n')"
+          printf '%s\n' "$packages"
+          if printf '%s\n' "$packages" | grep -Eq '^(busybox|busybox-binsh|ssl_client|libsqlite3-0)(:| |$)'; then
+            echo 'Reported Alpine BusyBox/SQLite packages must not remain in the production API image.' >&2
+            exit 1
+          fi
 
       - name: Install pinned Trivy v0.77.0
         if: ${{ !cancelled() }}

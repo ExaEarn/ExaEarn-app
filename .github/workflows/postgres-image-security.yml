@@ -77,7 +77,7 @@ jobs:
           load: true
           tags: exaearn/production-api-candidate:${{ github.sha }}
 
-      - name: Verify API runtime extensions and patched Alpine packages
+      - name: Verify API runtime extensions and absence of vulnerable Alpine packages
         run: |
           set -euo pipefail
           image="exaearn/production-api-candidate:${{ github.sha }}"
@@ -86,19 +86,12 @@ jobs:
             $missing = array_diff($required, get_loaded_extensions());
             if ($missing) { fwrite(STDERR, "Missing PHP extensions: ".implode(", ", $missing).PHP_EOL); exit(1); }
           '
-          docker run --rm --entrypoint sh "$image" -ec '
-            apk info -v busybox busybox-binsh ssl_client sqlite-libs
-            for package_minimum in "busybox:1.38.0-r12" "busybox-binsh:1.38.0-r12" "ssl_client:1.38.0-r12" "sqlite-libs:3.54.1-r1"; do
-              package=${package_minimum%%:*}
-              minimum=${package_minimum#*:}
-              installed=$(apk info -v "$package" | sed "s/^${package}-//")
-              comparison=$(apk version -t "$installed" "$minimum")
-              if [ "$comparison" = "<" ]; then
-                echo "$package $installed is older than required $minimum" >&2
-                exit 1
-              fi
-            done
-          '
+          packages="$(docker run --rm --entrypoint dpkg-query "$image" -W -f='${binary:Package} ${Version}\n')"
+          printf '%s\n' "$packages"
+          if printf '%s\n' "$packages" | grep -Eq '^(busybox|busybox-binsh|ssl_client|libsqlite3-0)(:| |$)'; then
+            echo 'Reported Alpine BusyBox/SQLite packages must not remain in the production API candidate.' >&2
+            exit 1
+          fi
 
       - name: Install pinned Trivy v0.77.0
         uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
