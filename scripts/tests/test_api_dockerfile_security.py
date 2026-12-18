@@ -21,6 +21,7 @@ class ApiDockerfileSecurityTest(unittest.TestCase):
             self.assertIn("apt-get upgrade -y --no-install-recommends", content, dockerfile)
             self.assertIn("libfcgi-bin", content, dockerfile)
             self.assertIn("/usr/local/lib/php/extensions/*/pdo_sqlite.so", content, dockerfile)
+            self.assertIn('so ~ /\\/libsqlite3\\.so/', content, dockerfile)
             self.assertNotIn("apk ", content, dockerfile)
 
     def test_redis_extension_uses_verified_immutable_upstream_release(self):
