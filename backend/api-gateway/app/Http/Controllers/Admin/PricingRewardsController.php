@@ -46,12 +46,50 @@ class PricingRewardsController extends Controller
             ->paginate((int) $request->query('per_page', 50))]);
     }
 
+    public function changes(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'status' => ['nullable', 'string', 'max:40'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        return response()->json(['data' => PricingRuleChange::query()
+            ->when($data['status'] ?? null, fn ($query, string $status) => $query->where('status', strtoupper($status)))
+            ->latest()
+            ->paginate((int) ($data['per_page'] ?? 50))]);
+    }
+
     public function requestRule(Request $request): JsonResponse
     {
         $admin = $this->admin($request);
-        $data = $request->validate($this->ruleValidation());
+        $data = $request->validate($this->ruleValidation($request));
 
         return response()->json(['data' => $this->pricing->requestRuleChange($admin, $data)], 202);
+    }
+
+    public function saveRuleDraft(Request $request): JsonResponse
+    {
+        $admin = $this->admin($request);
+        $data = $request->validate($this->ruleValidation($request));
+
+        return response()->json(['data' => $this->pricing->saveRuleDraft($admin, $data)], 201);
+    }
+
+    public function updateRuleDraft(Request $request, string $changeUuid): JsonResponse
+    {
+        $admin = $this->admin($request);
+        $data = $request->validate($this->ruleValidation($request));
+        $change = PricingRuleChange::query()->where('change_uuid', $changeUuid)->firstOrFail();
+
+        return response()->json(['data' => $this->pricing->updateRuleDraft($admin, $change, $data)]);
+    }
+
+    public function submitRuleDraft(Request $request, string $changeUuid): JsonResponse
+    {
+        $admin = $this->admin($request);
+        $change = PricingRuleChange::query()->where('change_uuid', $changeUuid)->firstOrFail();
+
+        return response()->json(['data' => $this->pricing->submitRuleDraft($admin, $change)]);
     }
 
     public function approveRule(Request $request, string $changeUuid): JsonResponse
@@ -153,7 +191,7 @@ class PricingRewardsController extends Controller
         return $admin;
     }
 
-    private function ruleValidation(): array
+    private function ruleValidation(Request $request): array
     {
         return [
             'pricing_rule_id' => ['nullable', 'integer'],
@@ -171,7 +209,7 @@ class PricingRewardsController extends Controller
             'asset' => ['nullable', 'string', 'max:24'],
             'network' => ['nullable', 'string', 'max:64'],
             'market_symbol' => ['nullable', 'string', 'max:40'],
-            'country' => ['nullable', 'string', 'size:2'],
+            'country' => [$request->input('precedence_scope') === 'COUNTRY' ? 'required' : 'nullable', 'string', 'size:2'],
             'vip_tier' => ['nullable', 'string', 'max:24'],
             'merchant_tier' => ['nullable', 'string', 'max:40'],
             'user_id' => ['nullable', 'integer'],
@@ -181,6 +219,8 @@ class PricingRewardsController extends Controller
             'priority' => ['nullable', 'integer'],
             'version' => ['nullable', 'integer', 'min:1'],
             'status' => ['nullable', Rule::in(['ACTIVE', 'SCHEDULED', 'DISABLED'])],
+            'effective_from' => ['nullable', 'date'],
+            'effective_until' => $request->filled('effective_from') ? ['nullable', 'date', 'after:effective_from'] : ['nullable', 'date'],
             'allow_negative' => ['nullable', 'boolean'],
             'conditions' => ['nullable', 'array'],
             'metadata' => ['nullable', 'array'],
@@ -188,3 +228,4 @@ class PricingRewardsController extends Controller
         ];
     }
 }
+

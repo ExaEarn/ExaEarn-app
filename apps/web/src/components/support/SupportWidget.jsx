@@ -31,6 +31,8 @@ function SupportWidget({ request, user = null, locale = "", loginHref = "/login?
   const [open, setOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("home");
   const [query, setQuery] = useState("");
+  const queryRef = useRef(query);
+  useEffect(() => { queryRef.current = query; }, [query]);
   const [articles, setArticles] = useState([]);
   const [tickets, setTickets] = useState([]);
   const [chats, setChats] = useState([]);
@@ -129,9 +131,8 @@ function SupportWidget({ request, user = null, locale = "", loginHref = "/login?
 
   useEffect(() => {
     if (!open || (activeTab !== "home" && activeTab !== "help")) return undefined;
-    const timer = window.setTimeout(() => { void loadArticles(query); }, 300);
-    return () => window.clearTimeout(timer);
-  }, [activeTab, open, query, loadArticles]);
+    void loadArticles(queryRef.current);
+  }, [activeTab, open, loadArticles]);
   useEffect(() => { if (open && activeTab === "tickets") void loadTickets(); }, [activeTab, open, loadTickets]);
   useEffect(() => { if (open && activeTab === "messages") void loadChats(); }, [activeTab, open, loadChats]);
 
@@ -252,16 +253,16 @@ function SupportWidget({ request, user = null, locale = "", loginHref = "/login?
           {selectedChat ? <section className="exa-support-chat"><div className="exa-support-thread">{messages.map((message) => <div key={message.message_uuid || message.id} className={`exa-support-message ${message.sender_type === "USER" ? "is-user" : ""}`}><p>{message.body}</p><small>{message.sender_type === "USER" ? "You" : "Support"} · #{message.sequence}</small></div>)}{!messages.length && <p className="exa-support-empty">No messages yet.</p>}</div><p className="exa-support-safety"><ShieldAlert size={15}/> We never ask for passwords, OTPs, PINs or recovery phrases.</p><form onSubmit={(event) => { event.preventDefault(); void sendMessage(); }} className="exa-support-compose"><textarea value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={4000} rows={2} aria-label="Write a support message" placeholder="Write a message…"/><button className="exa-support-send" type="submit" disabled={sending || !draft.trim()} aria-label="Send message"><Send size={17}/></button></form></section> : null}
           {!selectedArticle && !selectedTicket && !selectedChat && activeTab === "home" ? <>
             <div className="exa-support-welcome"><p className="exa-support-eyebrow">CUSTOMER CARE</p><h3>How can we help?</h3><p>Search verified help articles or connect with the support team.</p></div>
-            <label className="exa-support-search"><Search size={17}/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search help articles" aria-label="Search support"/><button type="button" aria-label="Search" onClick={() => { setActiveTab("help"); void loadArticles(query); }}><ArrowRight size={16}/></button></label>
+            <form className="exa-support-search" role="search" onSubmit={(event) => { event.preventDefault(); setActiveTab("help"); }}><Search size={17}/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search help articles" aria-label="Search support"/><button type="submit" aria-label="Search"><ArrowRight size={16}/></button></form>
             <div className="exa-support-quick-actions"><button type="button" onClick={() => setActiveTab("messages")}><MessageCircle size={18}/><span>Messages</span><ChevronRight size={16}/></button><button type="button" onClick={() => setActiveTab("tickets")}><Ticket size={18}/><span>My tickets</span><ChevronRight size={16}/></button></div>
             <div className="exa-support-section-head"><h3>Popular help</h3><button type="button" onClick={() => setActiveTab("help")}>Browse all</button></div>
             {loading ? <p className="exa-support-empty">Loading verified articles…</p> : recentArticles.map((article) => <button type="button" className="exa-support-row" key={article.id} onClick={() => void openArticle(article)}><BookOpen size={17}/><span><strong>{article.title}</strong><small>{article.category?.name || article.category || "Help article"}</small></span><ChevronRight size={16}/></button>)}
             <div className="exa-support-safety"><ShieldAlert size={15}/><span>Never share your password, one-time code, PIN, private key or recovery phrase with anyone.</span></div>
           </> : null}
           {!selectedArticle && !selectedTicket && !selectedChat && activeTab === "help" ? <>
-            <label className="exa-support-search"><Search size={17}/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search the Help Center" aria-label="Search the Help Center"/><button type="button" aria-label="Search" onClick={() => void loadArticles(query)}><ArrowRight size={16}/></button></label>
+            <form className="exa-support-search" role="search" onSubmit={(event) => { event.preventDefault(); void loadArticles(query); }}><Search size={17}/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search the Help Center" aria-label="Search the Help Center"/><button type="submit" aria-label="Search"><ArrowRight size={16}/></button></form>
             {loading ? <p className="exa-support-empty">Searching…</p> : articles.map((article) => <button type="button" className="exa-support-row" key={article.id} onClick={() => void openArticle(article)}><BookOpen size={17}/><span><strong>{article.title}</strong><small>{article.category?.name || article.category || "Help article"}</small></span><ChevronRight size={16}/></button>)}
-            {!loading && !articles.length ? <p className="exa-support-empty">No published articles match this search.</p> : null}
+            {!loading && !articles.length ? <div className="exa-support-empty">{error ? <><span>Published help articles could not be loaded.</span><button type="button" className="exa-support-link" onClick={() => void loadArticles(query)}>Retry</button></> : <span>No published articles match this search.</span>}</div> : null}
             <button type="button" className="exa-support-link" onClick={() => navigate("helpSupportCenter")}>Open Help Center <ArrowRight size={15}/></button>
           </> : null}
           {!selectedArticle && !selectedTicket && !selectedChat && activeTab === "messages" ? <>
@@ -298,3 +299,4 @@ function SupportWidget({ request, user = null, locale = "", loginHref = "/login?
 }
 
 export default SupportWidget;
+
