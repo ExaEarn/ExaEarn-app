@@ -90,7 +90,7 @@ jobs:
             '\''
             assert_package_minimum() {
               package="$1"; minimum="$2"
-              installed="$(apk info -v "$package" | sed -n "s/^${package}-//p" | head -n 1)"
+              installed="$(apk info -v | sed -n "s/^${package}-\\([0-9].*\\)$/\\1/p" | head -n 1)"
               test -n "$installed"
               comparison="$(apk version -t "$installed" "$minimum")"
               test "$comparison" = "=" || test "$comparison" = ">"

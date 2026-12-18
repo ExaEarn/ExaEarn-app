@@ -22,6 +22,7 @@ class ApiDockerfileSecurityTest(unittest.TestCase):
             self.assertIn("assert_package_minimum busybox 1.37.0-r35", content, dockerfile)
             self.assertIn("assert_package_minimum busybox-binsh 1.37.0-r35", content, dockerfile)
             self.assertIn("assert_package_minimum sqlite-libs 3.54.1-r1", content, dockerfile)
+            self.assertIn("apk info -v | sed -n", content, dockerfile)
             self.assertIn("/usr/local/lib/php/extensions/*/pdo_sqlite.so", content, dockerfile)
             self.assertNotIn("apt-get ", content, dockerfile)
 

@@ -23,7 +23,7 @@ RUN set -eux; \
     cd /; \
     docker-php-ext-enable redis opcache; \
     rm -rf /tmp/phpredis; \
-    assert_package_minimum() { package="$1"; minimum="$2"; installed="$(apk info -v "$package" | sed -n "s/^${package}-//p" | head -n 1)"; test -n "$installed"; comparison="$(apk version -t "$installed" "$minimum")"; test "$comparison" = '=' || test "$comparison" = '>'; }; \
+    assert_package_minimum() { package="$1"; minimum="$2"; installed="$(apk info -v | sed -n "s/^${package}-\([0-9].*\)$/\1/p" | head -n 1)"; test -n "$installed"; comparison="$(apk version -t "$installed" "$minimum")"; test "$comparison" = '=' || test "$comparison" = '>'; }; \
     assert_package_minimum busybox 1.37.0-r35; \
     assert_package_minimum busybox-binsh 1.37.0-r35; \
     assert_package_minimum sqlite-libs 3.54.1-r1; \
