@@ -114,6 +114,18 @@ jobs:
           image_pattern='^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$'
           [[ "$NGINX_IMAGE" =~ $image_pattern ]]
 
+      - name: Verify exact ARM64 API packages
+        env:
+          API_IMAGE: ${{ steps.ecr.outputs.registry }}/exaearn-production-api@${{ steps.api.outputs.digest }}
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/arm64 "$API_IMAGE"
+          packages="$(docker run --rm --platform linux/arm64 --entrypoint apk "$API_IMAGE" info -v busybox busybox-binsh ssl_client)"
+          echo "$packages"
+          printf '%s\n' "$packages" | grep -Eq '^busybox-1\.38\.0-r(1[2-9]|[2-9][0-9])'
+          printf '%s\n' "$packages" | grep -Eq '^busybox-binsh-1\.38\.0-r(1[2-9]|[2-9][0-9])'
+          printf '%s\n' "$packages" | grep -Eq '^ssl_client-1\.38\.0-r(1[2-9]|[2-9][0-9])'
+
       - name: Install pinned Trivy v0.77.0
         uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
         with:
