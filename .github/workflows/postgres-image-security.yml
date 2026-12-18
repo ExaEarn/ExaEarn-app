@@ -5,6 +5,11 @@ on:
     paths:
       - .github/workflows/postgres-image-security.yml
       - .github/workflows/aws-production-deploy.yml
+      - backend/api-gateway/Dockerfile
+      - backend/api-gateway/Dockerfile.production
+      - backend/api-gateway/composer.json
+      - backend/api-gateway/composer.lock
+      - scripts/tests/test_api_dockerfile_security.py
       - infrastructure/aws-production/Dockerfile.postgres
       - infrastructure/aws-production/Dockerfile.redis
       - infrastructure/aws-production/cloudformation/postgres-ecr.yaml
@@ -55,3 +60,76 @@ jobs:
           trivy --version
           trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
             'exaearn/redis-patched:${{ github.sha }}'
+
+  production-api-candidate:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build production API image from the deployment Dockerfile
+        id: build_api_candidate
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend/api-gateway
+          file: backend/api-gateway/Dockerfile.production
+          platforms: linux/arm64
+          load: true
+          tags: exaearn/production-api-candidate:${{ github.sha }}
+
+      - name: Verify API runtime extensions and removed BusyBox packages
+        run: |
+          set -euo pipefail
+          image="exaearn/production-api-candidate:${{ github.sha }}"
+          docker run --rm --entrypoint sh "$image" -ec '
+            . /etc/os-release
+            test "$ID" = alpine
+            case "$VERSION_ID" in 3.25.*) ;; *) exit 1 ;; esac
+            test -x /bin/sh
+            test -x /usr/bin/dash
+            command -v grep >/dev/null
+            command -v cgi-fcgi >/dev/null
+            php-fpm -t >/dev/null
+            apk info -v dash grep
+            php -r '\''
+              $required = ["redis", "pdo_pgsql", "bcmath", "gd", "intl", "Zend OPcache", "pcntl", "zip"];
+              $missing = array_diff($required, get_loaded_extensions());
+              if ($missing) { fwrite(STDERR, "Missing PHP extensions: ".implode(", ", $missing).PHP_EOL); exit(1); }
+            '\''
+            for package in busybox busybox-binsh ssl_client; do
+              if apk info -e "$package" >/dev/null; then
+                echo "Vulnerable package remains in the API candidate: $package" >&2
+                exit 1
+              fi
+            done
+          '
+
+      - name: Install pinned Trivy v0.77.0
+        if: ${{ always() && !cancelled() && steps.build_api_candidate.outcome == 'success' }}
+        id: trivy
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: 'v0.77.0'
+          cache: 'true'
+
+      - name: Scan production API candidate with Trivy
+        if: ${{ always() && !cancelled() && steps.build_api_candidate.outcome == 'success' && steps.trivy.outcome == 'success' }}
+        run: |
+          trivy --version
+          trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
+            'exaearn/production-api-candidate:${{ github.sha }}'
+
+  pinned-nginx-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: 'v0.77.0'
+          cache: 'true'
+
+      - name: Scan the production pinned Nginx image with Trivy
+        run: |
+          trivy --version
+          trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
+            'cgr.dev/chainguard/nginx@sha256:7ff998da7f7fefcffe972025e06e69d1e4f351f37f51a512d2a0c22baeb8605a'

@@ -99,6 +99,7 @@ jobs:
           provenance: false
 
       - name: Validate immutable image digests
+        id: validate_digests
         env:
           API_DIGEST: ${{ steps.api.outputs.digest }}
           BLOCKCHAIN_DIGEST: ${{ steps.blockchain.outputs.digest }}
@@ -114,43 +115,86 @@ jobs:
           image_pattern='^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$'
           [[ "$NGINX_IMAGE" =~ $image_pattern ]]
 
+      - name: Verify ARM64 API runtime and removed vulnerable packages
+        id: api_runtime
+        env:
+          API_IMAGE: ${{ steps.ecr.outputs.registry }}/exaearn-production-api@${{ steps.api.outputs.digest }}
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/arm64 "$API_IMAGE"
+          docker run --rm --platform linux/arm64 --entrypoint sh "$API_IMAGE" -ec '
+            . /etc/os-release
+            test "$ID" = alpine
+            case "$VERSION_ID" in 3.25.*) ;; *) exit 1 ;; esac
+            php -r '\''
+              $required = ["redis", "pdo_pgsql", "bcmath", "gd", "intl", "Zend OPcache", "pcntl", "zip"];
+              $missing = array_diff($required, get_loaded_extensions());
+              if ($missing) { fwrite(STDERR, "Missing PHP extensions: ".implode(", ", $missing).PHP_EOL); exit(1); }
+            '\''
+            test -x /bin/sh
+            test -x /usr/bin/dash
+            command -v grep >/dev/null
+            command -v cgi-fcgi >/dev/null
+            php-fpm -t >/dev/null
+            apk info -v dash grep
+            for package in busybox busybox-binsh ssl_client; do
+              if apk info -e "$package" >/dev/null; then
+                echo "Vulnerable package remains in the production API image: $package" >&2
+                exit 1
+              fi
+            done
+          '
+
       - name: Install pinned Trivy v0.77.0
+        if: ${{ always() && !cancelled() }}
+        id: trivy
         uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
         with:
           version: 'v0.77.0'
           cache: 'true'
 
       - name: Scan the production API image
+        id: scan_api
+        if: ${{ always() && !cancelled() && steps.trivy.outcome == 'success' && steps.api.outcome == 'success' }}
         run: |
           trivy --version
           trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
             '${{ steps.ecr.outputs.registry }}/exaearn-production-api@${{ steps.api.outputs.digest }}'
 
       - name: Scan the production blockchain image
+        id: scan_blockchain
+        if: ${{ always() && !cancelled() && steps.trivy.outcome == 'success' && steps.blockchain.outcome == 'success' }}
         run: |
           trivy --version
           trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
             '${{ steps.ecr.outputs.registry }}/exaearn-production-blockchain@${{ steps.blockchain.outputs.digest }}'
 
       - name: Scan the production PostgreSQL image
+        id: scan_postgres
+        if: ${{ always() && !cancelled() && steps.trivy.outcome == 'success' && steps.postgres.outcome == 'success' }}
         run: |
           trivy --version
           trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
             '${{ steps.ecr.outputs.registry }}/exaearn-production-postgres@${{ steps.postgres.outputs.digest }}'
 
       - name: Scan the production Redis image
+        id: scan_redis
+        if: ${{ always() && !cancelled() && steps.trivy.outcome == 'success' && steps.redis.outcome == 'success' }}
         run: |
           trivy --version
           trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
             '${{ steps.ecr.outputs.registry }}/exaearn-production-redis@${{ steps.redis.outputs.digest }}'
 
       - name: Scan the pinned Nginx image
+        id: scan_nginx
+        if: ${{ always() && !cancelled() && steps.trivy.outcome == 'success' }}
         run: |
           trivy --version
           trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
             '${{ env.NGINX_IMAGE }}'
 
       - name: Run the dedicated production deployment document
+        if: ${{ always() && !cancelled() && steps.validate_digests.outcome == 'success' && steps.api.outcome == 'success' && steps.redis.outcome == 'success' && steps.blockchain.outcome == 'success' && steps.postgres.outcome == 'success' && steps.api_runtime.outcome == 'success' && steps.trivy.outcome == 'success' && steps.scan_api.outcome == 'success' && steps.scan_blockchain.outcome == 'success' && steps.scan_postgres.outcome == 'success' && steps.scan_redis.outcome == 'success' && steps.scan_nginx.outcome == 'success' }}
         env:
           API_DIGEST: ${{ steps.ecr.outputs.registry }}/exaearn-production-api@${{ steps.api.outputs.digest }}
           BLOCKCHAIN_DIGEST: ${{ steps.ecr.outputs.registry }}/exaearn-production-blockchain@${{ steps.blockchain.outputs.digest }}

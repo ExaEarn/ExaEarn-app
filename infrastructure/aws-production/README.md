@@ -303,7 +303,9 @@ diagram. Cost approval is required at every stage.
 
 The baseline must remain compatible with the production integration candidate:
 
-- PHP 8.3 Laravel container
+- PHP 8.3 Laravel container on digest-pinned Alpine 3.25 with current security
+  updates; unused BusyBox tools are removed while the POSIX shell and
+  health-check utilities are retained
 - Redis and PostgreSQL environment names
 - Existing API routes and health endpoint
 - Existing Docker Compose service names
