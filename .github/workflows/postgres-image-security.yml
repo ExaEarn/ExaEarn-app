@@ -6,6 +6,7 @@ on:
       - .github/workflows/postgres-image-security.yml
       - .github/workflows/aws-production-deploy.yml
       - infrastructure/aws-production/Dockerfile.postgres
+      - infrastructure/aws-production/Dockerfile.redis
       - infrastructure/aws-production/cloudformation/postgres-ecr.yaml
       - infrastructure/aws-production/README.md
 
@@ -18,9 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: infrastructure/aws-production/Dockerfile.postgres
@@ -28,10 +29,29 @@ jobs:
           load: true
           tags: exaearn/postgres-gosu-patched:${{ github.sha }}
 
-      - name: Scan PostgreSQL image with Trivy
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+      - name: Install pinned Trivy v0.77.0
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
         with:
-          image-ref: exaearn/postgres-gosu-patched:${{ github.sha }}
-          severity: HIGH,CRITICAL
-          exit-code: '1'
-          ignore-unfixed: 'false'
+          version: 'v0.77.0'
+          cache: 'true'
+
+      - name: Run PostgreSQL Trivy scan
+        run: |
+          trivy --version
+          trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
+            'exaearn/postgres-gosu-patched:${{ github.sha }}'
+
+      - name: Build patched Redis image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: infrastructure/aws-production/Dockerfile.redis
+          platforms: linux/arm64
+          load: true
+          tags: exaearn/redis-patched:${{ github.sha }}
+
+      - name: Scan Redis image with Trivy
+        run: |
+          trivy --version
+          trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
+            'exaearn/redis-patched:${{ github.sha }}'

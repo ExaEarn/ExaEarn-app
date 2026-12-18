@@ -12,6 +12,7 @@ use App\Models\MarketMakerBot;
 use App\Models\MarketMakerBotIncident;
 use App\Models\MarketMakerMarketAssignment;
 use App\Models\MarketMakerProfile;
+use App\Models\SpotOrderBookSnapshot;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -55,6 +56,15 @@ class MarketMakerBotRiskService
         }
         if (! $market || ! in_array($market->status, ['active', 'ACTIVE'], true)) {
             $reasons[] = 'MARKET_NOT_ACTIVE';
+        }
+        $orderBookSnapshot = $market
+            ? SpotOrderBookSnapshot::query()->where('market_id', $market->id)->latest('last_sequence')->first()
+            : null;
+        if ($orderBookSnapshot) {
+            $snapshotAgeSeconds = max(0, now()->timestamp - (int) $orderBookSnapshot->updated_at?->timestamp);
+            if ($snapshotAgeSeconds > (int) ($limits['max_market_data_age_seconds'] ?? 60)) {
+                $reasons[] = 'STALE_MARKET_DATA';
+            }
         }
         if (($fairValue['market_data_status'] ?? 'FRESH') === 'STALE' || (int) ($fairValue['age_seconds'] ?? 0) > (int) ($limits['max_market_data_age_seconds'] ?? 60)) {
             $reasons[] = 'STALE_MARKET_DATA';

@@ -10,7 +10,7 @@ RUN printf 'https://dl-cdn.alpinelinux.org/alpine/edge/main\n' >> /etc/apk/repos
     && apk update --no-cache \
     && apk upgrade --no-cache sqlite-libs \
     && apk upgrade --no-cache \
-    && apk add --no-cache icu-libs libpq libzip libpng libjpeg-turbo freetype \
+    && apk add --no-cache icu-libs libpq libzip libpng libjpeg-turbo freetype fcgi \
     && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS icu-dev postgresql-dev libzip-dev libpng-dev libjpeg-turbo-dev freetype-dev \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install bcmath gd intl opcache pcntl pdo_pgsql zip \
