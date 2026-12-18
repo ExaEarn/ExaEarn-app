@@ -7,7 +7,7 @@ RUN composer dump-autoload --no-dev --optimize --classmap-authoritative --no-scr
 
 FROM docker.io/library/php@sha256:91e22c46bcaec4bec0228ead6cfb66f9e9286adeea37eb7982336bdb104bd104
 RUN set -eux; \
-    savedAptMark="$(apt-mark showmanual | grep -vx 'libsqlite3-0' || true)"; \
+    savedAptMark="$(apt-mark showmanual | grep -Ev '^libsqlite3-0(:.*)?$' || true)"; \
     apt-get update; \
     apt-get upgrade -y --no-install-recommends; \
     apt-get install -y --no-install-recommends $PHPIZE_DEPS git libicu-dev libpq-dev libzip-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev libfcgi-bin; \
