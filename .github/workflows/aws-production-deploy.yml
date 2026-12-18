@@ -121,7 +121,7 @@ jobs:
       - name: Install pinned Trivy v0.77.0
         uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
         with:
-          version: '0.77.0'
+          version: 'v0.77.0'
           cache: 'true'
 
       - name: Scan the production API image
