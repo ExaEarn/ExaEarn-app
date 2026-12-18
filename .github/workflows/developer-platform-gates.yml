@@ -286,8 +286,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: backend/api-gateway
           load: true
@@ -295,7 +295,7 @@ jobs:
       - name: Scan API image with Trivy
         id: trivy_api
         continue-on-error: true
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
         with:
           image-ref: exaearn/api-gateway:${{ github.sha }}
           severity: 'CRITICAL,HIGH'
@@ -303,7 +303,8 @@ jobs:
           output: trivy-api-gateway.json
           exit-code: '0'
           ignore-unfixed: false
-      - uses: docker/build-push-action@v6
+          scanners: 'vuln,secret'
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: backend/services/blockchain-service/Dockerfile
@@ -312,7 +313,7 @@ jobs:
       - name: Scan blockchain image with Trivy
         id: trivy_blockchain
         continue-on-error: true
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
         with:
           image-ref: exaearn/realtime:${{ github.sha }}
           severity: 'CRITICAL,HIGH'
@@ -320,6 +321,7 @@ jobs:
           output: trivy-blockchain.json
           exit-code: '0'
           ignore-unfixed: false
+          scanners: 'vuln,secret'
       - name: Upload Trivy image reports
         if: ${{ always() }}
         uses: actions/upload-artifact@v4

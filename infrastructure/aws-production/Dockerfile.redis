@@ -1,5 +1,15 @@
-FROM redis:8.8.5-alpine
+ARG REDIS_BASE_IMAGE=docker.io/library/redis@sha256:32fb980644407920ae4a8879ae4a92146b118f8efe9f512647f6700bfca01ca4
+
+FROM ${REDIS_BASE_IMAGE}
 
 USER root
-RUN apk upgrade --no-cache
+RUN printf 'https://dl-cdn.alpinelinux.org/alpine/edge/main\n' >> /etc/apk/repositories \
+    && apk update --no-cache \
+    && apk upgrade --no-cache busybox busybox-binsh ssl_client \
+    && apk upgrade --no-cache \
+    && busybox_pkg="$(apk info -v busybox)" \
+    && busybox_version="${busybox_pkg#busybox-}" \
+    && busybox_revision="${busybox_version##*-r}" \
+    && test "$busybox_revision" -ge 32 \
+    && busybox | head -n 1
 USER redis

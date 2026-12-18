@@ -22,6 +22,8 @@ Parameters:
     Type: String
   BlockchainEcrRepositoryArn:
     Type: String
+  RedisEcrRepositoryArn:
+    Type: String
 
 Resources:
   GitHubOidcProvider:
@@ -81,6 +83,17 @@ Resources:
                   - ecr:PutImage
                   - ecr:UploadLayerPart
                 Resource: !Ref BlockchainEcrRepositoryArn
+              - Sid: PublishRedisImage
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource: !Ref RedisEcrRepositoryArn
               - Sid: UseDedicatedProductionDeployDocument
                 Effect: Allow
                 Action:

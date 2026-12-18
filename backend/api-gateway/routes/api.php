@@ -13,6 +13,7 @@ use App\Http\Controllers\RegistrationMetadataController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\MobileAppController;
 use App\Http\Controllers\Admin\MobileAppWaitlistAdminController;
+use App\Http\Controllers\Admin\SecurityDisclosureAdminController;
 use App\Http\Controllers\ExaPointController;
 use App\Http\Controllers\ExaCardController;
 use App\Http\Controllers\ExaCardWebhookController;
@@ -53,6 +54,9 @@ use App\Http\Controllers\ExaLaunchDistributionController;
 use App\Http\Controllers\Public\ExaLaunchPublicController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\SupportController;
+use App\Http\Controllers\SecurityDisclosureController;
+use App\Http\Controllers\PublicStatusController;
+use App\Http\Controllers\Admin\PublicStatusManagementController;
 use App\Http\Controllers\SupportLiveChatController;
 use App\Http\Controllers\CrowdfundingController;
 use App\Http\Controllers\UnifiedActivityCenterController;
@@ -130,9 +134,23 @@ use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Redis;
 use App\Http\Controllers\Internal\DeveloperRealtimeAuthorityController;
 use App\Http\Controllers\CareerController;
 use App\Http\Controllers\PartnershipController;
+
+Route::get('/health', function (): \Illuminate\Http\JsonResponse {
+    try {
+        DB::select('select 1');
+        Redis::ping();
+    } catch (\Throwable $exception) {
+        report($exception);
+        return response()->json(['status' => 'unhealthy'], 503);
+    }
+
+    return response()->json(['status' => 'healthy']);
+});
 
 // Public, read-only Copy Trading discovery. Trading activation and personal
 // relationships remain under authenticated Copy Trading routes below.
@@ -212,6 +230,12 @@ Route::prefix('admin/v1/trading-guidelines')->middleware(['auth:sanctum', 'admin
 });
 
 Route::prefix('v1')->middleware('throttle:120,1')->group(function (): void {
+    Route::get('public/status', [PublicStatusController::class, 'show']);
+    Route::get('public/status/incidents/{slug}', [PublicStatusController::class, 'incident']);
+    Route::post('public/status/subscriptions', [PublicStatusController::class, 'subscribe'])->middleware('throttle:10,1');
+    Route::post('public/status/subscriptions/verify', [PublicStatusController::class, 'verify'])->middleware('throttle:10,1');
+    Route::post('public/status/subscriptions/unsubscribe', [PublicStatusController::class, 'unsubscribe'])->middleware('throttle:10,1');
+    Route::post('monitoring/status-checks', [PublicStatusController::class, 'ingest'])->middleware('throttle:60,1');
     Route::get('public/legal/documents', [LegalDocumentController::class, 'publicIndex']);
     Route::get('public/legal/documents/{slug}', [LegalDocumentController::class, 'publicShow']);
     Route::get('public/legal/required-for-registration', [LegalDocumentController::class, 'requiredForRegistration']);
@@ -219,6 +243,14 @@ Route::prefix('v1')->middleware('throttle:120,1')->group(function (): void {
     Route::get('exacard/products', [ExaCardController::class, 'publicProducts']);
     Route::get('buy-crypto/capabilities', [WalletController::class, 'publicBuyCryptoCapabilities']);
     Route::post('buy-crypto/indicative', [SwapController::class, 'publicIndicative'])->middleware('throttle:30,1');
+});
+
+Route::prefix('admin/v1/status-management')->middleware(['auth:sanctum', 'admin.security', 'admin.audit', 'throttle:120,1'])->group(function (): void {
+    Route::get('/', [PublicStatusManagementController::class, 'index'])->middleware('check.permission:operations.view');
+    Route::post('incidents', [PublicStatusManagementController::class, 'createIncident'])->middleware(['check.permission:operations.config.manage', 'rate.limit']);
+    Route::patch('incidents/{incident}', [PublicStatusManagementController::class, 'updateIncident'])->middleware(['check.permission:operations.config.manage', 'rate.limit']);
+    Route::post('maintenance', [PublicStatusManagementController::class, 'createMaintenance'])->middleware(['check.permission:operations.config.manage', 'rate.limit']);
+    Route::patch('maintenance/{maintenance}', [PublicStatusManagementController::class, 'updateMaintenance'])->middleware(['check.permission:operations.config.manage', 'rate.limit']);
 });
 
 Route::prefix('v1/legal')->middleware(['auth:sanctum', 'throttle:60,1'])->group(function (): void {
@@ -259,6 +291,10 @@ Route::prefix('v1/support')->middleware('throttle:30,1')->group(function (): voi
     Route::get('knowledge-base', [SupportController::class, 'kb']);
     Route::get('articles/{slug}', [SupportController::class, 'article']);
     Route::post('articles/{article}/feedback', [SupportController::class, 'articleFeedback'])->middleware('rate.limit');
+});
+
+Route::prefix('v1/security')->middleware('throttle:3,60')->group(function (): void {
+    Route::post('disclosures', [SecurityDisclosureController::class, 'store'])->middleware('rate.limit');
 });
 
 Route::prefix('v1/market')->middleware('throttle:120,1')->group(function (): void {
@@ -832,6 +868,10 @@ Route::prefix('admin/v1/finance')->middleware(['auth:sanctum', 'admin.security',
 Route::prefix('admin/v1/pricing-rewards')->middleware(['auth:sanctum', 'admin.security', 'admin.audit', 'throttle:120,1'])->group(function (): void {
     Route::get('overview', [PricingRewardsController::class, 'overview'])->middleware('check.permission:finance.view');
     Route::get('rules', [PricingRewardsController::class, 'rules'])->middleware('check.permission:finance.view');
+    Route::get('changes', [PricingRewardsController::class, 'changes'])->middleware('check.permission:finance.view');
+    Route::post('rules/drafts', [PricingRewardsController::class, 'saveRuleDraft'])->middleware(['check.permission:finance.adjust.request', 'rate.limit']);
+    Route::put('changes/{changeUuid}/draft', [PricingRewardsController::class, 'updateRuleDraft'])->middleware(['check.permission:finance.adjust.request', 'rate.limit']);
+    Route::post('changes/{changeUuid}/submit', [PricingRewardsController::class, 'submitRuleDraft'])->middleware(['check.permission:finance.adjust.request', 'rate.limit']);
     Route::post('rules/request', [PricingRewardsController::class, 'requestRule'])->middleware(['check.permission:finance.adjust.request', 'rate.limit']);
     Route::post('rules/changes/{changeUuid}/approve', [PricingRewardsController::class, 'approveRule'])->middleware(['check.permission:finance.adjust.approve', 'rate.limit']);
     Route::post('simulate', [PricingRewardsController::class, 'simulate'])->middleware(['check.permission:finance.view', 'rate.limit']);
@@ -863,6 +903,8 @@ Route::prefix('admin/v1/security-operations')->middleware(['auth:sanctum', 'admi
     Route::match(['get', 'post'], 'incidents', [SecurityOperationsController::class, 'incidents'])->middleware('rate.limit');
     Route::post('emergency', [SecurityOperationsController::class, 'emergency'])->middleware('rate.limit');
     Route::post('rules', [SecurityOperationsController::class, 'rules'])->middleware('rate.limit');
+    Route::get('disclosures', [SecurityDisclosureAdminController::class, 'index']);
+    Route::patch('disclosures/{report}/status', [SecurityDisclosureAdminController::class, 'updateStatus'])->middleware('rate.limit');
 });
 
 Route::prefix('admin/v1/reliability')->middleware(['auth:sanctum', 'admin.security', 'admin.audit', 'throttle:120,1', 'check.permission:operations.view'])->group(function (): void {
