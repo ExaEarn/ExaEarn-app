@@ -23,7 +23,6 @@ jobs:
       INSTANCE_ID: ${{ vars.AWS_PRODUCTION_INSTANCE_ID }}
       BACKUP_BUCKET: ${{ vars.AWS_PRODUCTION_BACKUP_BUCKET }}
       POSTGRES_BASE_IMAGE: ${{ vars.AWS_PRODUCTION_POSTGRES_IMAGE }}
-      REDIS_IMAGE: ${{ vars.AWS_PRODUCTION_REDIS_IMAGE }}
       NGINX_IMAGE: ${{ vars.AWS_PRODUCTION_NGINX_IMAGE }}
     steps:
       - name: Require explicit production deployment authorization
@@ -50,6 +49,7 @@ jobs:
         run: |
           test -f backend/api-gateway/Dockerfile.production
           test -f backend/services/blockchain-service/Dockerfile
+          test -f infrastructure/aws-production/Dockerfile.redis
           test -f backend/api-gateway/composer.json
           test -f backend/api-gateway/composer.lock
           test -f backend/services/blockchain-service/package.json
@@ -64,6 +64,17 @@ jobs:
           push: true
           platforms: linux/arm64
           tags: ${{ steps.ecr.outputs.registry }}/exaearn-production-api:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          provenance: false
+
+      - name: Build and publish patched Redis image
+        id: redis
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/aws-production/Dockerfile.redis
+          push: true
+          platforms: linux/arm64
+          tags: ${{ steps.ecr.outputs.registry }}/exaearn-production-redis:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           provenance: false
 
       - name: Build and publish blockchain image
@@ -95,15 +106,16 @@ jobs:
           API_DIGEST: ${{ steps.api.outputs.digest }}
           BLOCKCHAIN_DIGEST: ${{ steps.blockchain.outputs.digest }}
           POSTGRES_DIGEST: ${{ steps.postgres.outputs.digest }}
+          REDIS_DIGEST: ${{ steps.redis.outputs.digest }}
         run: |
           [[ "$API_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
           [[ "$BLOCKCHAIN_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
           [[ "$POSTGRES_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$REDIS_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
           [[ "$INSTANCE_ID" =~ ^i-[a-f0-9]{8,17}$ ]]
           [[ "$BACKUP_BUCKET" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]]
           image_pattern='^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$'
           [[ "$POSTGRES_BASE_IMAGE" =~ $image_pattern ]]
-          [[ "$REDIS_IMAGE" =~ $image_pattern ]]
           [[ "$NGINX_IMAGE" =~ $image_pattern ]]
 
       - name: Scan the production API image
@@ -130,10 +142,10 @@ jobs:
           exit-code: '1'
           ignore-unfixed: 'false'
 
-      - name: Scan the pinned Redis image
+      - name: Scan the production Redis image
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
-          image-ref: ${{ env.REDIS_IMAGE }}
+          image-ref: ${{ steps.ecr.outputs.registry }}/exaearn-production-redis@${{ steps.redis.outputs.digest }}
           severity: HIGH,CRITICAL
           exit-code: '1'
           ignore-unfixed: 'false'
@@ -151,6 +163,7 @@ jobs:
           API_DIGEST: ${{ steps.ecr.outputs.registry }}/exaearn-production-api@${{ steps.api.outputs.digest }}
           BLOCKCHAIN_DIGEST: ${{ steps.ecr.outputs.registry }}/exaearn-production-blockchain@${{ steps.blockchain.outputs.digest }}
           POSTGRES_IMAGE: ${{ steps.ecr.outputs.registry }}/exaearn-production-postgres@${{ steps.postgres.outputs.digest }}
+          REDIS_IMAGE: ${{ steps.ecr.outputs.registry }}/exaearn-production-redis@${{ steps.redis.outputs.digest }}
           RELEASE_COMMIT: ${{ github.sha }}
         run: |
           command_id="$(aws ssm send-command \

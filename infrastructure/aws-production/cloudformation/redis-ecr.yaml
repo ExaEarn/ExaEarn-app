@@ -1,0 +1,105 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: ExaEarn production Redis image repository and narrowly scoped image access policies.
+
+Resources:
+  RedisImageRepository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: exaearn-production-redis
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {
+            "rules": [
+              {
+                "rulePriority": 1,
+                "description": "Expire untagged images after 14 days",
+                "selection": {
+                  "tagStatus": "untagged",
+                  "countType": "sinceImagePushed",
+                  "countUnit": "days",
+                  "countNumber": 14
+                },
+                "action": {
+                  "type": "expire"
+                }
+              },
+              {
+                "rulePriority": 2,
+                "description": "Retain the 30 newest tagged images for rollback",
+                "selection": {
+                  "tagStatus": "tagged",
+                  "tagPatternList": ["*"],
+                  "countType": "imageCountMoreThan",
+                  "countNumber": 30
+                },
+                "action": {
+                  "type": "expire"
+                }
+              }
+            ]
+          }
+      Tags:
+        - Key: Environment
+          Value: production
+        - Key: Service
+          Value: redis
+        - Key: ManagedBy
+          Value: cloudformation
+
+  GitHubRedisImageAccess:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: ExaEarnProductionRedisImagePublish
+      Roles:
+        - ExaEarnGitHubProductionDeployRole
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: PublishAndScanRedisImage
+            Effect: Allow
+            Action:
+              - ecr:BatchCheckLayerAvailability
+              - ecr:BatchGetImage
+              - ecr:CompleteLayerUpload
+              - ecr:GetDownloadUrlForLayer
+              - ecr:InitiateLayerUpload
+              - ecr:PutImage
+              - ecr:UploadLayerPart
+            Resource: !GetAtt RedisImageRepository.Arn
+
+  ProductionHostRedisImageAccess:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: ExaEarnProductionRedisImagePull
+      Roles:
+        - ExaEarnProductionInstanceRole
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: GetRegionalEcrAuthorizationToken
+            Effect: Allow
+            Action: ecr:GetAuthorizationToken
+            Resource: '*'
+            Condition:
+              StringEquals:
+                aws:RequestedRegion: !Ref AWS::Region
+          - Sid: PullRedisImageOnly
+            Effect: Allow
+            Action:
+              - ecr:BatchCheckLayerAvailability
+              - ecr:BatchGetImage
+              - ecr:GetDownloadUrlForLayer
+            Resource: !GetAtt RedisImageRepository.Arn
+
+Outputs:
+  RedisEcrRepositoryArn:
+    Value: !GetAtt RedisImageRepository.Arn
+  RedisEcrRepositoryUri:
+    Value: !GetAtt RedisImageRepository.RepositoryUri

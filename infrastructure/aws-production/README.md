@@ -152,9 +152,10 @@ Before enabling the manual production workflow, configure the GitHub
 `Production` environment to allow only `main` and require an authorized reviewer.
 Set the repository variables `AWS_PRODUCTION_INSTANCE_ID`,
 `AWS_PRODUCTION_BACKUP_BUCKET`, `AWS_PRODUCTION_DEPLOY_ROLE_ARN`,
-`AWS_PRODUCTION_POSTGRES_IMAGE`, `AWS_PRODUCTION_REDIS_IMAGE`, and
-`AWS_PRODUCTION_NGINX_IMAGE`. The three service image values must be reviewed,
-scanned, and pinned by SHA-256 digest.
+`AWS_PRODUCTION_POSTGRES_IMAGE`, and `AWS_PRODUCTION_NGINX_IMAGE`. The
+PostgreSQL and Nginx service image values must be reviewed, scanned, and pinned
+by SHA-256 digest. Redis is rebuilt from its pinned Alpine base, upgraded, published
+to the dedicated immutable ECR repository, and deployed by digest.
 
 The PostgreSQL candidate image is defined in `Dockerfile.postgres`. Its PR
 security workflow rebuilds the upstream `gosu` binary with a pinned Go 1.27.5

@@ -1,0 +1,5 @@
+FROM redis:8.8.5-alpine
+
+USER root
+RUN apk upgrade --no-cache
+USER redis
