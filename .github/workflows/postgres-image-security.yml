@@ -78,32 +78,29 @@ jobs:
           load: true
           tags: exaearn/production-api-candidate:${{ github.sha }}
 
-      - name: Verify API runtime extensions and patched Alpine packages
+      - name: Verify API runtime extensions and Debian base
         run: |
           set -euo pipefail
           image="exaearn/production-api-candidate:${{ github.sha }}"
           docker run --rm --entrypoint sh "$image" -ec '
+            . /etc/os-release
+            test "$ID" = debian
+            test "$VERSION_CODENAME" = trixie
             php -r '\''
               $required = ["redis", "pdo_pgsql", "bcmath", "gd", "intl", "Zend OPcache", "pcntl", "zip"];
               $missing = array_diff($required, get_loaded_extensions());
               if ($missing) { fwrite(STDERR, "Missing PHP extensions: ".implode(", ", $missing).PHP_EOL); exit(1); }
             '\''
-            assert_package_minimum() {
-              package="$1"; minimum="$2"
-              installed="$(apk info -v | sed -n "s/^${package}-\\([0-9].*\\)$/\\1/p" | head -n 1)"
-              test -n "$installed"
-              comparison="$(apk version -t "$installed" "$minimum")"
-              test "$comparison" = "=" || test "$comparison" = ">"
-              printf "%s %s (minimum %s)\\n" "$package" "$installed" "$minimum"
-            }
-            assert_package_minimum busybox 1.37.0-r35
-            assert_package_minimum busybox-binsh 1.37.0-r35
-            assert_package_minimum sqlite-libs 3.54.1-r1
-            if apk info -e ssl_client >/dev/null; then assert_package_minimum ssl_client 1.37.0-r35; fi
+            packages="$(dpkg-query -W -f='\''${binary:Package} ${Version}\n'\'')"
+            printf "%s\n" "$packages"
+            if printf "%s\n" "$packages" | grep -Eq "^(busybox|busybox-binsh|ssl_client)(:| |$)"; then
+              echo "Reported Alpine BusyBox packages must not remain in the API candidate." >&2
+              exit 1
+            fi
           '
 
       - name: Install pinned Trivy v0.77.0
-        if: ${{ !cancelled() && steps.build_api_candidate.outcome == 'success' }}
+        if: ${{ always() && !cancelled() && steps.build_api_candidate.outcome == 'success' }}
         id: trivy
         uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
         with:
@@ -111,7 +108,7 @@ jobs:
           cache: 'true'
 
       - name: Scan production API candidate with Trivy
-        if: ${{ !cancelled() && steps.build_api_candidate.outcome == 'success' && steps.trivy.outcome == 'success' }}
+        if: ${{ always() && !cancelled() && steps.build_api_candidate.outcome == 'success' && steps.trivy.outcome == 'success' }}
         run: |
           trivy --version
           trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
