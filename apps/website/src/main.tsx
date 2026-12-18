@@ -42,6 +42,9 @@ import CareersPage from "./CareersPage";
 import PartnershipsPage from "./PartnershipsPage";
 import RoadmapPage from "./RoadmapPage";
 import LegalCentrePage from "./LegalCentrePage";
+import FeesPricingPage from "./FeesPricingPage";
+import SecurityCentrePage from "./SecurityCentrePage";
+import StatusPage from "./StatusPage";
 import { SiteHelpCenter, SiteSupportWidget } from "./SupportExperience";
 import LanguageSelector from "./components/LanguageSelector";
 import { completeLanguages, getIntlLocale, initializeI18n, i18n, localizedPath, localeFromPath, normalizeLanguage, routeFromPath, tx } from "./i18n";
@@ -1246,7 +1249,7 @@ const footerGroups: Record<string, string[][]> = {
   Products: [["ExaAI","/exaai"],["ExaToken","/exatoken"],["ExaSkills","/exaskills"],["NFT Marketplace","/nft"],["Agriculture","/agriculture"],["Crowdfunding","/crowdfunding"],["Gift Cards","/gift-cards"]],
   Business: [["Institutional","/institutional"],["Market Makers","/institutional"],["OTC","/institutional"],["Listings",LISTING]],
   Developers: [["API",DEVELOPERS],["Documentation",DEVELOPERS],["SDK",DEVELOPERS],["System Status","/status"]],
-  Support: [["Help Center","/support"],["Fees","/fees"],["Announcements","/roadmap"],["Contact","/support"],["FAQ","/#faq"]],
+  Support: [["Help Center","/support"],["Fees","/fees"],["System Status","/status"],["Announcements","/roadmap"],["Contact","/support"],["FAQ","/#faq"]],
   Company: [["About","/about"],["Careers","/careers"],["Partners","/partners"],["Roadmap","/roadmap"]],
   Legal: [["Terms","/terms"],["Privacy","/privacy"],["Risk Disclosure","/risk-disclosure"],["Trading Rules","/trading-rules"],["Acceptable Use","/acceptable-use"],["AML/KYC","/legal/aml-kyc"],["Security","/security"]],
 };
@@ -1630,7 +1633,12 @@ function App() {
   if (path === "/mobile") return <MobileDownloadPage/>;
   if (productPages[path]) return <ProductPage data={productPages[path]}/>;
   if (path === "/support" || path.startsWith("/support/articles/")) return <StandardShell><SiteHelpCenter/></StandardShell>;
-  if (["/security","/status","/fees"].includes(path)) return <InfoPage kind={path.slice(1)}/>;
+  if (path === "/fees") return <StandardShell><FeesPricingPage apiUrl={apiUrl} siteHref={siteHref} appUrl={appUrl}/></StandardShell>;
+  if (path === "/security") return <StandardShell><SecurityCentrePage apiUrl={apiUrl} siteHref={siteHref} appUrl={appUrl}/></StandardShell>;
+  if (path === "/status" || path.startsWith("/status/incidents/")) {
+    const incidentSlug = path.startsWith("/status/incidents/") ? decodeURIComponent(path.slice("/status/incidents/".length)) : undefined;
+    return <StandardShell><StatusPage apiUrl={apiUrl} siteHref={siteHref} incidentSlug={incidentSlug}/></StandardShell>;
+  }
   return <StandardShell><section className="page-hero"><span>404</span><h1>{tx("Page not found.")}</h1><p>{tx("The page may have moved as ExaEarn's public website was reorganized.")}</p><a className="button button-primary" href={siteHref("/")}>{tx("Return home")}</a></section></StandardShell>;
 }
 

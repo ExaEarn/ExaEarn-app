@@ -21,6 +21,7 @@ import { useWebSocketEvent } from "../../services/webSocketService";
 import TransferModal from "../../components/TransferModal";
 import { readSecurityPreferences, SECURITY_PREFERENCES_EVENT, saveSecurityPreferences } from "../../security/securityPreferences";
 import { getAssetMetadata } from "../../data/assetMetadata";
+import Decimal from "decimal.js";
 import { formatAmount, formatDisplayValue } from "./assetFormatting.js";
 import "./assets.css";
 
@@ -36,6 +37,20 @@ function safeValue(payload) {
   const data = payload?.data;
   if (!data || typeof data !== "object") return null;
   return data;
+}
+
+function decimalValue(value) {
+  if (value === null || value === undefined || value === "") return null;
+  try {
+    const parsed = new Decimal(String(value));
+    return parsed.isFinite() ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function decimalString(value) {
+  return value ? value.toFixed() : null;
 }
 
 function sanitizePortfolio(portfolio) {
@@ -57,14 +72,14 @@ function mergeAssets(balances, portfolio) {
   return (balances || []).map((balance) => {
     const meta = getAssetMetadata(balance);
     const code = meta.code;
-    const total = balance.total == null ? Number.NaN : Number(balance.total);
-    const available = balance.balance == null ? Number.NaN : Number(balance.balance);
-    const locked = balance.locked == null ? Number.NaN : Number(balance.locked);
+    const total = decimalValue(balance.total);
+    const available = decimalValue(balance.balance);
+    const locked = decimalValue(balance.locked);
     const row = breakdown.get(code);
-    const totalValue = Number(row?.value ?? row?.value_usdt ?? NaN);
-    const unitValue = Number.isFinite(totalValue) && total > 0 ? totalValue / total : null;
-    const availableValue = unitValue !== null ? unitValue * available : null;
-    const lockedValue = unitValue !== null ? unitValue * locked : null;
+    const totalValue = decimalValue(row?.value ?? row?.value_usdt);
+    const unitValue = totalValue && total?.gt(0) ? totalValue.div(total, 24) : null;
+    const availableValue = unitValue && available ? unitValue.mul(available) : null;
+    const lockedValue = unitValue && locked ? unitValue.mul(locked) : null;
 
     return {
       ...balance,
@@ -73,12 +88,12 @@ function mergeAssets(balances, portfolio) {
       logoUrl: meta.logoUrl,
       color: meta.color,
       decimals: balance.decimals !== null && balance.decimals !== undefined && Number.isInteger(Number(balance.decimals)) ? Number(balance.decimals) : meta.decimals,
-      total,
-      available,
-      locked,
-      totalValue,
-      availableValue,
-      lockedValue,
+      total: decimalString(total),
+      available: decimalString(available),
+      locked: decimalString(locked),
+      totalValue: decimalString(totalValue),
+      availableValue: decimalString(availableValue),
+      lockedValue: decimalString(lockedValue),
     };
   });
 }
@@ -88,20 +103,22 @@ function buildCategoryAssets(accounts, mergedAssets, category) {
   const account = accounts.find((item) => item.key === accountKey);
   return (account?.assets || []).map((entry) => {
     const base = mergedAssets.find((asset) => asset.code === entry.asset);
-    const available = category === "spot" ? Number(entry.spotAvailable) : Number(entry.available);
-    const locked = category === "spot" ? Number(entry.spotLocked) : Number(entry.locked);
-    const total = category === "spot" ? available + locked : Number(entry.total);
-    const unitValue = base?.total > 0 && Number.isFinite(base.totalValue) ? base.totalValue / base.total : null;
+    const available = decimalValue(category === "spot" ? entry.spotAvailable : entry.available);
+    const locked = decimalValue(category === "spot" ? entry.spotLocked : entry.locked);
+    const total = category === "spot" ? (available || new Decimal(0)).plus(locked || 0) : decimalValue(entry.total);
+    const baseTotal = decimalValue(base?.total);
+    const baseValue = decimalValue(base?.totalValue);
+    const unitValue = baseTotal?.gt(0) && baseValue ? baseValue.div(baseTotal, 24) : null;
     const metadata = getAssetMetadata({ currency: entry.asset, decimals: base?.decimals, type: base?.type });
     return {
       ...(base || {}),
       ...metadata,
-      total,
-      available,
-      locked,
-      totalValue: unitValue !== null && Number.isFinite(total) ? unitValue * total : Number.NaN,
-      availableValue: unitValue !== null && Number.isFinite(available) ? unitValue * available : Number.NaN,
-      lockedValue: unitValue !== null && Number.isFinite(locked) ? unitValue * locked : Number.NaN,
+      total: decimalString(total),
+      available: decimalString(available),
+      locked: decimalString(locked),
+      totalValue: decimalString(unitValue && total ? unitValue.mul(total) : null),
+      availableValue: decimalString(unitValue && available ? unitValue.mul(available) : null),
+      lockedValue: decimalString(unitValue && locked ? unitValue.mul(locked) : null),
     };
   });
 }
@@ -111,33 +128,38 @@ function buildOverviewAssets(accounts, mergedAssets) {
   const trading = accounts.find((item) => item.key === "unified_trading")?.assets || [];
   const byCode = new Map();
   for (const entry of [...funding, ...trading]) {
-    const current = byCode.get(entry.asset) || { asset: entry.asset, fundingAvailable: 0, fundingLocked: 0, tradingAvailable: 0, tradingLocked: 0 };
+    const current = byCode.get(entry.asset) || { asset: entry.asset, fundingAvailable: new Decimal(0), fundingLocked: new Decimal(0), tradingAvailable: new Decimal(0), tradingLocked: new Decimal(0) };
     const isFunding = funding.includes(entry);
     if (isFunding) {
-      current.fundingAvailable = Number(entry.available);
-      current.fundingLocked = Number(entry.locked);
+      current.fundingAvailable = decimalValue(entry.available) || new Decimal(0);
+      current.fundingLocked = decimalValue(entry.locked) || new Decimal(0);
     } else {
-      current.tradingAvailable = Number(entry.available);
-      current.tradingLocked = Number(entry.locked);
+      current.tradingAvailable = decimalValue(entry.available) || new Decimal(0);
+      current.tradingLocked = decimalValue(entry.locked) || new Decimal(0);
     }
     byCode.set(entry.asset, current);
   }
 
   return Array.from(byCode.values()).map((entry) => {
     const base = mergedAssets.find((asset) => asset.code === entry.asset);
-    const available = entry.fundingAvailable + entry.tradingAvailable;
-    const locked = entry.fundingLocked + entry.tradingLocked;
-    const total = available + locked;
-    const unitValue = base?.total > 0 && Number.isFinite(base.totalValue) ? base.totalValue / base.total : null;
+    const available = entry.fundingAvailable.plus(entry.tradingAvailable);
+    const locked = entry.fundingLocked.plus(entry.tradingLocked);
+    const total = available.plus(locked);
+    const baseTotal = decimalValue(base?.total);
+    const baseValue = decimalValue(base?.totalValue);
+    const unitValue = baseTotal?.gt(0) && baseValue ? baseValue.div(baseTotal, 24) : null;
     const metadata = getAssetMetadata({ currency: entry.asset, decimals: base?.decimals, type: base?.type });
-    return { ...(base || {}), ...metadata, available, locked, total, totalValue: unitValue !== null ? total * unitValue : Number.NaN, availableValue: unitValue !== null ? available * unitValue : Number.NaN, lockedValue: unitValue !== null ? locked * unitValue : Number.NaN };
+    return { ...(base || {}), ...metadata, available: available.toFixed(), locked: locked.toFixed(), total: total.toFixed(), totalValue: decimalString(unitValue ? total.mul(unitValue) : null), availableValue: decimalString(unitValue ? available.mul(unitValue) : null), lockedValue: decimalString(unitValue ? locked.mul(unitValue) : null) };
   });
 }
 
 function sumValuedAssets(assets, field) {
-  const hasUnpricedHolding = assets.some((asset) => !Number.isFinite(Number(asset.total)) || (Number(asset.total) > 0 && !Number.isFinite(asset[field])));
+  const hasUnpricedHolding = assets.some((asset) => {
+    const total = decimalValue(asset.total);
+    return !total || (total.gt(0) && !decimalValue(asset[field]));
+  });
   if (hasUnpricedHolding) return null;
-  return assets.reduce((sum, asset) => sum + (Number.isFinite(asset[field]) ? asset[field] : 0), 0);
+  return assets.reduce((sum, asset) => sum.plus(decimalValue(asset[field]) || 0), new Decimal(0)).toFixed();
 }
 
 function buildAccountRows(accountPayload, mergedAssets) {
@@ -154,7 +176,11 @@ function buildAccountRows(accountPayload, mergedAssets) {
       ? Object.entries(accountSource).map(([key, values]) => ({ key, ...(values && typeof values === "object" ? values : {}) }))
       : defaults;
 
-  const unitValues = new Map(mergedAssets.map((asset) => [asset.code, asset.total > 0 && Number.isFinite(asset.totalValue) ? asset.totalValue / asset.total : null]));
+  const unitValues = new Map(mergedAssets.map((asset) => {
+    const total = decimalValue(asset.total);
+    const value = decimalValue(asset.totalValue);
+    return [asset.code, total?.gt(0) && value ? value.div(total, 24) : null];
+  }));
 
   return accountEntries.map((account) => {
     const key = String(account.key || "").toLowerCase();
@@ -178,18 +204,18 @@ function buildAccountRows(accountPayload, mergedAssets) {
       })
       .filter(Boolean);
 
-    let totalValue = 0;
-    let availableValue = 0;
-    let lockedValue = 0;
-    let transferableValue = 0;
+    let totalValue = new Decimal(0);
+    let availableValue = new Decimal(0);
+    let lockedValue = new Decimal(0);
+    let transferableValue = new Decimal(0);
 
     accountAssets.forEach((bucket) => {
       const unit = unitValues.get(bucket.asset);
-      if (unit === null || unit === undefined || !Number.isFinite(unit)) return;
-      totalValue += Number(bucket.total || 0) * unit;
-      availableValue += Number(bucket.available || 0) * unit;
-      lockedValue += Number(bucket.locked || 0) * unit;
-      transferableValue += Number(bucket.transferable || 0) * unit;
+      if (!unit) return;
+      totalValue = totalValue.plus((decimalValue(bucket.total) || new Decimal(0)).mul(unit));
+      availableValue = availableValue.plus((decimalValue(bucket.available) || new Decimal(0)).mul(unit));
+      lockedValue = lockedValue.plus((decimalValue(bucket.locked) || new Decimal(0)).mul(unit));
+      transferableValue = transferableValue.plus((decimalValue(bucket.transferable) || new Decimal(0)).mul(unit));
     });
 
     return {
@@ -198,11 +224,11 @@ function buildAccountRows(accountPayload, mergedAssets) {
       label: account.label || defaults.find((item) => item.key === key)?.label || "Account",
       description: account.description || defaults.find((item) => item.key === key)?.description || "",
       assets: accountAssets,
-      assetCount: accountAssets.filter((item) => Number(item.total || 0) > 0).length,
-      totalValue,
-      availableValue,
-      lockedValue,
-      transferableValue,
+      assetCount: accountAssets.filter((item) => decimalValue(item.total)?.gt(0)).length,
+      totalValue: totalValue.toFixed(),
+      availableValue: availableValue.toFixed(),
+      lockedValue: lockedValue.toFixed(),
+      transferableValue: transferableValue.toFixed(),
     };
   });
 }
@@ -313,6 +339,16 @@ function Assets({ onBack, onOpenSend, onOpenAddFunds, onOpenSwap, onOpenWithdraw
   const mergedAssets = useMemo(() => mergeAssets(balances, portfolio), [balances, portfolio]);
 
   const overviewAssets = useMemo(() => buildOverviewAssets(accounts, mergedAssets), [accounts, mergedAssets]);
+  const allocationAssets = useMemo(() => {
+    const valued = overviewAssets
+      .map((asset) => ({ asset, value: decimalValue(asset.totalValue) }))
+      .filter((entry) => entry.value?.gt(0));
+    const valuedTotal = valued.reduce((total, entry) => total.plus(entry.value), new Decimal(0));
+    if (!valuedTotal.gt(0)) return [];
+    return valued
+      .map(({ asset, value }) => ({ ...asset, allocationPercent: value.mul(100).div(valuedTotal, 8).toDecimalPlaces(2).toFixed(2) }))
+      .sort((left, right) => decimalValue(right.totalValue).comparedTo(decimalValue(left.totalValue)));
+  }, [overviewAssets]);
   const totals = useMemo(() => ({
     available: hasAccountData ? sumValuedAssets(overviewAssets, "availableValue") : null,
     locked: hasAccountData ? sumValuedAssets(overviewAssets, "lockedValue") : null,
@@ -340,17 +376,19 @@ function Assets({ onBack, onOpenSend, onOpenAddFunds, onOpenSwap, onOpenWithdraw
   const earnAssets = useMemo(() => earnPortfolio.map((row) => {
     const base = mergedAssets.find((asset) => asset.code === String(row.symbol || "").toUpperCase());
     const metadata = getAssetMetadata({ currency: row.symbol, decimals: base?.decimals, type: base?.type });
-    const total = Number(row.active_stake ?? row.principal ?? 0);
-    const unitValue = base?.total > 0 && Number.isFinite(base.totalValue) ? base.totalValue / base.total : null;
+    const total = decimalValue(row.active_stake ?? row.principal ?? 0) || new Decimal(0);
+    const baseTotal = decimalValue(base?.total);
+    const baseValue = decimalValue(base?.totalValue);
+    const unitValue = baseTotal?.gt(0) && baseValue ? baseValue.div(baseTotal, 24) : null;
     return {
       ...(base || {}),
       ...metadata,
-      total,
-      available: total,
-      locked: 0,
-      totalValue: unitValue !== null ? total * unitValue : Number.NaN,
-      availableValue: unitValue !== null ? total * unitValue : Number.NaN,
-      lockedValue: 0,
+      total: total.toFixed(),
+      available: total.toFixed(),
+      locked: "0",
+      totalValue: decimalString(unitValue ? total.mul(unitValue) : null),
+      availableValue: decimalString(unitValue ? total.mul(unitValue) : null),
+      lockedValue: "0",
       balanceNote: `Active stake ${formatAmount(row.active_stake ?? row.principal, metadata.decimals)} · Pending stake ${formatAmount(row.pending_stake, metadata.decimals)} · Pending unstake ${formatAmount(row.pending_unstake, metadata.decimals)}`,
     };
   }), [earnPortfolio, mergedAssets]);
@@ -366,7 +404,10 @@ function Assets({ onBack, onOpenSend, onOpenAddFunds, onOpenSwap, onOpenWithdraw
 
     if (assetFilter === "crypto") next = next.filter((asset) => asset.type !== "fiat");
     if (assetFilter === "fiat") next = next.filter((asset) => asset.type === "fiat");
-    if (hideSmallBalances) next = next.filter((asset) => !Number.isFinite(asset.totalValue) || asset.totalValue >= 1);
+    if (hideSmallBalances) next = next.filter((asset) => {
+      const value = decimalValue(asset.totalValue);
+      return !value || value.gte(1);
+    });
     if (search.trim()) {
       const needle = search.trim().toLowerCase();
       next = next.filter((asset) => asset.code.toLowerCase().includes(needle) || asset.name.toLowerCase().includes(needle));
@@ -374,8 +415,16 @@ function Assets({ onBack, onOpenSend, onOpenAddFunds, onOpenSwap, onOpenWithdraw
 
     next.sort((left, right) => {
       if (sortBy === "asset") return left.code.localeCompare(right.code);
-      if (sortBy === "balance") return right.total - left.total;
-      return (Number.isFinite(right.totalValue) ? right.totalValue : -1) - (Number.isFinite(left.totalValue) ? left.totalValue : -1);
+      if (sortBy === "balance") {
+        const leftBalance = decimalValue(left.total) || new Decimal(0);
+        const rightBalance = decimalValue(right.total) || new Decimal(0);
+        return rightBalance.comparedTo(leftBalance);
+      }
+      const leftValue = decimalValue(left.totalValue);
+      const rightValue = decimalValue(right.totalValue);
+      if (!leftValue) return rightValue ? 1 : 0;
+      if (!rightValue) return -1;
+      return rightValue.comparedTo(leftValue);
     });
 
     return next;
@@ -411,7 +460,7 @@ function Assets({ onBack, onOpenSend, onOpenAddFunds, onOpenSwap, onOpenWithdraw
       <div className="assets-page-inner">
         <header className="assets-header">
           <button type="button" onClick={onBack} className="assets-icon-button" aria-label="Back to dashboard"><ArrowLeft size={20} /></button>
-          <h1>Assets</h1>
+          <h1>Wallet</h1>
           <div className="assets-header-actions">
             <button type="button" onClick={onOpenTransactions} className="assets-icon-button" aria-label={t("assets.openTransactionHistory")}><History size={19} /></button>
             <button type="button" onClick={() => setMenuOpen((value) => !value)} className="assets-icon-button" aria-label="More asset options" aria-expanded={menuOpen} aria-haspopup="menu"><MoreHorizontal size={21} /></button>
@@ -423,7 +472,7 @@ function Assets({ onBack, onOpenSend, onOpenAddFunds, onOpenSwap, onOpenWithdraw
           </div>
         </header>
 
-        <section className="assets-portfolio" aria-label="Portfolio balance">
+        <section className="assets-portfolio" aria-label="Wallet portfolio balance">
           <div className="assets-portfolio-top">
             <div className="assets-balance-block">
               <div className="assets-balance-label">Total estimated balance <button type="button" className="assets-inline-icon" onClick={togglePrivacyMode} aria-label={privacyMode ? "Show portfolio balance" : "Hide portfolio balance"}>{privacyMode ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
@@ -435,15 +484,21 @@ function Assets({ onBack, onOpenSend, onOpenAddFunds, onOpenSwap, onOpenWithdraw
         </section>
 
         <section className="assets-actions" aria-label="Wallet actions">
-          <WalletAction icon={Plus} label="Add Funds" tone="primary" onClick={onOpenAddFunds} />
-          <WalletAction icon={Send} label="Send" onClick={onOpenSend} />
-          <WalletAction icon={Repeat2} label="Swap" onClick={onOpenSwap} />
-          <WalletAction icon={ArrowUpFromLine} label="Withdraw" onClick={onOpenWithdraw} />
+          <WalletAction icon={Plus} label="Add Funds" tone="primary" onClick={onOpenAddFunds} disabled={!hasAccountData || loading} />
+          <WalletAction icon={Send} label="Send" onClick={onOpenSend} disabled={!hasAccountData || loading} />
+          <WalletAction icon={Repeat2} label="Swap" onClick={onOpenSwap} disabled={!hasAccountData || loading} />
+          <WalletAction icon={ArrowUpFromLine} label="Withdraw" onClick={onOpenWithdraw} disabled={!hasAccountData || loading} />
         </section>
 
         <section className="assets-balance-summary" aria-label="Wallet balance summary">
           <div><span>Available balance</span><strong>{loading ? "..." : formatDisplayValue(totals.available, portfolioCurrency, privacyMode)}</strong></div>
-          <div><span>In use</span><strong>{loading ? "..." : formatDisplayValue(totals.locked, portfolioCurrency, privacyMode)}</strong></div>
+          <div><span>Frozen / locked</span><strong>{loading ? "..." : formatDisplayValue(totals.locked, portfolioCurrency, privacyMode)}</strong></div>
+        </section>
+
+        <section className="assets-allocation" aria-label="Asset allocation">
+          <div className="assets-allocation-heading"><h2>Asset allocation</h2><span>Share of priced wallet assets</span></div>
+          {loading ? <div className="assets-allocation-empty" role="status">Loading allocation…</div> : allocationAssets.length ? <div className="assets-allocation-grid">{allocationAssets.slice(0, 6).map((asset) => <div className="assets-allocation-row" key={asset.code}><span className="assets-allocation-identity"><AssetAvatar code={asset.code} logoUrl={asset.logoUrl} color={asset.color}/><span><strong>{asset.code}</strong><small>{asset.name}</small></span></span><span className="assets-allocation-track" aria-label={`${asset.allocationPercent}% of priced wallet assets`}><i style={{ width: `${asset.allocationPercent}%` }}/></span><strong className="assets-allocation-percent">{privacyMode ? "•••" : `${asset.allocationPercent}%`}</strong></div>)}</div> : <div className="assets-allocation-empty">Allocation will appear when priced wallet balances are available.</div>}
+          {!loading && allocationAssets.length ? <p className="assets-allocation-note">Values use the selected display currency and current portfolio pricing data. Unpriced assets are excluded from this allocation.</p> : null}
         </section>
 
         <nav className="assets-tabs" aria-label="Wallet categories" role="tablist">
@@ -476,7 +531,7 @@ function Assets({ onBack, onOpenSend, onOpenAddFunds, onOpenSwap, onOpenWithdraw
       {selectedAssetRow ? <Sheet title={selectedAssetRow.code} onClose={() => setSelectedAsset(null)}><div className="assets-detail">
         <div className="assets-detail-identity"><AssetAvatar code={selectedAssetRow.code} logoUrl={selectedAssetRow.logoUrl} color={selectedAssetRow.color} /><div><strong>{selectedAssetRow.name}</strong><small>{selectedAssetRow.code}</small></div></div>
         <dl><DetailRow label={t("assets.total")} value={privacyMode ? `\u2022\u2022\u2022\u2022 ${selectedAssetRow.code}` : `${formatAmount(selectedAssetRow.total, selectedAssetRow.decimals || 8)} ${selectedAssetRow.code}`} /><DetailRow label={t("assets.available")} value={privacyMode ? `\u2022\u2022\u2022\u2022 ${selectedAssetRow.code}` : `${formatAmount(selectedAssetRow.available, selectedAssetRow.decimals || 8)} ${selectedAssetRow.code}`} /><DetailRow label={t("assets.inUse")} value={privacyMode ? `\u2022\u2022\u2022\u2022 ${selectedAssetRow.code}` : `${formatAmount(selectedAssetRow.locked, selectedAssetRow.decimals || 8)} ${selectedAssetRow.code}`} /><DetailRow label={t("assets.value")} value={formatDisplayValue(selectedAssetRow.totalValue, portfolioCurrency, privacyMode)} /></dl>
-        <div className="assets-detail-actions"><ActionPill label={t("assets.deposit")} onClick={onOpenAddFunds} /><ActionPill label={t("assets.send")} onClick={() => onOpenSend?.(selectedAssetRow.code)} /><ActionPill label={t("assets.withdraw")} onClick={onOpenWithdraw} /><ActionPill label={t("assets.convert")} onClick={onOpenSwap} /><ActionPill label={t("assets.transfer")} onClick={() => setShowTransferModal(true)} />{onOpenTrade ? <ActionPill label={t("assets.trade")} onClick={onOpenTrade} /> : null}</div>
+        <div className="assets-detail-actions"><ActionPill label={t("assets.deposit")} onClick={onOpenAddFunds} disabled={!hasAccountData || loading} /><ActionPill label={t("assets.send")} onClick={() => onOpenSend?.(selectedAssetRow.code)} disabled={!hasAccountData || loading} /><ActionPill label={t("assets.withdraw")} onClick={onOpenWithdraw} disabled={!hasAccountData || loading} /><ActionPill label={t("assets.convert")} onClick={onOpenSwap} disabled={!hasAccountData || loading} /><ActionPill label={t("assets.transfer")} onClick={() => setShowTransferModal(true)} disabled={!hasAccountData || loading} />{onOpenTrade ? <ActionPill label={t("assets.trade")} onClick={onOpenTrade} disabled={!hasAccountData || loading} /> : null}</div>
       </div></Sheet> : null}
 
       <TransferModal isOpen={showTransferModal} onClose={() => setShowTransferModal(false)} onTransfer={handleTransfer} assets={Array.from(new Set([...mergedAssets.map((asset) => asset.code), ...accounts.flatMap((account) => (account.assets || []).map((item) => item.asset))])).filter(Boolean).sort()} balances={accounts} hideBalances={privacyMode} />
@@ -484,8 +539,8 @@ function Assets({ onBack, onOpenSend, onOpenAddFunds, onOpenSwap, onOpenWithdraw
   );
 }
 
-function WalletAction({ icon: Icon, label, onClick, tone = "neutral" }) {
-  return <button type="button" onClick={onClick} className={`assets-action ${tone === "primary" ? "is-primary" : ""}`}><span><Icon size={20} strokeWidth={1.8} /></span><strong>{label}</strong></button>;
+function WalletAction({ icon: Icon, label, onClick, tone = "neutral", disabled = false }) {
+  return <button type="button" onClick={onClick} disabled={disabled} className={`assets-action ${tone === "primary" ? "is-primary" : ""}`}><span><Icon size={20} strokeWidth={1.8} /></span><strong>{label}</strong></button>;
 }
 
 function AssetAvatar({ code, logoUrl, color = "#596579" }) {
@@ -529,8 +584,8 @@ function DetailRow({ label, value }) {
   );
 }
 
-function ActionPill({ label, onClick }) {
-  return <button type="button" onClick={onClick} className="assets-detail-action">{label}</button>;
+function ActionPill({ label, onClick, disabled = false }) {
+  return <button type="button" onClick={onClick} disabled={disabled} className="assets-detail-action">{label}</button>;
 }
 
 export default Assets;

@@ -548,6 +548,51 @@ export async function fetchAdminBootstrap() {
 export async function fetchModuleData(path) {
   const moduleKey = getModuleKeyFromPath(path);
   try {
+    if (path === "/admin/security") {
+      const response = await adminHttp.get("/admin/v1/security-operations/disclosures?per_page=50");
+      const page = response.data?.data ?? {};
+      const reports = Array.isArray(page.data) ? page.data : Array.isArray(page) ? page : [];
+      return {
+        headline: "Private vulnerability reports. Contact details and report contents are visible only to administrators with security operations permission.",
+        rows: reports.map((report) => ({
+          id: report.id,
+          reference: report.reference,
+          severity: report.severity,
+          status: report.status,
+          reported_at: report.created_at,
+          contact_name: report.contact_name,
+          contact_email: report.contact_email,
+          affected_component: report.affected_component,
+          description: report.description,
+        })),
+        actions: reports.length ? ["update report status"] : [],
+        stats: [{ label: "Reports returned", value: `${reports.length}` }],
+        source: "api",
+      };
+    }
+
+    if (path === "/admin/security") {
+      const response = await adminHttp.get("/admin/v1/security-operations/disclosures?per_page=50");
+      const page = response.data?.data ?? {};
+      const reports = Array.isArray(page.data) ? page.data : Array.isArray(page) ? page : [];
+      return {
+        headline: "Private vulnerability reports. Contact details and report contents are visible only to administrators with security operations permission.",
+        rows: reports.map((report) => ({
+          reference: report.reference,
+          severity: report.severity,
+          status: report.status,
+          reported_at: report.created_at,
+          contact_name: report.contact_name,
+          contact_email: report.contact_email,
+          affected_component: report.affected_component,
+          description: report.description,
+        })),
+        actions: [],
+        stats: [{ label: "Reports returned", value: `${reports.length}` }],
+        source: "api",
+      };
+    }
+
     if (path === "/admin/wallets" || path === "/admin/treasury") {
       const [overview, wallets, withdrawals, reconciliation] = await Promise.all([
         adminHttp.get("/admin/v1/custody/overview"),
@@ -874,6 +919,15 @@ export async function fetchModuleData(path) {
 
 export async function runModuleAction(path, action, row, note = "") {
   try {
+    if (path === "/admin/security" && action === "update report status") {
+      const status = String(note).trim().toUpperCase();
+      if (!["RECEIVED", "TRIAGED", "UNDER_REVIEW", "RESOLVED", "CLOSED"].includes(status)) {
+        return { status: "failed", message: "Enter one valid status: RECEIVED, TRIAGED, UNDER_REVIEW, RESOLVED, or CLOSED." };
+      }
+      const response = await adminHttp.patch(`/admin/v1/security-operations/disclosures/${encodeURIComponent(row.id)}/status`, { status });
+      return response.data?.data ?? response.data;
+    }
+
     if (path === "/admin/wallets" && action === "suspend wallet") {
       return await suspendCustodyWallet(row.wallet_id, note || "Suspended by authorized custodian.");
     }

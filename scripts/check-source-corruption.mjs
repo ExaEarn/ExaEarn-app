@@ -3,11 +3,21 @@ import path from "node:path";
 
 const roots = ["apps", "backend", "packages", "scripts"];
 const extensions = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".php"]);
+const generatedDirectories = new Set([
+  ".expo",
+  ".git",
+  ".next",
+  "build",
+  "coverage",
+  "dist",
+  "node_modules",
+  "vendor",
+]);
 
 async function walk(directory, found) {
   const entries = await readdir(directory, { withFileTypes: true });
   for (const entry of entries) {
-    if (entry.name === "node_modules" || entry.name === ".git" || entry.name === "dist") continue;
+    if (generatedDirectories.has(entry.name)) continue;
     const fullPath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
       await walk(fullPath, found);

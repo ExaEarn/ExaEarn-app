@@ -38,7 +38,18 @@ const fallback = (slug: string): LegalDocument => {
 
 function routeFor(slug: string): string { return docs.find(([key]) => key === slug)?.[3] ?? "/legal"; }
 function displayDate(value?: string | null): string { return value ? new Intl.DateTimeFormat(undefined, { dateStyle: "long" }).format(new Date(value)) : "Not effective — review draft"; }
-function printDocument(): void { window.print(); }
+function printDocument(document: LegalDocument): void {
+  const popup = window.open("", "_blank");
+  if (!popup) return;
+  const escape = (value: string) => value.replace(/[&<>\"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[character] ?? character);
+  const sections = document.content?.sections ?? [];
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escape(document.title)} — ${escape(document.version ?? "Review draft")}</title><style>
+    @page{size:A4;margin:20mm}*{box-sizing:border-box}body{font:11pt/1.65 Arial,sans-serif;color:#17202b;max-width:760px;margin:0 auto}header{border-bottom:2px solid #b99a58;padding-bottom:18px;margin-bottom:22px}header small{letter-spacing:.14em;color:#80652d;font-weight:bold;text-transform:uppercase}h1{font-size:26pt;line-height:1.15;margin:10px 0}h2{font-size:15pt;margin:24px 0 8px;break-after:avoid}p{white-space:pre-wrap;margin:0 0 12px}.metadata{display:flex;gap:22px;flex-wrap:wrap;color:#485568;font-size:9pt}.notice{padding:12px 14px;border:1px solid #b99a58;background:#fbf7ec;margin:18px 0;color:#473a1e;font-size:9pt}.notice strong{display:block;margin-bottom:3px}.section{break-inside:avoid;margin:22px 0}footer{border-top:1px solid #ccd2db;padding-top:12px;margin-top:32px;color:#5e6875;font-size:9pt}@media print{a{color:inherit;text-decoration:none}}
+  </style></head><body><header><small>ExaEarn · Legal Centre</small><h1>${escape(document.title)}</h1><p>${escape(document.description)}</p><div class="metadata"><span>Version: ${escape(document.version ?? "Review draft")}</span><span>Region: ${escape(document.region_code)}</span><span>Status: ${escape(document.is_review_draft ? "Review draft" : "Published")}</span><span>Effective: ${escape(displayDate(document.effective_at))}</span></div></header>${document.is_review_draft ? `<div class="notice"><strong>Review draft — not an operative policy</strong>${escape(document.review_notice)}</div>` : ""}${sections.map((section, index) => `<section class="section"><h2>${String(index + 1).padStart(2, "0")} · ${escape(section.title)}</h2><p>${escape(section.body)}</p></section>`).join("")}<footer>ExaEarn · ${escape(document.title)} · ${escape(document.version ?? "Review draft")} · ${escape(document.region_code)}</footer><script>window.addEventListener('load',()=>window.print());</script></body></html>`;
+  popup.document.open();
+  popup.document.write(html);
+  popup.document.close();
+}
 
 export default function LegalCentrePage({ apiUrl, siteHref, slug }: Props) {
   const [directory, setDirectory] = useState<LegalDocument[]>(docs.map(([key]) => fallback(key)));
@@ -98,7 +109,7 @@ export default function LegalCentrePage({ apiUrl, siteHref, slug }: Props) {
               <div className="legal-document-topline"><span className="legal-kicker legal-kicker-dark">{document.category}</span><span className={`legal-status ${document.is_review_draft ? "draft" : "published"}`}>{document.is_review_draft ? "Review draft" : "Published"}</span></div>
               <h2>{document.title.split(" ").slice(0, -1).join(" ")} <em>{document.title.split(" ").slice(-1)}</em></h2>
               <p>{document.description}</p>
-              <div className="legal-version-bar"><span><small>VERSION</small><b>{document.version ?? "Review draft"}</b></span><span><small>REGION</small><b>{document.region_code}</b></span><span><small>EFFECTIVE DATE</small><b>{displayDate(document.effective_at)}</b></span><button type="button" onClick={printDocument}><Download size={14}/> Save as PDF</button></div>
+              <div className="legal-version-bar"><span><small>VERSION</small><b>{document.version ?? "Review draft"}</b></span><span><small>REGION</small><b>{document.region_code}</b></span><span><small>EFFECTIVE DATE</small><b>{displayDate(document.effective_at)}</b></span><button type="button" onClick={() => printDocument(document)}><Download size={14}/> Save full version as PDF</button></div>
               {document.history?.length > 0 ? <label className="legal-history">Version history<select value={versionId} onChange={(event) => setVersionId(event.target.value)}><option value="">Latest version</option>{document.history.map((item) => <option key={item.id} value={item.id}>{item.version} · {item.region_code} · {item.status.replaceAll("_", " ")}</option>)}</select></label> : null}
               {document.is_review_draft ? <div className="legal-draft-banner"><ShieldCheck size={17}/><div><strong>Review draft — not an operative policy</strong><p>{document.review_notice}</p></div></div> : null}
             </div>

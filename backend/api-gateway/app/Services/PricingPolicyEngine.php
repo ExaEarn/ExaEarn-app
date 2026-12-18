@@ -40,6 +40,9 @@ class PricingPolicyEngine
             'currency' => $context['currency'] ?? $context['asset'] ?? null,
             'gross_amount' => FinancialDecimal::normalize($amount, self::SCALE),
             'fee_amount' => FinancialDecimal::normalize($positiveFee, self::SCALE),
+            'effective_rate_bps' => FinancialDecimal::compare($amount, '0', self::SCALE) > 0
+                ? FinancialDecimal::normalize(FinancialDecimal::mul(FinancialDecimal::div($positiveFee, $amount, self::SCALE), '10000', self::SCALE), 8)
+                : '0.00000000',
             'rebate_amount' => FinancialDecimal::normalize($rebate, self::SCALE),
             'discount_amount' => '0.000000000000000000',
             'net_amount' => FinancialDecimal::normalize(FinancialDecimal::sub($amount, $positiveFee, self::SCALE), self::SCALE),
@@ -135,6 +138,57 @@ class PricingPolicyEngine
             'impact_preview' => $this->impactPreview($payload),
             'reason' => (string) ($payload['reason'] ?? 'Commercial policy change request.'),
         ]);
+    }
+
+    public function saveRuleDraft(Admin $admin, array $payload): PricingRuleChange
+    {
+        $this->validateRulePayload($payload);
+        $rule = isset($payload['pricing_rule_id']) ? PricingRule::query()->findOrFail($payload['pricing_rule_id']) : null;
+
+        return PricingRuleChange::query()->create([
+            'change_uuid' => (string) Str::uuid(),
+            'pricing_rule_id' => $rule?->id,
+            'action' => $rule ? 'UPDATE_RULE' : 'CREATE_RULE',
+            'status' => 'DRAFT',
+            'requested_by_admin_id' => $admin->id,
+            'previous_value' => $rule?->toArray(),
+            'new_value' => $this->normalizeRulePayload($payload),
+            'impact_preview' => $this->impactPreview($payload),
+            'reason' => (string) ($payload['reason'] ?? 'Draft pricing policy.'),
+        ]);
+    }
+
+    public function updateRuleDraft(Admin $admin, PricingRuleChange $change, array $payload): PricingRuleChange
+    {
+        if ($change->status !== 'DRAFT' || $change->requested_by_admin_id !== $admin->id) {
+            throw new RuntimeException('Only the draft owner can edit an open pricing draft.');
+        }
+        if ((int) ($payload['pricing_rule_id'] ?? 0) !== (int) ($change->pricing_rule_id ?? 0)) {
+            throw new RuntimeException('A pricing draft cannot be reassigned to a different rule.');
+        }
+
+        $this->validateRulePayload($payload);
+        $rule = $change->pricing_rule_id ? PricingRule::query()->findOrFail($change->pricing_rule_id) : null;
+
+        $change->forceFill([
+            'previous_value' => $rule?->toArray(),
+            'new_value' => $this->normalizeRulePayload($payload),
+            'impact_preview' => $this->impactPreview($payload),
+            'reason' => (string) $payload['reason'],
+        ])->save();
+
+        return $change->fresh();
+    }
+
+    public function submitRuleDraft(Admin $admin, PricingRuleChange $change): PricingRuleChange
+    {
+        if ($change->status !== 'DRAFT' || $change->requested_by_admin_id !== $admin->id) {
+            throw new RuntimeException('Only the draft owner can submit an open pricing draft.');
+        }
+
+        $change->forceFill(['status' => 'PENDING_APPROVAL'])->save();
+
+        return $change->fresh();
     }
 
     public function approveRuleChange(Admin $admin, PricingRuleChange $change, string $reason): PricingRule
@@ -340,6 +394,7 @@ class PricingPolicyEngine
 
     private function normalizeRulePayload(array $payload): array
     {
+        unset($payload['pricing_rule_id'], $payload['reason']);
         $payload['product'] = strtoupper((string) ($payload['product'] ?? ''));
         $payload['operation'] = strtoupper((string) ($payload['operation'] ?? ''));
         $payload['fee_type'] = strtoupper((string) ($payload['fee_type'] ?? ''));

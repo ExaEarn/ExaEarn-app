@@ -1,10 +1,10 @@
 # ExaEarn AWS Production Deployment Report
 
 **Assessment updated:** 2026-12-15
-**Status:** IAM and host configuration are verified. The approved production workflow previously failed at API Buildx due to a Dockerfile path. PR #20 fixes that path and all required CI is passing; fresh Charity-Voting review is requested. No application images or services have been deployed. CloudFormation replacement risk remains blocked.
+**Status:** IAM and host configuration are verified. PR #20 fixes the approved workflow's Dockerfile path and is merged. A corrected production run is waiting for the protected Charity-Voting environment approval. No application images or services have been deployed. CloudFormation replacement risk remains blocked.
 **Region:** `us-east-1`
 **Production API:** `https://api.exaearn.com/health` — HTTP 521
-**Latest approved main:** `755e9afa3039d8a342d8152b9be30f80b7aa081b`
+**Latest approved main:** `31ae1336b6fbd6efdb785eff2e8ece1b7a9630ea`
 
 ## Executive summary
 
@@ -82,6 +82,12 @@ Charity-Voting review is still requested before merge.
   `755e9afa3039d8a342d8152b9be30f80b7aa081b`; all seven required checks passed
   and `origin/main` was fetched to this commit. Unrelated website/backend edits
   remain unstaged and excluded.
+- PR #20 was approved by Charity-Voting and merged on 2026-12-15 as
+  `31ae1336b6fbd6efdb785eff2e8ece1b7a9630ea`. It changes the API Buildx
+  Dockerfile reference from an ambiguous repository-root `Dockerfile` to
+  `backend/api-gateway/Dockerfile.production` and validates API/blockchain
+  build context files before Buildx starts. All required backend, container,
+  security, workflow, and Vercel checks passed on the merge head.
 - The merged template pins the currently running AMI, but the live stack still
   stores the old dynamic reference. Two fresh change sets both marked the host,
   data-volume attachment, and EIP association for replacement. Both were
@@ -464,10 +470,13 @@ connectivity have not been verified.
   plan must avoid replacing existing resources.
 - **Deployment approval:** PR #18 is merged to `main` as
   `755e9afa3039d8a342d8152b9be30f80b7aa081b`; all seven required checks passed.
-  The explicit `DEPLOY_PRODUCTION=true` gate is set and workflow run
-  `49652989361` is waiting for Charity-Voting approval in the protected
-  `Production` environment (`can_admins_bypass=false`). No production build,
-  scan, ECR push, SSM deployment, or migration has started. The API and
+  Charity-Voting approved the original run `49652989361`, but that run failed
+  because Buildx could not find the API Gateway Dockerfile. PR #20 fixed the
+  repository-relative Dockerfile path and was approved and merged as
+  `31ae1336b6fbd6efdb785eff2e8ece1b7a9630ea`. Corrected workflow run
+  `49666347466` is waiting for fresh protected `Production` environment
+  approval (`can_admins_bypass=false`) from Charity-Voting. No production build,
+  scan, ECR push, SSM deployment, or migration has started; the API and
   blockchain ECR repositories remain empty.
 - **API and frontend verification:** `https://api.exaearn.com/health` still
   returns HTTP 521. No API container is deployed, so application health and

@@ -96,6 +96,11 @@
       <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/legal/aml-kyc" />
   </url>
   <url>
+    <loc>https://exaearn.com/fees</loc>
+      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/fees" />
+      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/fees" />
+  </url>
+  <url>
     <loc>https://exaearn.com/legal/fees</loc>
       <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/legal/fees" />
       <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/legal/fees" />
@@ -284,11 +289,6 @@
     <loc>https://exaearn.com/status</loc>
       <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/status" />
       <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/status" />
-  </url>
-  <url>
-    <loc>https://exaearn.com/fees</loc>
-      <xhtml:link rel="alternate" hreflang="en" href="https://exaearn.com/fees" />
-      <xhtml:link rel="alternate" hreflang="x-default" href="https://exaearn.com/fees" />
   </url>
   <url>
     <loc>https://exaearn.com/risk</loc>

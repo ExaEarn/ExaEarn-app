@@ -38,6 +38,7 @@ export const adminMenu = [
   { key: "careers", label: "Careers & Recruitment", icon: BriefcaseBusiness, permissions: ["careers.view"] },
   { key: "partnerships", label: "Partnerships & BD", icon: BriefcaseBusiness, permissions: ["partnerships.view"] },
   { key: "legal", label: "Legal Documents", icon: FileText, permissions: ["legal.documents.view"] },
+  { key: "fees-pricing", label: "Fees & Pricing", icon: CircleDollarSign, permissions: ["finance.view"] },
   { key: "wallets", label: "Wallets", icon: Wallet, permissions: ["wallets.view"] },
   { key: "transactions", label: "Transactions", icon: Activity, permissions: ["transactions.view"] },
   { key: "trading", label: "Trading", icon: CandlestickChart, permissions: ["trade.manage"] },
@@ -71,5 +72,5 @@ export const adminMenu = [
   { key: "roles", label: "Roles", icon: ListChecks, permissions: ["roles.manage"] },
   { key: "permissions", label: "Permissions", icon: Lock, permissions: ["roles.manage"] },
   { key: "settings", label: "Settings", icon: Settings, permissions: ["settings.manage"] },
-  { key: "system-monitor", label: "System Monitor", icon: Activity, permissions: ["system.view"] },
+  { key: "system-monitor", label: "System Status", icon: Activity, permissions: ["operations.view"] },
 ];

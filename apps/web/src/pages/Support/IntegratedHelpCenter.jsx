@@ -15,12 +15,15 @@ export default function IntegratedHelpCenter({ request, onBack, onOpenTicketCent
   const load = async (term = query) => {
     setLoading(true); setError("");
     try {
-      const [articleResponse, metaResponse] = await Promise.all([
+      const [articleResult, metaResult] = await Promise.allSettled([
         request(`/api/v1/support/knowledge-base?q=${encodeURIComponent(term)}&locale=en`),
         request("/api/v1/support/meta"),
       ]);
+      if (articleResult.status === "rejected") throw articleResult.reason;
+      const articleResponse = articleResult.value;
       const rows = articleResponse?.data?.data ?? articleResponse?.data ?? [];
       setArticles(Array.isArray(rows) ? rows : []);
+      const metaResponse = metaResult.status === "fulfilled" ? metaResult.value : null;
       const meta = metaResponse?.data?.data ?? metaResponse?.data ?? {};
       setCategories(Array.isArray(meta.categories) ? meta.categories : []);
       setLiveStatus(meta.live_chat || null);
@@ -29,7 +32,7 @@ export default function IntegratedHelpCenter({ request, onBack, onOpenTicketCent
     } finally { setLoading(false); }
   };
 
-  useEffect(() => { const timer = window.setTimeout(() => { void load(query); }, 220); return () => window.clearTimeout(timer); }, [query]);
+  useEffect(() => { void load(""); }, [request]);
 
   const visibleArticles = useMemo(() => category === "All topics" ? articles : articles.filter((article) => (article.category?.name || article.category) === category), [articles, category]);
   const openArticle = async (article) => {
@@ -52,7 +55,7 @@ export default function IntegratedHelpCenter({ request, onBack, onOpenTicketCent
         <p className="text-xs font-semibold uppercase tracking-[.18em] text-emerald-300">EXAEARN HELP CENTER</p>
         <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight sm:text-4xl">{selected?.title || "Clear answers, from the ExaEarn team."}</h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">{selected?.summary || "Search published guidance for your account, wallet, markets and ExaEarn services."}</p>
-        {!selected ? <label className="mt-6 flex min-h-14 max-w-3xl items-center gap-3 rounded-2xl border border-white/10 bg-[#0c1420] px-4"><Search size={18} className="text-emerald-300"/><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search Help Center" placeholder="Search articles, products or questions" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-500"/><kbd className="hidden rounded-md border border-white/10 px-2 py-1 text-[10px] text-slate-500 sm:block">Search</kbd></label> : null}
+        {!selected ? <form role="search" onSubmit={(event) => { event.preventDefault(); void load(query); }} className="mt-6 flex min-h-14 max-w-3xl items-center gap-3 rounded-2xl border border-white/10 bg-[#0c1420] px-4"><Search size={18} className="text-emerald-300"/><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search Help Center" placeholder="Search articles, products or questions" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-500"/><button type="submit" disabled={loading} className="min-h-10 rounded-lg bg-white/5 px-3 text-xs text-slate-200 disabled:opacity-50">Search</button></form> : null}
       </header>
 
       {!selected ? <div className="mt-7 grid gap-7 lg:grid-cols-[220px_1fr]">
@@ -65,7 +68,7 @@ export default function IntegratedHelpCenter({ request, onBack, onOpenTicketCent
         </aside>
         <section aria-live="polite">
           <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-semibold">{query ? "Search results" : "Published articles"}</h2><span className="text-xs text-slate-500">{liveStatus?.status ? `Support chat ${String(liveStatus.status).toLowerCase()}` : ""}</span></div>
-          {error ? <div role="alert" className="rounded-xl border border-red-300/20 bg-red-500/10 p-4 text-sm text-red-100">{error}<button type="button" onClick={() => void load()} className="ml-3 underline">Retry</button></div> : null}
+          {error ? <div role="alert" className="rounded-xl border border-red-300/20 bg-red-500/10 p-4 text-sm text-red-100">{error}<button type="button" onClick={() => void load(query)} className="ml-3 underline">Retry</button><p className="mt-2 text-xs text-slate-300">You can still use the security and contact support options on this page.</p></div> : null}
           {loading ? <div className="space-y-2">{[1,2,3].map((key) => <div key={key} className="h-[74px] animate-pulse rounded-xl bg-[#121b29]"/>)}</div> : null}
           {!loading && visibleArticles.length ? <div className="divide-y divide-white/[.07] rounded-2xl border border-white/[.08] bg-[#101925]">{visibleArticles.map((article) => <button type="button" key={article.id} onClick={() => void openArticle(article)} className="flex min-h-[72px] w-full items-center gap-3 px-4 text-left hover:bg-white/[.025]"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-300/10 text-emerald-300"><BookOpen size={17}/></span><span className="min-w-0 flex-1"><strong className="block truncate text-sm font-medium text-slate-100">{article.title}</strong><small className="mt-1 block text-xs text-slate-500">{article.category?.name || article.category || "Help article"} · {article.locale || "en"}</small></span><ChevronRight size={16} className="text-slate-500"/></button>)}</div> : null}
           {!loading && !error && !visibleArticles.length ? <div className="rounded-2xl border border-white/[.08] bg-[#121b29] p-8 text-center"><BookOpen className="mx-auto text-slate-500"/><p className="mt-3 text-sm text-slate-300">No published articles found.</p><p className="mt-1 text-xs text-slate-500">Try a different search or contact support.</p></div> : null}
