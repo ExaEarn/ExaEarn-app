@@ -37,7 +37,7 @@ jobs:
 
       - name: Run PostgreSQL Trivy scan
         run: |
-          trivy image --version
+          trivy --version
           trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
             'exaearn/postgres-gosu-patched:${{ github.sha }}'
 
@@ -52,6 +52,6 @@ jobs:
 
       - name: Scan Redis image with Trivy
         run: |
-          trivy image --version
+          trivy --version
           trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
             'exaearn/redis-patched:${{ github.sha }}'

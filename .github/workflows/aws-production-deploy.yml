@@ -126,31 +126,31 @@ jobs:
 
       - name: Scan the production API image
         run: |
-          trivy image --version
+          trivy --version
           trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
             '${{ steps.ecr.outputs.registry }}/exaearn-production-api@${{ steps.api.outputs.digest }}'
 
       - name: Scan the production blockchain image
         run: |
-          trivy image --version
+          trivy --version
           trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
             '${{ steps.ecr.outputs.registry }}/exaearn-production-blockchain@${{ steps.blockchain.outputs.digest }}'
 
       - name: Scan the production PostgreSQL image
         run: |
-          trivy image --version
+          trivy --version
           trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
             '${{ steps.ecr.outputs.registry }}/exaearn-production-postgres@${{ steps.postgres.outputs.digest }}'
 
       - name: Scan the production Redis image
         run: |
-          trivy image --version
+          trivy --version
           trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
             '${{ steps.ecr.outputs.registry }}/exaearn-production-redis@${{ steps.redis.outputs.digest }}'
 
       - name: Scan the pinned Nginx image
         run: |
-          trivy image --version
+          trivy --version
           trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 \
             '${{ env.NGINX_IMAGE }}'
 
