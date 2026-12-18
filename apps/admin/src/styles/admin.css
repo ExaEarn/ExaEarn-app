@@ -4,3 +4,27 @@
     linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
   background-size: 40px 40px;
 }
+
+.admin-fee-input {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  margin-top: 6px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 9px;
+  background: rgb(10 8 22 / 0.72);
+  padding: 9px 11px;
+  color: #f5f0ff;
+  outline: none;
+}
+
+.admin-fee-input:focus {
+  border-color: rgb(234 185 95 / 0.65);
+  box-shadow: 0 0 0 3px rgb(234 185 95 / 0.1);
+}
+
+.admin-fee-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+

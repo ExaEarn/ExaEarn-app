@@ -229,6 +229,90 @@ class PricingRewardsPolicyEngineTest extends TestCase
         $this->assertSame('1.000000000000000000', $engine->preview(['product' => 'SPOT', 'operation' => 'TAKER_FEE', 'amount' => '1000'])['fee_amount']);
     }
 
+    public function test_public_fee_endpoint_only_returns_allowlisted_public_rules_and_redacts_admin_data(): void
+    {
+        config(['pricing.enabled' => true, 'pricing.shadow_mode' => false]);
+        $public = $this->pricingRule(['metadata' => ['public_disclosure_confirmed' => true, 'internal_note' => 'do not expose']]);
+        $private = $this->pricingRule(['precedence_scope' => 'VIP', 'vip_tier' => 'VIP_3', 'priority' => 50]);
+        $unsupported = $this->pricingRule(['product' => 'OTC', 'operation' => 'PROVIDER_FEE', 'priority' => 60]);
+
+        $response = $this->getJson('/api/v1/pricing/fees?per_page=100')->assertOk()
+            ->assertJsonPath('pricing_status.public_rates_authoritative', true);
+
+        $rows = $response->json('data.data');
+        $this->assertCount(1, $rows);
+        $this->assertSame($public->rule_uuid, $rows[0]['rule_uuid']);
+        $this->assertNotSame($private->rule_uuid, $rows[0]['rule_uuid']);
+        $this->assertNotSame($unsupported->rule_uuid, $rows[0]['rule_uuid']);
+        $this->assertTrue($rows[0]['public_disclosure_confirmed']);
+        $this->assertArrayNotHasKey('metadata', $rows[0]);
+        $this->assertArrayNotHasKey('created_by_admin_id', $rows[0]);
+        $this->assertArrayNotHasKey('user_id', $rows[0]);
+    }
+
+    public function test_public_preview_is_withheld_while_pricing_is_shadowed(): void
+    {
+        config(['pricing.enabled' => true, 'pricing.shadow_mode' => true]);
+
+        $this->postJson('/api/v1/pricing/preview', [
+            'product' => 'SPOT',
+            'operation' => 'TAKER_FEE',
+            'amount' => '1000',
+        ])->assertStatus(409)->assertJsonPath('message', 'A public estimate is unavailable while central pricing is disabled or running in shadow mode. Review the authenticated transaction quote for the applicable fee.');
+    }
+
+    public function test_public_preview_uses_active_rule_precision_without_creating_a_transaction(): void
+    {
+        config(['pricing.enabled' => true, 'pricing.shadow_mode' => false]);
+        $this->pricingRule(['percentage_bps' => '20']);
+
+        $this->postJson('/api/v1/pricing/preview', [
+            'product' => 'SPOT',
+            'operation' => 'TAKER_FEE',
+            'amount' => '1234.56789',
+            'market_symbol' => 'BTC/USDT',
+            'currency' => 'USDT',
+            'asset' => 'USDT',
+        ])->assertOk()
+            ->assertJsonPath('data.fee_amount', '2.469135780000000000')
+            ->assertJsonPath('data.effective_rate_bps', '20.00000000');
+
+        $this->assertDatabaseCount('pricing_decisions', 0);
+        $this->assertDatabaseCount('pricing_shadow_comparisons', 0);
+    }
+
+    public function test_pricing_draft_requires_submission_and_independent_approval(): void
+    {
+        $maker = $this->admin('pricing-maker@example.com');
+        $checker = $this->admin('pricing-checker@example.com');
+        $payload = [
+            'name' => 'Public spot maker policy',
+            'product' => 'SPOT',
+            'operation' => 'MAKER_FEE',
+            'fee_type' => 'PERCENTAGE',
+            'percentage_bps' => '8',
+            'precedence_scope' => 'PRODUCT_DEFAULT',
+            'version' => 1,
+            'status' => 'ACTIVE',
+            'metadata' => ['public_disclosure_confirmed' => false],
+            'reason' => 'Document approved market fee source.',
+        ];
+
+        $draft = $this->actingAs($maker)->postJson('/api/admin/v1/pricing-rewards/rules/drafts', $payload)
+            ->assertCreated()->assertJsonPath('data.status', 'DRAFT')->json('data');
+
+        $this->actingAs($maker)->putJson("/api/admin/v1/pricing-rewards/changes/{$draft['change_uuid']}/draft", array_merge($payload, ['percentage_bps' => '9']))
+            ->assertOk()->assertJsonPath('data.new_value.percentage_bps', '9.00000000');
+        $this->actingAs($maker)->postJson("/api/admin/v1/pricing-rewards/changes/{$draft['change_uuid']}/submit")
+            ->assertOk()->assertJsonPath('data.status', 'PENDING_APPROVAL');
+        $this->actingAs($maker)->postJson("/api/admin/v1/pricing-rewards/rules/changes/{$draft['change_uuid']}/approve", ['reason' => 'Requester cannot approve own change.'])
+            ->assertServerError();
+        $this->actingAs($checker)->postJson("/api/admin/v1/pricing-rewards/rules/changes/{$draft['change_uuid']}/approve", ['reason' => 'Independent pricing approval recorded.'])
+            ->assertCreated()->assertJsonPath('data.status', 'ACTIVE');
+        $this->actingAs($checker)->getJson('/api/admin/v1/pricing-rewards/changes?per_page=100')
+            ->assertOk()->assertJsonPath('data.data.0.status', 'APPROVED');
+    }
+
     private function pricingRule(array $overrides = []): PricingRule
     {
         Cache::forget('pricing_rules.active');
@@ -271,3 +355,4 @@ class PricingRewardsPolicyEngineTest extends TestCase
         ]);
     }
 }
+

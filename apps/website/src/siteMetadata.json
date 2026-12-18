@@ -56,9 +56,8 @@
     { "path": "/copy-trading", "title": "Copy Trading — Discover Lead Traders | ExaEarn", "description": "Discover published lead traders, compare approved historical performance and explore risk-controlled Copy Trading through ExaEarn." },
     { "path": "/bill-payment", "title": "Bill Payments", "description": "Explore ExaEarn bill-payment services, check live provider availability and review secure payment steps for supported everyday bills." },
     { "path": "/affiliate", "title": "ExaEarn Affiliate Programme", "description": "Explore ExaEarn affiliate partnership information, verified commission arrangements and authenticated application tools." },
-    { "path": "/security", "title": "Security", "description": "Control and protection across ExaEarn." },
-    { "path": "/status", "title": "System status", "description": "Operational visibility without invented uptime claims." },
-    { "path": "/fees", "title": "Fees", "description": "Server-calculated commercial terms." },
+    { "path": "/security", "title": "Security Centre | ExaEarn", "description": "Learn about ExaEarn account security controls, practical safety guidance and private vulnerability reporting." },
+    { "path": "/status", "title": "System Status & Incidents | ExaEarn", "description": "View verified ExaEarn service monitoring, published incidents, scheduled maintenance and status alerts." },
     { "path": "/risk", "title": "Risk disclosure", "description": "Understand the products you use." },
     { "path": "/legal", "title": "Legal and compliance", "description": "Product access follows applicable policy." },
     { "path": "/terms", "title": "Terms", "description": "Rules governing ExaEarn access." },
@@ -66,3 +65,4 @@
     { "path": "/support", "title": "Support", "description": "Help with your ExaEarn account." }
   ]
 }
+

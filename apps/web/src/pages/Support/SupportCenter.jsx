@@ -58,6 +58,7 @@ const faqItems = [
 
 function SupportCenter({ request, onBack }) {
   const [search, setSearch] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
   const [meta, setMeta] = useState(null);
   const [kb, setKb] = useState([]);
   const [loadingKb, setLoadingKb] = useState(false);
@@ -80,14 +81,22 @@ function SupportCenter({ request, onBack }) {
     const loadSupport = async () => {
       setLoadingKb(true);
       try {
-        const [metaResponse, kbResponse] = await Promise.all([
+        const [metaResult, kbResult] = await Promise.allSettled([
           request("/api/v1/support/meta"),
-          request(`/api/v1/support/knowledge-base?q=${encodeURIComponent(search)}`),
+          request(`/api/v1/support/knowledge-base?q=${encodeURIComponent(submittedSearch)}`),
         ]);
         if (!mounted) return;
-        setMeta(metaResponse?.data ?? metaResponse);
-        const payload = kbResponse?.data?.data ?? kbResponse?.data ?? [];
-        setKb(Array.isArray(payload) ? payload : []);
+        if (metaResult.status === "fulfilled") {
+          const metaResponse = metaResult.value;
+          setMeta(metaResponse?.data ?? metaResponse);
+        }
+        if (kbResult.status === "fulfilled") {
+          const kbResponse = kbResult.value;
+          const payload = kbResponse?.data?.data ?? kbResponse?.data ?? [];
+          setKb(Array.isArray(payload) ? payload : []);
+        } else {
+          setKb([]);
+        }
       } catch {
         if (mounted) setKb([]);
       } finally {
@@ -98,7 +107,7 @@ function SupportCenter({ request, onBack }) {
     return () => {
       mounted = false;
     };
-  }, [request, search]);
+  }, [request, submittedSearch]);
 
   const handleInputChange = (field, value) => {
     setTicketForm((prev) => ({ ...prev, [field]: value }));
@@ -157,9 +166,9 @@ function SupportCenter({ request, onBack }) {
             </button>
           </div>
 
-          <label className="block">
+          <form onSubmit={(event) => { event.preventDefault(); setSubmittedSearch(search); }} role="search" className="block">
             <span className="sr-only">Search help articles</span>
-            <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-[#101827]/85 px-3 py-3">
+            <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-[#101827]/85 px-3 py-2">
               <Search className="h-4 w-4 text-[#D4AF37]" />
               <input
                 type="text"
@@ -168,8 +177,9 @@ function SupportCenter({ request, onBack }) {
                 placeholder="Search help articles..."
                 className="w-full bg-transparent text-sm text-white placeholder:text-[#9CA3AF] outline-none"
               />
+              <button type="submit" className="min-h-9 rounded-lg bg-white/5 px-3 text-xs text-slate-200">Search</button>
             </div>
-          </label>
+          </form>
         </section>
 
         <section className="mt-5">
@@ -378,3 +388,4 @@ function SocialChip({ label, icon: Icon }) {
 }
 
 export default SupportCenter;
+

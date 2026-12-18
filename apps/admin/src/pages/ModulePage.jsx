@@ -215,7 +215,7 @@ function DetailDrawer({ moduleKey, row, onClose, onAction }) {
   );
 }
 
-function ActionModal({ action, row, loading, result, onCancel, onConfirm, note, setNote }) {
+function ActionModal({ action, row, loading, result, onCancel, onConfirm, note, setNote, notePlaceholder }) {
   if (!action || !row) return null;
 
   return (
@@ -238,11 +238,11 @@ function ActionModal({ action, row, loading, result, onCancel, onConfirm, note, 
 
         <label className="mt-5 block">
           <span className="text-sm font-medium text-violet-100/75">Operator note</span>
-          <textarea
+      <textarea
             value={note}
             onChange={(event) => setNote(event.target.value)}
             rows={4}
-            placeholder="Add reason, ticket ID, or risk context..."
+            placeholder={notePlaceholder || "Add reason, ticket ID, or risk context..."}
             className="mt-2 w-full rounded-2xl border border-white/10 bg-white/5 p-3 text-sm text-white outline-none placeholder:text-violet-100/30"
           />
         </label>
@@ -326,6 +326,9 @@ export function ModulePage({ moduleKey, pathKey }) {
     setActionLoading(true);
     const result = await runModuleAction(pathKey, pendingAction, actionRow, actionNote);
     setActionResult(result);
+    if (moduleKey === "security" && result?.id && result?.status) {
+      setData((current) => ({ ...current, rows: current.rows.map((row) => row.id === result.id ? { ...row, status: result.status } : row) }));
+    }
     setActionLoading(false);
     setActivityLog((items) => [
       {
@@ -346,7 +349,7 @@ export function ModulePage({ moduleKey, pathKey }) {
   };
 
   const moduleActions = data.actions?.length ? data.actions : [];
-  const primaryAction = moduleActions[0] ?? primaryActions[moduleKey] ?? null;
+  const primaryAction = moduleKey === "security" ? null : moduleActions[0] ?? primaryActions[moduleKey] ?? null;
 
   const columns = useMemo(
     () => buildColumns(filteredRows, moduleKey, { onView: setSelectedRow, onAction: openAction, actionName: primaryAction }),
@@ -518,7 +521,9 @@ export function ModulePage({ moduleKey, pathKey }) {
         onConfirm={confirmAction}
         note={actionNote}
         setNote={setActionNote}
+        notePlaceholder={moduleKey === "security" ? "Enter target status: RECEIVED, TRIAGED, UNDER_REVIEW, RESOLVED, or CLOSED" : undefined}
       />
     </PageShell>
   );
 }
+

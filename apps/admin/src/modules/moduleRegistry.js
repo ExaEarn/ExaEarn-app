@@ -12,6 +12,8 @@ import { MobileAppWaitlistPage } from "../pages/MobileAppWaitlistPage";
 import { CareersAdminPage } from "../pages/CareersAdminPage";
 import { PartnershipsAdminPage } from "../pages/PartnershipsAdminPage";
 import { LegalDocumentsAdminPage } from "../pages/LegalDocumentsAdminPage";
+import { FeesPricingAdminPage } from "../pages/FeesPricingAdminPage";
+import { StatusManagementAdminPage } from "../pages/StatusManagementAdminPage";
 
 export const routeRegistry = {
   "/admin": { key: "dashboard", element: DashboardPage },
@@ -22,6 +24,7 @@ export const routeRegistry = {
   "/admin/careers": { key: "careers", element: CareersAdminPage },
   "/admin/partnerships": { key: "partnerships", element: PartnershipsAdminPage },
   "/admin/legal": { key: "legal", element: LegalDocumentsAdminPage },
+  "/admin/fees-pricing": { key: "fees-pricing", element: FeesPricingAdminPage },
   "/admin/wallets": { key: "wallets", element: ModulePage },
   "/admin/transactions": { key: "transactions", element: ModulePage },
   "/admin/trading": { key: "trading", element: ModulePage },
@@ -55,5 +58,6 @@ export const routeRegistry = {
   "/admin/roles": { key: "roles", element: ModulePage },
   "/admin/permissions": { key: "permissions", element: ModulePage },
   "/admin/settings": { key: "settings", element: ModulePage },
-  "/admin/system-monitor": { key: "system-monitor", element: ModulePage },
+  "/admin/system-monitor": { key: "system-monitor", element: StatusManagementAdminPage },
 };
+
