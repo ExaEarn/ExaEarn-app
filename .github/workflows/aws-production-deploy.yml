@@ -22,8 +22,7 @@ jobs:
       AWS_REGION: us-east-1
       INSTANCE_ID: ${{ vars.AWS_PRODUCTION_INSTANCE_ID }}
       BACKUP_BUCKET: ${{ vars.AWS_PRODUCTION_BACKUP_BUCKET }}
-      POSTGRES_BASE_IMAGE: ${{ vars.AWS_PRODUCTION_POSTGRES_IMAGE }}
-      NGINX_IMAGE: ${{ vars.AWS_PRODUCTION_NGINX_IMAGE }}
+      NGINX_IMAGE: cgr.dev/chainguard/nginx@sha256:7ff998da7f7fefcffe972025e06e69d1e4f351f37f51a512d2a0c22baeb8605a
     steps:
       - name: Require explicit production deployment authorization
         env:
@@ -94,8 +93,6 @@ jobs:
         with:
           context: .
           file: infrastructure/aws-production/Dockerfile.postgres
-          build-args: |
-            POSTGRES_BASE_IMAGE=${{ env.POSTGRES_BASE_IMAGE }}
           push: true
           platforms: linux/arm64
           tags: ${{ steps.ecr.outputs.registry }}/exaearn-production-postgres:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -115,7 +112,6 @@ jobs:
           [[ "$INSTANCE_ID" =~ ^i-[a-f0-9]{8,17}$ ]]
           [[ "$BACKUP_BUCKET" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]]
           image_pattern='^[a-z0-9.-]+(:[0-9]+)?/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$'
-          [[ "$POSTGRES_BASE_IMAGE" =~ $image_pattern ]]
           [[ "$NGINX_IMAGE" =~ $image_pattern ]]
 
       - name: Install pinned Trivy v0.77.0

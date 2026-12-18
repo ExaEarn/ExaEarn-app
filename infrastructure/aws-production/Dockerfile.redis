@@ -1,15 +1,3 @@
-ARG REDIS_BASE_IMAGE=docker.io/library/redis@sha256:32fb980644407920ae4a8879ae4a92146b118f8efe9f512647f6700bfca01ca4
+ARG REDIS_BASE_IMAGE=cgr.dev/chainguard/redis@sha256:0941dab4ead8f381e0595120afe7e092b2d759594379ef2afec8ee14619397d5
 
 FROM ${REDIS_BASE_IMAGE}
-
-USER root
-RUN printf 'https://dl-cdn.alpinelinux.org/alpine/edge/main\n' >> /etc/apk/repositories \
-    && apk update --no-cache \
-    && apk upgrade --no-cache busybox busybox-binsh ssl_client \
-    && apk upgrade --no-cache \
-    && busybox_pkg="$(apk info -v busybox)" \
-    && busybox_version="${busybox_pkg#busybox-}" \
-    && case "$busybox_version" in \
-         1.37.0-r30|1.37.0-r31) exit 1 ;; \
-       esac
-USER redis
