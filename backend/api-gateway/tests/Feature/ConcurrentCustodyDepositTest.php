@@ -8,6 +8,7 @@ use App\Models\Account;
 use App\Models\LedgerTransaction;
 use App\Models\User;
 use App\Services\Custody\CustodyAddressService;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
@@ -19,6 +20,8 @@ class ConcurrentCustodyDepositTest extends TestCase
     {
         parent::setUp();
         $this->artisan('migrate:fresh');
+        // Keep RefreshDatabase from mistaking this manually reset schema for a clean test database.
+        RefreshDatabaseState::$migrated = false;
     }
 
     public function test_concurrent_xrpl_callbacks_credit_one_deposit_once(): void

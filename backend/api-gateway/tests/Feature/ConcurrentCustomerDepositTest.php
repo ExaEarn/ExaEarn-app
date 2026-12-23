@@ -8,6 +8,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Wallet;
 use App\Services\BlockchainDepositIdentity;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
@@ -17,6 +18,8 @@ class ConcurrentCustomerDepositTest extends TestCase
     {
         parent::setUp();
         $this->artisan('migrate:fresh');
+        // Keep RefreshDatabase from mistaking this manually reset schema for a clean test database.
+        RefreshDatabaseState::$migrated = false;
     }
 
     public function test_concurrent_record_deposit_attempts_credit_one_chain_event_once(): void
