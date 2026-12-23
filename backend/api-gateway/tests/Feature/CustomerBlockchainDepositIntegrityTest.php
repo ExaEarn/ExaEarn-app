@@ -8,12 +8,12 @@ use App\Models\DepositAddress;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\BlockchainDepositIdentity;
-use Illuminate\Foundation\Testing\DatabaseTruncation;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class CustomerBlockchainDepositIntegrityTest extends TestCase
 {
-    use DatabaseTruncation;
+    use RefreshDatabase;
 
     public function test_replayed_webhook_for_the_same_chain_event_is_idempotent(): void
     {

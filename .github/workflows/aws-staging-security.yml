@@ -38,13 +38,13 @@ jobs:
       DB_CONNECTION: pgsql
       DB_HOST: 127.0.0.1
       DB_PORT: 5432
-      DB_DATABASE: exaearn_test_staging_ci
-      DB_USERNAME: exaearn_test_staging_ci
+      DB_DATABASE: exaearn_test_staging_security_ci
+      DB_USERNAME: exaearn_test_staging_security_ci
       DB_PASSWORD: ci-only-password
       EXAEARN_TEST_PGHOST: 127.0.0.1
       EXAEARN_TEST_PGPORT: 5432
-      EXAEARN_TEST_PGDATABASE: exaearn_test_staging_ci
-      EXAEARN_TEST_PGUSER: exaearn_test_staging_ci
+      EXAEARN_TEST_PGDATABASE: exaearn_test_staging_security_ci
+      EXAEARN_TEST_PGUSER: exaearn_test_staging_security_ci
       EXAEARN_TEST_PGPASSWORD: ci-only-password
       CACHE_STORE: array
       QUEUE_CONNECTION: sync
@@ -54,13 +54,13 @@ jobs:
         run: |
           docker run --detach --name exaearn-staging-laravel-postgres \
             --publish 5432:5432 \
-            --env POSTGRES_DB=exaearn_test_staging_ci \
-            --env POSTGRES_USER=exaearn_test_staging_ci \
+            --env POSTGRES_DB=exaearn_test_staging_security_ci \
+            --env POSTGRES_USER=exaearn_test_staging_security_ci \
             --env POSTGRES_PASSWORD=ci-only-password \
             postgres:16-alpine \
             postgres -c max_locks_per_transaction=1024
           for _ in $(seq 1 30); do
-            if docker exec exaearn-staging-laravel-postgres pg_isready -U exaearn_test_staging_ci -d exaearn_test_staging_ci; then
+            if docker exec exaearn-staging-laravel-postgres pg_isready -U exaearn_test_staging_security_ci -d exaearn_test_staging_security_ci; then
               exit 0
             fi
             sleep 2
@@ -81,6 +81,8 @@ jobs:
         run: |
           set -o pipefail
           php artisan test tests/Feature/StagingSafetyTest.php tests/Unit/StagingSafetyTest.php tests/Feature/AuthFlowTest.php 2>&1 | tee ../../artifacts/laravel-staging-safety.log
+      - name: Reset isolated PostgreSQL before the full suite
+        run: php artisan migrate:fresh --force
       - name: Run complete Laravel backend suite
         shell: bash
         run: |
