@@ -12,7 +12,7 @@ use App\Models\FraudLog;
 use App\Models\User;
 use App\Models\Withdrawal;
 use App\Services\TransactionGuardService;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -21,7 +21,7 @@ use Tests\TestCase;
 
 class SecurityLayerTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTruncation;
 
     protected function setUp(): void
     {

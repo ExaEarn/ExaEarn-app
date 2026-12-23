@@ -9,7 +9,7 @@ use App\Models\PaymentIntent;
 use App\Models\TreasuryAccount;
 use App\Models\User;
 use App\Models\Wallet;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -17,7 +17,7 @@ use Tests\TestCase;
 
 class SwapAndPaymentFlowTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTruncation;
 
     public function test_quote_expiry_blocks_execution(): void
     {

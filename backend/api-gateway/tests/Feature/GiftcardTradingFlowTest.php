@@ -16,13 +16,13 @@ use App\Models\User;
 use App\Models\Wallet;
 use App\Services\BlockchainService;
 use App\Services\GiftcardService;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class GiftcardTradingFlowTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTruncation;
 
     public function test_sell_order_is_queued_for_fraud_analysis(): void
     {

@@ -15,13 +15,13 @@ use App\Services\GiftCard\GiftCardAdminCenterService;
 use App\Services\GiftCard\GiftCardPricingEngine;
 use App\Services\GiftCard\GiftCardPurchaseService;
 use App\Services\GiftCard\GiftCardReconciliationService;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use RuntimeException;
 use Tests\TestCase;
 
 class GiftCardProductionHardeningTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTruncation;
 
     public function test_provider_unknown_keeps_order_under_review_with_active_reservation(): void
     {

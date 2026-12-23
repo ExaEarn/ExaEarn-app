@@ -32,7 +32,7 @@ use App\Services\FinanceTreasuryService;
 use App\Services\FinancialDecimal;
 use App\Services\LedgerService;
 use App\Services\PermissionService;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -40,7 +40,7 @@ use Tests\TestCase;
 
 class Phase17FinanceAccountingReconciliationTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTruncation;
 
     protected function setUp(): void
     {
