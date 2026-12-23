@@ -1,16 +1,173 @@
-name: Hetzner Production Deploy (Disabled)
+name: Hetzner Production Deploy
 
 on:
   workflow_dispatch:
+    inputs:
+      operation:
+        description: Run a non-deploying SSH preflight first, or deploy after all checks pass
+        required: true
+        default: preflight
+        type: choice
+        options:
+          - preflight
+          - deploy
+      release_sha:
+        description: Full commit SHA already merged into main
+        required: true
+        type: string
+      confirm_deploy:
+        description: Confirm deployment to the production server
+        required: true
+        default: false
+        type: boolean
+      approve_migrations:
+        description: Approve the production database migration step
+        required: true
+        default: false
+        type: boolean
+      approve_reward_db_grants:
+        description: Approve the production reward database grants step
+        required: true
+        default: false
+        type: boolean
 
 permissions: {}
 
+concurrency:
+  group: exaearn-hetzner-production
+  cancel-in-progress: false
+
 jobs:
   deploy:
-    if: ${{ vars.EXAEARN_HETZNER_DEPLOY_APPROVED == 'true' }}
+    if: github.ref == 'refs/heads/main'
+    environment: Production
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
-      - name: Keep production deployment disabled
+      - name: Require explicit deployment and database approvals
+        if: inputs.operation == 'deploy'
+        env:
+          CONFIRM_DEPLOY: ${{ inputs.confirm_deploy }}
+          APPROVE_MIGRATIONS: ${{ inputs.approve_migrations }}
+          APPROVE_REWARD_DB_GRANTS: ${{ inputs.approve_reward_db_grants }}
         run: |
-          echo "Deployment remains disabled pending a separately approved CI/CD implementation."
-          exit 1
+          set -euo pipefail
+          [[ "$CONFIRM_DEPLOY" == "true" ]] || { echo "Set confirm_deploy only after reviewing this release." >&2; exit 2; }
+          [[ "$APPROVE_MIGRATIONS" == "true" ]] || { echo "Production migrations require explicit approval." >&2; exit 2; }
+          [[ "$APPROVE_REWARD_DB_GRANTS" == "true" ]] || { echo "Reward database grants require explicit approval." >&2; exit 2; }
+
+      - name: Validate release commit
+        env:
+          OPERATION: ${{ inputs.operation }}
+          RELEASE_SHA: ${{ inputs.release_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "release_sha must be a full lowercase 40-character commit SHA." >&2; exit 2; }
+          [[ "$OPERATION" == "preflight" || "$OPERATION" == "deploy" ]] || {
+            echo "operation must be preflight or deploy." >&2
+            exit 2
+          }
+
+      - name: Check out and verify the reviewed release
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Confirm release is reachable from main
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$RELEASE_SHA" origin/main || {
+            echo "The requested release is not reachable from origin/main." >&2
+            exit 2
+          }
+          [[ "$(git rev-parse HEAD)" == "$RELEASE_SHA" ]] || {
+            echo "Checked-out revision does not match release_sha." >&2
+            exit 2
+          }
+
+      - name: Require protected deployment configuration
+        env:
+          DEPLOY_PRODUCTION: ${{ vars.DEPLOY_PRODUCTION }}
+          SSH_HOST: ${{ vars.HETZNER_SSH_HOST }}
+          SSH_USER: ${{ vars.HETZNER_SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ vars.HETZNER_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_PRODUCTION" == "true" ]] || { echo "Set Production variable DEPLOY_PRODUCTION=true." >&2; exit 2; }
+          [[ "$SSH_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ && "$SSH_HOST" != *..* ]] || { echo "Set a valid Production variable HETZNER_SSH_HOST." >&2; exit 2; }
+          [[ "$SSH_USER" == "exaearn-deploy" ]] || { echo "HETZNER_SSH_USER must be exaearn-deploy." >&2; exit 2; }
+          [[ -n "$SSH_PRIVATE_KEY" ]] || { echo "Set Production secret HETZNER_SSH_PRIVATE_KEY." >&2; exit 2; }
+          [[ -n "$SSH_KNOWN_HOSTS" && "$SSH_KNOWN_HOSTS" != *$'\r'* ]] || { echo "Set verified Production variable HETZNER_KNOWN_HOSTS." >&2; exit 2; }
+          KNOWN_HOSTS_FILE="$RUNNER_TEMP/hetzner_known_hosts"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$KNOWN_HOSTS_FILE"
+          if ! ssh-keygen -F "$SSH_HOST" -f "$KNOWN_HOSTS_FILE" >/dev/null; then
+            echo "HETZNER_KNOWN_HOSTS has no verified key for HETZNER_SSH_HOST." >&2
+            exit 2
+          fi
+
+      - name: Verify SSH key, host pin, dispatcher, and sudoers; deploy only when requested
+        env:
+          OPERATION: ${{ inputs.operation }}
+          SSH_HOST: ${{ vars.HETZNER_SSH_HOST }}
+          SSH_USER: ${{ vars.HETZNER_SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ vars.HETZNER_KNOWN_HOSTS }}
+          RELEASE_SHA: ${{ inputs.release_sha }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/hetzner_deploy"
+          chmod 600 "$HOME/.ssh/hetzner_deploy"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+          cleanup() {
+            rm -f "$HOME/.ssh/hetzner_deploy" "$HOME/.ssh/known_hosts" \
+              "$HOME/.ssh/deploy_public_key" "$RUNNER_TEMP/authorized_key_fingerprints"
+          }
+          trap cleanup EXIT
+
+          ssh-keygen -y -f "$HOME/.ssh/hetzner_deploy" > "$HOME/.ssh/deploy_public_key"
+          EXPECTED_FINGERPRINT="$(ssh-keygen -lf "$HOME/.ssh/deploy_public_key" | awk '{print $2}')"
+          [[ "$EXPECTED_FINGERPRINT" == SHA256:* ]] || {
+            echo "Could not derive the deployment public-key fingerprint." >&2
+            exit 2
+          }
+
+          ssh -F /dev/null -i "$HOME/.ssh/hetzner_deploy" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ClearAllForwardings=yes \
+            -o RequestTTY=no -o ConnectTimeout=10 "$SSH_USER@$SSH_HOST" \
+            'ssh-keygen -lf "$HOME/.ssh/authorized_keys"' \
+            > "$RUNNER_TEMP/authorized_key_fingerprints"
+          if ! awk '{print $2}' "$RUNNER_TEMP/authorized_key_fingerprints" \
+            | grep -Fxq "$EXPECTED_FINGERPRINT"; then
+            echo "The authenticated deployment key is not present in the deployment account authorized_keys." >&2
+            exit 2
+          fi
+
+          ssh -F /dev/null -i "$HOME/.ssh/hetzner_deploy" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ClearAllForwardings=yes \
+            -o RequestTTY=no -o ConnectTimeout=10 "$SSH_USER@$SSH_HOST" \
+            sudo -n /usr/local/sbin/exaearn-deploy --preflight
+
+          if [[ "$OPERATION" == "deploy" ]]; then
+            ssh -F /dev/null -i "$HOME/.ssh/hetzner_deploy" \
+              -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ClearAllForwardings=yes \
+              -o RequestTTY=no -o ConnectTimeout=10 "$SSH_USER@$SSH_HOST" \
+              sudo -n /usr/local/sbin/exaearn-deploy --deploy "$RELEASE_SHA" YES YES
+          else
+            echo "SSH preflight passed. No release was deployed and no database changes were approved."
+          fi
+
+      - name: Report deployment result
+        if: inputs.operation == 'deploy'
+        run: echo "The server dispatcher completed the approved deployment and its configured health checks."

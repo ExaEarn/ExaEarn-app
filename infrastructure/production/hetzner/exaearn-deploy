@@ -1,14 +1,163 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -ne 1 ] || [ "$1" != "--self-test" ]; then
-  printf '%s\n' "Deployment is disabled; only --self-test is currently permitted." >&2
-  exit 64
+fail() {
+  printf '%s\n' "$1" >&2
+  exit 2
+}
+
+if [ "$#" -eq 1 ] && [ "$1" = "--preflight" ]; then
+  if [ "$(id -u)" -ne 0 ]; then
+    fail "Dispatcher preflight must run as root."
+  fi
+
+  DISPATCHER_PATH="/usr/local/sbin/exaearn-deploy"
+  SUDOERS_PATH="/etc/sudoers.d/exaearn-deploy"
+  EXPECTED_SUDO_COMMAND="(root) NOPASSWD: /usr/local/sbin/exaearn-deploy"
+  for required_command in docker git flock visudo sudo getent stat awk grep id python3 age rclone; do
+    if ! command -v "$required_command" >/dev/null 2>&1; then
+      fail "Required host command is unavailable: $required_command"
+    fi
+  done
+  if [ -L "$DISPATCHER_PATH" ] || [ ! -f "$DISPATCHER_PATH" ] \
+    || [ "$(stat -c '%U:%a' "$DISPATCHER_PATH")" != "root:755" ]; then
+    fail "Installed dispatcher must be a root-owned, mode-755 regular file."
+  fi
+  if [ -L "$SUDOERS_PATH" ] || [ ! -f "$SUDOERS_PATH" ] \
+    || [ "$(stat -c '%U:%a' "$SUDOERS_PATH")" != "root:440" ] \
+    || ! grep -Fxq "exaearn-deploy ALL=(root) NOPASSWD: /usr/local/sbin/exaearn-deploy" "$SUDOERS_PATH"; then
+    fail "The dedicated root-owned dispatcher sudoers policy is missing or unsafe."
+  fi
+  if ! visudo -c >/dev/null 2>&1; then
+    fail "The installed sudoers configuration does not validate."
+  fi
+  if ! getent passwd exaearn-deploy >/dev/null; then
+    fail "The exaearn-deploy account does not exist."
+  fi
+  DEPLOY_GROUPS="$(id -nG exaearn-deploy)"
+  case " $DEPLOY_GROUPS " in
+    *" docker "*|*" sudo "*)
+      fail "exaearn-deploy must not belong to the docker or sudo group."
+      ;;
+  esac
+  DEPLOY_HOME="$(getent passwd exaearn-deploy | awk -F: '{print $6}')"
+  if [ -z "$DEPLOY_HOME" ] || [ -L "$DEPLOY_HOME/.ssh" ] \
+    || [ "$(stat -c '%U:%a' "$DEPLOY_HOME/.ssh" 2>/dev/null || true)" != "exaearn-deploy:700" ] \
+    || [ -L "$DEPLOY_HOME/.ssh/authorized_keys" ] \
+    || [ "$(stat -c '%U:%a' "$DEPLOY_HOME/.ssh/authorized_keys" 2>/dev/null || true)" != "exaearn-deploy:600" ]; then
+    fail "The deployment account SSH directory or authorized_keys ownership/mode is unsafe."
+  fi
+  SUDO_COMMANDS="$(sudo -l -U exaearn-deploy -n 2>/dev/null | awk '
+    /may run the following commands/ { listing = 1; next }
+    listing && NF { sub(/^[[:space:]]+/, ""); print }
+  ')"
+  if [ "$SUDO_COMMANDS" != "$EXPECTED_SUDO_COMMAND" ]; then
+    fail "exaearn-deploy must have only the constrained dispatcher sudo permission."
+  fi
+  for directory in /srv/exaearn /srv/exaearn/releases; do
+    if [ -L "$directory" ] || [ ! -d "$directory" ] \
+      || [ "$(stat -c '%U' "$directory")" != "0" ] \
+      || [ "$((0$(stat -c '%a' "$directory") & 022))" -ne 0 ]; then
+      fail "Deployment directory must be root-owned and not group/other-writable: $directory"
+    fi
+  done
+  if [ "$(stat -c '%U:%a' /srv/exaearn)" != "root:700" ]; then
+    fail "/srv/exaearn must be root-owned with mode 700."
+  fi
+  if ! docker compose version >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+    fail "Docker Engine and the Compose v2 plugin must be available and running."
+  fi
+  printf '%s\n' "SSH and host preflight passed: dispatcher, sudoers, account, directories, and Docker are ready."
+  exit 0
 fi
 
+if [ "$#" -ne 4 ] || [ "$1" != "--deploy" ]; then
+  fail "Usage: exaearn-deploy --preflight | --deploy <main-commit-sha> YES YES"
+fi
+
+RELEASE_SHA="$2"
+MIGRATIONS_APPROVED="$3"
+GRANTS_APPROVED="$4"
+
+case "$RELEASE_SHA" in
+  *[!0-9a-f]*|'')
+    fail "Release SHA must be 40 lowercase hexadecimal characters."
+    ;;
+esac
+if [ "${#RELEASE_SHA}" -ne 40 ]; then
+  fail "Release SHA must be 40 lowercase hexadecimal characters."
+fi
+if [ "$MIGRATIONS_APPROVED" != "YES" ] || [ "$GRANTS_APPROVED" != "YES" ]; then
+  fail "Deployment requires separate explicit migration and reward-grant approvals."
+fi
 if [ "$(id -u)" -ne 0 ]; then
-  printf '%s\n' "Dispatcher self-test must run as root." >&2
-  exit 77
+  fail "Deployment dispatcher must run as root."
+fi
+if ! command -v git >/dev/null 2>&1 || ! command -v flock >/dev/null 2>&1; then
+  fail "git and flock are required on the deployment host."
 fi
 
-printf '%s\n' "Dispatcher is installed; deployment remains disabled pending separate approval."
+REPOSITORY_URL="https://github.com/ExaEarn/ExaEarn-app.git"
+RELEASE_ROOT="/srv/exaearn/releases"
+RELEASE_DIR="$RELEASE_ROOT/$RELEASE_SHA"
+
+for directory in /srv /srv/exaearn "$RELEASE_ROOT"; do
+  if [ -L "$directory" ] || [ ! -d "$directory" ] \
+    || [ "$(stat -c '%u' "$directory")" != "0" ] \
+    || [ "$((0$(stat -c '%a' "$directory") & 022))" -ne 0 ]; then
+    fail "Deployment directory must exist, be root-owned, and not be a symlink: $directory"
+  fi
+done
+
+exec 9>/run/lock/exaearn-deploy.lock
+if ! flock -n 9; then
+  fail "Another production deployment is already running."
+fi
+
+WORK_DIR="$(mktemp -d "$RELEASE_ROOT/.incoming-$RELEASE_SHA.XXXXXX")"
+cleanup() {
+  if [ -n "${WORK_DIR:-}" ] && [ -d "$WORK_DIR" ] && [ ! -L "$WORK_DIR" ]; then
+    rm -rf -- "$WORK_DIR"
+  fi
+}
+trap cleanup EXIT HUP INT TERM
+
+if ! git clone --quiet --filter=blob:none --no-checkout "$REPOSITORY_URL" "$WORK_DIR"; then
+  fail "Could not fetch the public ExaEarn repository."
+fi
+if ! git -C "$WORK_DIR" fetch --quiet --filter=blob:none origin \
+  +refs/heads/main:refs/remotes/origin/main; then
+  fail "Could not verify the current main branch."
+fi
+if ! git -C "$WORK_DIR" cat-file -e "$RELEASE_SHA^{commit}" 2>/dev/null; then
+  fail "Requested commit is not present in the ExaEarn repository."
+fi
+if ! git -C "$WORK_DIR" merge-base --is-ancestor "$RELEASE_SHA" refs/remotes/origin/main; then
+  fail "Requested commit is not reachable from origin/main."
+fi
+if ! git -C "$WORK_DIR" checkout --quiet --detach "$RELEASE_SHA"; then
+  fail "Could not check out the requested release."
+fi
+
+if [ -e "$RELEASE_DIR" ] || [ -L "$RELEASE_DIR" ]; then
+  if [ -L "$RELEASE_DIR" ] || [ ! -d "$RELEASE_DIR" ] \
+    || [ "$(stat -c '%u' "$RELEASE_DIR")" != "0" ] \
+    || [ "$((0$(stat -c '%a' "$RELEASE_DIR") & 022))" -ne 0 ] \
+    || [ "$(git -C "$RELEASE_DIR" rev-parse HEAD 2>/dev/null || true)" != "$RELEASE_SHA" ] \
+    || [ "$(git -C "$RELEASE_DIR" remote get-url origin 2>/dev/null || true)" != "$REPOSITORY_URL" ] \
+    || [ -n "$(git -C "$RELEASE_DIR" status --porcelain --untracked-files=all 2>/dev/null || true)" ]; then
+    fail "Existing release path is not a trusted checkout of the requested commit."
+  fi
+else
+  chmod 755 "$WORK_DIR"
+  mv -- "$WORK_DIR" "$RELEASE_DIR"
+  WORK_DIR=""
+fi
+
+export HETZNER_RELEASE_DIR="$RELEASE_DIR"
+export HETZNER_BACKEND_ENV="/srv/exaearn/backend.env"
+export EXAEARN_DEPLOY_APPROVED="YES"
+export EXAEARN_MIGRATIONS_APPROVED="$MIGRATIONS_APPROVED"
+export EXAEARN_REWARD_DB_GRANTS_APPROVED="$GRANTS_APPROVED"
+
+/bin/bash "$RELEASE_DIR/infrastructure/production/hetzner/deploy.sh"
