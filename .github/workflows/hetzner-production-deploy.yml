@@ -7,7 +7,7 @@ permissions: {}
 
 jobs:
   deploy:
-    if: ${{ false }}
+    if: ${{ vars.EXAEARN_HETZNER_DEPLOY_APPROVED == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Keep production deployment disabled
