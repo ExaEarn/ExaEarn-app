@@ -8,7 +8,6 @@ use App\Models\TreasuryWallet;
 use App\Services\System\SettingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 
 class AdminSettingController extends Controller
@@ -54,28 +53,10 @@ class AdminSettingController extends Controller
      */
     public function updateWalletKey(Request $request, int $id): JsonResponse
     {
-        $request->validate([
-            'private_key' => 'required|string',
-        ]);
-
-        $wallet = TreasuryWallet::findOrFail($id);
-
-        if ($wallet->type !== 'hot') {
-            return response()->json(['message' => 'Only hot wallets can have private keys.'], 422);
-        }
-
-        $encryptedKey = Crypt::encryptString($request->input('private_key'));
-        $wallet->metadata = array_merge($wallet->metadata ?? [], [
-            'encrypted_private_key' => $encryptedKey,
-        ]);
-        $wallet->save();
-
-        Log::info('Treasury wallet private key updated', [
-            'wallet_id' => $id,
-            'admin_id' => $request->user()->id,
-        ]);
-
-        return response()->json(['message' => 'Wallet private key updated securely.']);
+        return response()->json([
+            'status' => 'disabled',
+            'message' => 'Application-database wallet key storage is disabled; use an approved isolated signing provider.',
+        ], 410);
     }
 
     /**

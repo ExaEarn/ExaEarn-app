@@ -3,9 +3,10 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DailyRewardController;
 use App\Http\Controllers\GiftCardPricingController;
+use App\Http\Middleware\BlockSharedIdentityAuthRoutes;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('auth')->group(function () {
+Route::prefix('auth')->middleware(BlockSharedIdentityAuthRoutes::class)->group(function () {
     Route::post('register', [AuthController::class, 'register']);
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
 

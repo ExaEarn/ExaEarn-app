@@ -1,5 +1,6 @@
 const express = require('express');
 const config = require('./config');
+const depositMonitor = require('./services/depositMonitor');
 const { verifyServiceSecret } = require('./middleware/auth');
 const realtimeHub = require('./services/realtimeHub');
 const blockchainService = require('./services/blockchainService');
@@ -27,6 +28,64 @@ function requireTransactionExecutionEnabled(_req, res, next) {
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok' });
 });
+
+app.get('/ready', verifyServiceSecret, (_req, res) => {
+  const monitorStatus = depositMonitor.getStatus();
+  const ready = monitorStatus.ready;
+  return res.status(ready ? 200 : 503).json({
+    status: ready ? 'ready' : 'not_ready',
+    deposit_monitor: monitorStatus,
+  });
+});
+
+app.get('/ready/:network', verifyServiceSecret, async (req, res) => {
+  const result = await depositMonitor.networkReadiness(req.params.network);
+  return res.status(result.ready ? 200 : 503).json(result);
+});
+
+app.post('/addresses/generate', verifyServiceSecret, (_req, res) => res.status(503).json({
+  status: 'custody_signer_required',
+  message: 'Legacy address generation is disabled; use the custody address service.',
+}));
+
+app.post('/addresses/watch', verifyServiceSecret, async (req, res) => {
+  const record = req.body || {};
+  const userId = Number(record.user_id);
+  if (
+    !Number.isSafeInteger(userId)
+    || userId <= 0
+    || typeof record.asset !== 'string'
+    || typeof record.network !== 'string'
+    || typeof record.address !== 'string'
+    || typeof record.enrollment_nonce !== 'string'
+    || !/^[a-f0-9]{64}$/.test(record.enrollment_nonce)
+  ) {
+    return res.status(422).json({ status: 'invalid_assignment' });
+  }
+
+  try {
+    const result = await depositMonitor.registerAddress({
+      user_id: userId,
+      asset: record.asset,
+      network: record.network,
+      address: record.address,
+      memo_tag: record.memo_tag ?? null,
+    });
+    return res.status(200).json({ ...result, enrollment_nonce: record.enrollment_nonce });
+  } catch (error) {
+    logger.warn('Deposit address watcher registration failed', {
+      userId,
+      network: record.network,
+      error: error.message,
+    });
+    return res.status(503).json({ status: 'monitor_not_ready' });
+  }
+});
+
+app.post('/withdrawals/broadcast', verifyServiceSecret, (_req, res) => res.status(503).json({
+  status: 'signing_unavailable',
+  message: 'Withdrawal broadcasting requires an approved isolated signing provider.',
+}));
 
 app.post('/launchpad/preview', verifyServiceSecret, (req, res) => {
   try {

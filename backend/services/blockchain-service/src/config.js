@@ -24,8 +24,12 @@ function networkConfig(name, defaults) {
     wssBackup: process.env[`${prefix}_WSS_BACKUP`] || '',
     chainId: numberEnv(`${prefix}_CHAIN_ID`, defaults.chainId),
     minConfirmations: numberEnv(`${prefix}_MIN_CONFIRMATIONS`, defaults.minConfirmations),
+    finalityConfirmations: numberEnv(
+      `${prefix}_FINALITY_CONFIRMATIONS`,
+      defaults.finalityConfirmations || defaults.minConfirmations
+    ),
     hotWallet: {
-      privateKey: process.env[`${prefix}_HOT_WALLET_PRIVATE_KEY`] || process.env.PRIVATE_KEY || '',
+      privateKey: '',
       address: process.env[`${prefix}_HOT_WALLET_ADDRESS`] || '',
     },
   };
@@ -36,26 +40,31 @@ const networks = {
     rpcUrl: 'https://mainnet.base.org',
     chainId: 8453,
     minConfirmations: 12,
+    finalityConfirmations: 64,
   }),
   ethereum: networkConfig('ethereum', {
     rpcUrl: 'https://ethereum-rpc.publicnode.com',
     chainId: 1,
     minConfirmations: 12,
+    finalityConfirmations: 64,
   }),
   bsc: networkConfig('bsc', {
     rpcUrl: 'https://bsc-dataseed.binance.org',
     chainId: 56,
     minConfirmations: 15,
+    finalityConfirmations: 30,
   }),
   polygon: networkConfig('polygon', {
     rpcUrl: 'https://polygon-rpc.com',
     chainId: 137,
     minConfirmations: 20,
+    finalityConfirmations: 128,
   }),
   arbitrum: networkConfig('arbitrum', {
     rpcUrl: 'https://arb1.arbitrum.io/rpc',
     chainId: 42161,
     minConfirmations: 20,
+    finalityConfirmations: 128,
   }),
 };
 
@@ -136,7 +145,7 @@ module.exports = {
   corsOrigins: process.env.NODE_CORS_ORIGINS
     ? process.env.NODE_CORS_ORIGINS.split(',').map((origin) => origin.trim())
     : ['*'],
-  eventListenerEnabled: process.env.BLOCKCHAIN_EVENT_LISTENER_ENABLED !== 'false',
+  eventListenerEnabled: process.env.BLOCKCHAIN_EVENT_LISTENER_ENABLED === 'true',
   eventPollIntervalMs: Number(process.env.BLOCKCHAIN_EVENT_POLL_INTERVAL_MS || 15000),
   eventStartBlock: process.env.BLOCKCHAIN_EVENT_START_BLOCK || 'latest',
   webhookSecret: process.env.NODE_WEBHOOK_SECRET || process.env.NODE_SERVICE_SECRET || process.env.SERVICE_SECRET || '',
@@ -154,7 +163,7 @@ module.exports = {
     authToken: process.env.BTC_RPC_AUTH_TOKEN || '',
     network: process.env.BITCOIN_NETWORK || 'mainnet',
     hotWallet: {
-      wif: process.env.BITCOIN_HOT_WALLET_WIF || '',
+      wif: '',
       address: process.env.BITCOIN_HOT_WALLET_ADDRESS || '',
     },
     minConfirmations: numberEnv('BITCOIN_MIN_CONFIRMATIONS', 3),
@@ -165,10 +174,11 @@ module.exports = {
     rpcBackup: process.env.XRP_RPC_BACKUP_URL || process.env.XRPL_RPC_BACKUP || '',
     wssBackup: process.env.XRP_RPC_BACKUP_WSS_URL || '',
     hotWallet: {
-      secret: process.env.XRPL_HOT_WALLET_SECRET || '',
+      secret: '',
       address: process.env.XRPL_HOT_WALLET_ADDRESS || '',
     },
     minConfirmations: numberEnv('XRPL_MIN_CONFIRMATIONS', 1),
+    finalityConfirmations: numberEnv('XRPL_FINALITY_CONFIRMATIONS', 1),
   },
   tron: {
     rpcUrl: process.env.TRON_RPC_URL || '',
@@ -176,7 +186,7 @@ module.exports = {
     rpcBackup: process.env.TRON_RPC_BACKUP || '',
     apiKey: process.env.TRON_API_KEY || '',
     hotWallet: {
-      privateKey: process.env.TRON_HOT_WALLET_PRIVATE_KEY || '',
+      privateKey: '',
       address: process.env.TRON_HOT_WALLET_ADDRESS || '',
     },
     minConfirmations: numberEnv('TRON_MIN_CONFIRMATIONS', 20),
@@ -186,7 +196,7 @@ module.exports = {
     rpcBackup: process.env.SOL_RPC_BACKUP || '',
     wssUrl: resolveHeliusProviderUrl(process.env.SOL_WSS_URL || ''),
     hotWallet: {
-      secretKey: process.env.SOLANA_HOT_WALLET_SECRET_KEY || '',
+      secretKey: '',
       address: process.env.SOLANA_HOT_WALLET_ADDRESS || '',
     },
     minConfirmations: numberEnv('SOLANA_MIN_CONFIRMATIONS', 20),
@@ -195,14 +205,14 @@ module.exports = {
     rpcUrl: process.env.TON_RPC_URL || '',
     rpcBackup: process.env.TON_RPC_BACKUP_API_KEY || '',
     hotWallet: {
-      mnemonic: process.env.TON_HOT_WALLET_MNEMONIC || '',
+      mnemonic: '',
       address: process.env.TON_HOT_WALLET_ADDRESS || '',
     },
     minConfirmations: numberEnv('TON_MIN_CONFIRMATIONS', 20),
   },
   hdWallet: {
-    mnemonic: process.env.HD_WALLET_MNEMONIC || '',
-    passphrase: process.env.HD_WALLET_PASSPHRASE || '',
+    mnemonic: '',
+    passphrase: '',
     account: numberEnv('HD_WALLET_ACCOUNT', 0),
     change: numberEnv('HD_WALLET_CHANGE', 0),
     startIndex: numberEnv('HD_WALLET_START_INDEX', 0),
@@ -212,8 +222,13 @@ module.exports = {
   coinTypes,
   contracts,
   tokens: tokenContracts,
-  withdrawalSigningKey: process.env.WITHDRAWAL_SIGNING_KEY || '',
   blockPollInterval: Number(process.env.BLOCK_POLL_INTERVAL || 5000),
+  depositMonitorEnabled: process.env.DEPOSIT_MONITOR_ENABLED === 'true',
+  depositMonitorRetryMaxExponent: numberEnv('DEPOSIT_MONITOR_RETRY_MAX_EXPONENT', 5),
+  depositMonitorRetryBaseMs: numberEnv('DEPOSIT_MONITOR_RETRY_BASE_MS', 1000),
+  depositMonitorRetryMaxMs: numberEnv('DEPOSIT_MONITOR_RETRY_MAX_MS', 30000),
+  depositMonitorReorgDepth: numberEnv('DEPOSIT_MONITOR_REORG_DEPTH', 12),
+  depositMonitorXrplMaxPages: numberEnv('DEPOSIT_MONITOR_XRPL_MAX_PAGES', 5),
   marketStream: {
     driver: process.env.MARKET_STREAM_DRIVER || 'redis',
     channel: process.env.MARKET_STREAM_CHANNEL || 'exaearn.market.stream',
@@ -239,6 +254,12 @@ module.exports = {
     const normalized = String(network || 'base').toLowerCase();
     const found = networks[normalized];
     if (!found) {
+      if (normalized === 'xrpl') {
+        return {
+          minConfirmations: this.xrpl.minConfirmations,
+          finalityConfirmations: this.xrpl.finalityConfirmations,
+        };
+      }
       throw new Error(`Network not configured: ${normalized}`);
     }
     return found;

@@ -36,6 +36,7 @@ use App\Http\Controllers\ServiceCatalogController;
 use App\Http\Controllers\PersonalizedContentController;
 use App\Http\Controllers\WalletController;
 use App\Http\Controllers\CustodyController;
+use App\Http\Controllers\CustodyDepositWebhookController;
 use App\Http\Controllers\WebhookController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PortfolioController;
@@ -1102,6 +1103,11 @@ Route::post('blockchain/event', [BlockchainEventController::class, 'store'])
 
 Route::prefix('webhooks')->group(function (): void {
     Route::post('deposits', [WebhookController::class, 'deposit'])->middleware(['node.webhook', 'throttle:240,1']);
+    Route::prefix('custody')->middleware('node.webhook')->group(function (): void {
+        Route::get('deposit-addresses', [CustodyDepositWebhookController::class, 'addresses']);
+        Route::post('deposits', [CustodyDepositWebhookController::class, 'deposit'])->middleware('throttle:240,1');
+        Route::post('deposits/reorg', [CustodyDepositWebhookController::class, 'reorg'])->middleware('throttle:240,1');
+    });
     Route::post('payment/{provider}', [PaymentController::class, 'webhook']);
     Route::get('deposit-addresses', [WebhookController::class, 'depositAddresses']);
     Route::post('withdrawals/confirm', [WebhookController::class, 'withdrawalConfirm'])->middleware(['node.webhook', 'throttle:240,1']);
@@ -1426,7 +1432,7 @@ Route::middleware(['dev.auth', 'security.layer'])->group(function (): void {
         Route::post('withdrawal-quote', [CustodyController::class, 'withdrawalQuote'])->middleware('rate.limit');
         Route::post('custody-withdrawals', [CustodyController::class, 'requestWithdrawal'])->middleware('rate.limit');
         Route::get('deposit-addresses', [WalletController::class, 'depositAddresses']);
-        Route::post('deposit-address', [WalletController::class, 'generateDepositAddress']);
+        Route::post('deposit-address', [WalletController::class, 'depositAddress']);
         Route::post('transfer', [WalletController::class, 'transfer']);
         Route::post('internal-transfer', [WalletController::class, 'internalTransfer']);
         Route::post('withdraw', [WalletController::class, 'withdraw'])->middleware('rate.limit');

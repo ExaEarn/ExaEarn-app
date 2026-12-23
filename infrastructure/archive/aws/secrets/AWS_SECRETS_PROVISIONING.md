@@ -1,5 +1,10 @@
 # AWS Secrets Provisioning
 
+**Archived AWS procedure; not for Hetzner.** The referenced scripts have been
+moved under `infrastructure/archive/aws/secrets/scripts/`. Do not execute this
+document from the current checkout. Any future AWS use requires restoring the
+assets to reviewed paths and obtaining separate approval.
+
 AWS authentication is currently unavailable; the CLI reports that the local session has expired. No secret was uploaded or AWS resource created.
 
 ## Preparation

@@ -1,5 +1,9 @@
 # AWS Secrets Provisioning Status
 
+**Historical AWS status snapshot.** It was not reverified during the Hetzner
+transition. No current AWS secret, parameter, or account status should be
+inferred from this document.
+
 **Account:** `552466033756`
 **Region:** `us-east-1`
 **Status:** Authenticated; no production parameters created.

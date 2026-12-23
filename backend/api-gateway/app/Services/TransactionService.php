@@ -10,6 +10,8 @@ use App\Models\Transaction;
 use App\Models\WalletTransaction;
 use App\Repositories\TransactionRepository;
 use App\Repositories\WalletRepository;
+use App\Support\FinancialOperationsPolicy;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -37,46 +39,68 @@ class TransactionService
         ?string $txHash,
         array $metadata = []
     ): Transaction {
-        return DB::transaction(function () use ($userId, $currency, $amount, $reference, $txHash, $metadata) {
-            if ($txHash && $this->transactions->findByTxHash($txHash)) {
-                throw new RuntimeException('Duplicate transaction hash detected.');
+        app(FinancialOperationsPolicy::class)->assertCustodyEnabled('legacy deposit credit');
+        $depositEventKey = $txHash === null ? null : BlockchainDepositIdentity::key($txHash, $metadata);
+
+        try {
+            return DB::transaction(function () use ($userId, $currency, $amount, $reference, $txHash, $metadata, $depositEventKey) {
+                if ($depositEventKey !== null) {
+                    $existing = $this->transactions->findByDepositEventKey($depositEventKey, true);
+                    if ($existing) {
+                        BlockchainDepositIdentity::assertPayloadMatches($existing, $userId, $currency, $amount, (string) $txHash, $metadata, $reference);
+
+                        return $existing;
+                    }
+                }
+
+                $wallet = $this->wallets->lockWallet($userId, $currency);
+
+                $before = $wallet->available_balance;
+                $wallet->available_balance = $this->add((string) $wallet->available_balance, $amount);
+                $wallet->save();
+
+                $transaction = $this->transactions->create([
+                    'transaction_id' => $this->generateTransactionId(),
+                    'user_id' => $userId,
+                    'type' => TransactionType::Deposit,
+                    'currency' => strtoupper($currency),
+                    'amount' => $amount,
+                    'fee' => '0',
+                    'status' => TransactionStatus::Completed,
+                    'reference' => $reference,
+                    'tx_hash' => $txHash,
+                    'deposit_event_key' => $depositEventKey,
+                    'metadata' => $metadata,
+                ]);
+
+                WalletTransaction::create([
+                    'wallet_id' => $wallet->id,
+                    'transaction_id' => $transaction->id,
+                    'amount' => $amount,
+                    'balance_before' => $before,
+                    'balance_after' => $wallet->available_balance,
+                ]);
+
+                $this->logAudit($userId, 'deposit_completed', [
+                    'transaction_id' => $transaction->transaction_id,
+                    'amount' => $amount,
+                    'currency' => $currency,
+                ]);
+
+                return $transaction;
+            });
+        } catch (QueryException $exception) {
+            if ($depositEventKey !== null) {
+                $existing = $this->transactions->findByDepositEventKey($depositEventKey);
+                if ($existing) {
+                    BlockchainDepositIdentity::assertPayloadMatches($existing, $userId, $currency, $amount, (string) $txHash, $metadata, $reference);
+
+                    return $existing;
+                }
             }
 
-            $wallet = $this->wallets->lockWallet($userId, $currency);
-
-            $before = $wallet->available_balance;
-            $wallet->available_balance = $this->add((string) $wallet->available_balance, $amount);
-            $wallet->save();
-
-            $transaction = $this->transactions->create([
-                'transaction_id' => $this->generateTransactionId(),
-                'user_id' => $userId,
-                'type' => TransactionType::Deposit,
-                'currency' => strtoupper($currency),
-                'amount' => $amount,
-                'fee' => '0',
-                'status' => TransactionStatus::Completed,
-                'reference' => $reference,
-                'tx_hash' => $txHash,
-                'metadata' => $metadata,
-            ]);
-
-            WalletTransaction::create([
-                'wallet_id' => $wallet->id,
-                'transaction_id' => $transaction->id,
-                'amount' => $amount,
-                'balance_before' => $before,
-                'balance_after' => $wallet->available_balance,
-            ]);
-
-            $this->logAudit($userId, 'deposit_completed', [
-                'transaction_id' => $transaction->transaction_id,
-                'amount' => $amount,
-                'currency' => $currency,
-            ]);
-
-            return $transaction;
-        });
+            throw $exception;
+        }
     }
 
     public function createTransaction(
@@ -112,6 +136,7 @@ class TransactionService
 
     public function confirmTransaction(Transaction $transaction, array $metadata = []): Transaction
     {
+        app(FinancialOperationsPolicy::class)->assertEnabled('transaction confirmation');
         $transaction->status = TransactionStatus::Completed;
         $transaction->metadata = array_merge($transaction->metadata ?? [], $metadata, [
             'confirmed_at' => now()->toISOString(),
@@ -128,6 +153,7 @@ class TransactionService
 
     public function failTransaction(Transaction $transaction, string $reason, array $metadata = []): Transaction
     {
+        app(FinancialOperationsPolicy::class)->assertEnabled('transaction failure handling');
         $transaction->status = TransactionStatus::Failed;
         $transaction->metadata = array_merge($transaction->metadata ?? [], $metadata, [
             'failure_reason' => $reason,
@@ -639,11 +665,15 @@ class TransactionService
 
     private function generateTransactionId(): string
     {
+        app(FinancialOperationsPolicy::class)->assertEnabled('wallet transaction mutation');
+
         return strtoupper(Str::uuid()->toString());
     }
 
     private function applyPendingWalletEffect(Transaction $transaction, string $effect): Transaction
     {
+        app(FinancialOperationsPolicy::class)->assertEnabled('pending wallet effect');
+
         return DB::transaction(function () use ($transaction, $effect): Transaction {
             $freshTransaction = Transaction::query()
                 ->whereKey($transaction->id)

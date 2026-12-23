@@ -1,0 +1,43 @@
+FROM docker.io/library/composer:2.8@sha256:5248900ab8b5f7f880c2d62180e40960cd87f60149ec9a1abfd62ac72a02577c AS vendor
+WORKDIR /app
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --no-autoloader --no-scripts
+COPY . .
+RUN composer dump-autoload --no-dev --optimize --classmap-authoritative --no-scripts
+
+FROM docker.io/library/php@sha256:8cc9700b362a7bf73b510dfa71cae2dd51aafc5899b2a05f12eda316c48c9a06
+RUN set -eux; \
+    apk update; \
+    apk upgrade --no-cache; \
+    apk add --no-cache icu-libs libpq libzip libpng libjpeg-turbo freetype dash grep; \
+    apk add --no-cache --virtual .build-deps $PHPIZE_DEPS git icu-dev postgresql-dev libzip-dev libpng-dev libjpeg-turbo-dev freetype-dev; \
+    docker-php-ext-configure gd --with-freetype --with-jpeg; \
+    docker-php-ext-install bcmath gd intl opcache pcntl pdo_pgsql zip; \
+    git clone --depth 1 --branch 6.3.0 https://github.com/phpredis/phpredis.git /tmp/phpredis; \
+    test "$(git -C /tmp/phpredis rev-parse HEAD)" = "df4fab2de7fc327c54c94a13af2b9542e4fbd720"; \
+    cd /tmp/phpredis; \
+    phpize; \
+    ./configure --enable-redis; \
+    make -j"$(nproc)"; \
+    make install; \
+    cd /; \
+    docker-php-ext-enable redis opcache; \
+    rm -rf /tmp/phpredis; \
+    rm -f /usr/local/lib/php/extensions/*/pdo_sqlite.so /usr/local/lib/php/extensions/*/sqlite3.so; \
+    apk del --no-network .build-deps; \
+    rm -rf /var/cache/apk/*; \
+    apk del --no-network busybox-binsh ssl_client; \
+    /bin/busybox ln -sf /usr/bin/dash /bin/sh; \
+    apk del --no-network busybox
+
+WORKDIR /var/www/html
+COPY --from=vendor /app/vendor vendor
+COPY . .
+ENV LOG_CHANNEL=stderr
+RUN mkdir -p storage/logs storage/framework/cache storage/framework/sessions storage/framework/views bootstrap/cache \
+    && php artisan package:discover --ansi \
+    && chown -R www-data:www-data storage bootstrap/cache
+USER www-data
+EXPOSE 9000
+STOPSIGNAL SIGQUIT
+CMD ["php-fpm", "-F"]

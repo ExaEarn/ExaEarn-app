@@ -4,6 +4,8 @@ use App\Models\User;
 
 return [
 
+    'shared_identity' => env('REWARD_SHARED_IDENTITY', false),
+
     /*
     |--------------------------------------------------------------------------
     | Authentication Defaults

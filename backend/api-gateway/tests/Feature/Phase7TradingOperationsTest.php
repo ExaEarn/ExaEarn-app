@@ -164,6 +164,53 @@ class Phase7TradingOperationsTest extends TestCase
         $this->assertSame(0, FinancialDecimal::compare('60.000000000000000000', (string) $fund->fresh()->balance));
     }
 
+    public function test_financial_kill_switch_blocks_admin_insurance_mutations_and_service_calls(): void
+    {
+        $fund = app(InsuranceFundService::class)->credit('futures', 'USDT', '100', 'phase7-kill-switch-seed');
+        $admin = $this->admin();
+        Config::set('custody.financial_services_enabled', false);
+        $this->app->instance('env', 'production');
+
+        try {
+            $this->actingAs($admin)
+                ->postJson('/api/admin/v1/operations/insurance-fund/credit', [
+                    'product' => 'futures',
+                    'asset' => 'USDT',
+                    'amount' => '10',
+                    'reference' => 'phase7-kill-switch-route-credit',
+                ])
+                ->assertStatus(503)
+                ->assertJsonPath('status', 'financial_services_disabled');
+
+            $this->actingAs($admin)
+                ->postJson('/api/admin/v1/operations/insurance-fund/use', [
+                    'product' => 'futures',
+                    'asset' => 'USDT',
+                    'amount' => '10',
+                    'reference' => 'phase7-kill-switch-route-use',
+                ])
+                ->assertStatus(503)
+                ->assertJsonPath('status', 'financial_services_disabled');
+
+            foreach ([
+                fn () => app(InsuranceFundService::class)->credit('futures', 'USDT', '10', 'phase7-kill-switch-service-credit'),
+                fn () => app(InsuranceFundService::class)->useFund('futures', 'USDT', '10', 'phase7-kill-switch-service-use'),
+            ] as $mutation) {
+                try {
+                    $mutation();
+                    $this->fail('Insurance fund mutations must fail while financial services are disabled.');
+                } catch (RuntimeException $exception) {
+                    $this->assertStringContainsString('Financial operation is disabled by production policy: insurance fund', $exception->getMessage());
+                }
+            }
+        } finally {
+            $this->app->instance('env', 'testing');
+        }
+
+        $this->assertSame('100.000000000000000000', (string) $fund->fresh()->balance);
+        $this->assertSame(1, InsuranceFundTransaction::query()->count());
+    }
+
     public function test_negative_equity_creates_incident_and_bad_debt_record(): void
     {
         $user = $this->fundTrading('USDT', '1');

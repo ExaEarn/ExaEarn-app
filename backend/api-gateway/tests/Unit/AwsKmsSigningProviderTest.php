@@ -32,4 +32,26 @@ class AwsKmsSigningProviderTest extends TestCase
         $this->assertSame('OFFLINE', $health['state']);
         $this->assertFalse($health['signing_enabled']);
     }
+
+    public function test_kms_is_not_reported_ready_without_a_chain_transaction_adapter(): void
+    {
+        Config::set('custody.production_enabled', true);
+        Config::set('custody.kms.key_arns', ['base' => ['key_arn' => 'arn:example']]);
+
+        $health = app(AwsKmsSigningProvider::class)->healthCheck();
+
+        $this->assertSame('OFFLINE', $health['state']);
+        $this->assertFalse($health['signing_enabled']);
+        $this->assertFalse(app(AwsKmsSigningProvider::class)->supportsNetwork('base'));
+    }
+
+    public function test_kms_public_key_lookup_fails_before_any_provider_call_when_unsupported(): void
+    {
+        Config::set('custody.kms.key_arns', ['base' => ['key_arn' => 'arn:example']]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('no verified end-to-end signing adapter');
+
+        app(AwsKmsSigningProvider::class)->getPublicKey('base', 'wallet-reference');
+    }
 }

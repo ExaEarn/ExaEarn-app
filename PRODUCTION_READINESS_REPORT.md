@@ -6,6 +6,11 @@
 **Latest source under comparison:** `origin/publish/exaearn-user-work` (`a2a1470`)<br>
 **Decision:** **NO-GO for production deployment or real-money operations.**
 
+> Historical readiness snapshot. The AWS/Lightsail deployment design
+> referenced below is not the current production target; use the Hetzner
+> transition plan for current repository intent. Live provider resources and
+> charges remain unverified.
+
 This report consolidates the pre-integration audit and the current candidate validation. CI repair commits are on the PR branch; no merge to `main`, AWS/Vercel deployment, credential inspection, or real-money activation has been performed.
 
 ## Integration and repository integrity
@@ -162,7 +167,7 @@ deployment was run**.
   and durable SQLite replay protection. Combined requested Lightsail plans
   are about $56/month before security, backup and variable costs.
 - Architecture, operating procedures, chain assessment and cost gates are in
-  [infrastructure/production/README.md](</C:/Users/MY PC/Desktop/EXAEARN/infrastructure/production/README.md>).
+  [Hetzner production README](</C:/Users/MY PC/Desktop/EXAEARN/infrastructure/production/hetzner/README.md>).
   Independent backend/custody Compose files, firewall/monitor/deploy scripts,
   policy template and KMS role-policy template are under
   [infrastructure/production/](</C:/Users/MY PC/Desktop/EXAEARN/infrastructure/production>).

@@ -1,0 +1,10 @@
+[Unit]
+Description=Schedule encrypted ExaEarn WAL replication
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+Persistent=true
+Unit=exaearn-wal-archive.service
+
+[Install]
+WantedBy=timers.target

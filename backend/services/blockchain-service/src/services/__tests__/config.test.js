@@ -1,5 +1,5 @@
 describe('blockchain service configuration', () => {
-  const envNames = ['HELIUS_API_KEY', 'SOL_WSS_URL'];
+  const envNames = ['HELIUS_API_KEY', 'SOL_WSS_URL', 'BLOCKCHAIN_EVENT_LISTENER_ENABLED'];
   let originalEnv;
 
   beforeEach(() => {
@@ -34,5 +34,14 @@ describe('blockchain service configuration', () => {
     const config = require('../../config');
 
     expect(config.solana.wssUrl).toBe('');
+  });
+
+  test('keeps blockchain event monitoring disabled unless explicitly enabled', () => {
+    delete process.env.BLOCKCHAIN_EVENT_LISTENER_ENABLED;
+    expect(require('../../config').eventListenerEnabled).toBe(false);
+
+    jest.resetModules();
+    process.env.BLOCKCHAIN_EVENT_LISTENER_ENABLED = 'true';
+    expect(require('../../config').eventListenerEnabled).toBe(true);
   });
 });

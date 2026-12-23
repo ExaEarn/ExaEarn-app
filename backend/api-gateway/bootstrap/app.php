@@ -8,6 +8,7 @@ use App\Http\Middleware\DevAuthBypass;
 use App\Http\Middleware\DeveloperApiAuth;
 use App\Http\Middleware\DeveloperApiRequestContext;
 use App\Http\Middleware\EnsureUserRole;
+use App\Http\Middleware\FinancialServicesEnabled;
 use App\Http\Middleware\LogUserActivity;
 use App\Http\Middleware\RateLimitMiddleware;
 use App\Http\Middleware\RequireRecentAuthentication;
@@ -55,6 +56,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(FinancialServicesEnabled::class);
         $middleware->prepend(StagingSafetyMiddleware::class);
         $middleware->statefulApi();
         $trustedProxies = array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXIES', '')))));

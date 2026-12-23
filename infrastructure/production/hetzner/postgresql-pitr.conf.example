@@ -1,0 +1,6 @@
+# Preparation only. Do not enable until an isolated base-backup, WAL upload,
+# key-recovery, and point-in-time restore drill has passed.
+wal_level = replica
+archive_mode = on
+archive_timeout = 300
+archive_command = 'mkdir -p /var/lib/postgresql/data/wal_archive && if test -f /var/lib/postgresql/data/wal_archive/%f; then exit 0; else cp %p /var/lib/postgresql/data/wal_archive/%f.tmp && mv /var/lib/postgresql/data/wal_archive/%f.tmp /var/lib/postgresql/data/wal_archive/%f; fi'

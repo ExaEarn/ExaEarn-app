@@ -6,6 +6,7 @@ namespace App\Jobs;
 
 use App\Models\WithdrawRequest;
 use App\Services\Treasury\WithdrawalSigner;
+use App\Support\FinancialOperationsPolicy;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -26,6 +27,7 @@ class SignWithdrawalJob implements ShouldQueue
 
     public function handle(WithdrawalSigner $withdrawalSigner): void
     {
+        app(FinancialOperationsPolicy::class)->assertCustodyEnabled('legacy treasury withdrawal signing');
         $request = WithdrawRequest::findOrFail($this->withdrawRequestId);
 
         if ($request->status !== 'approved') {

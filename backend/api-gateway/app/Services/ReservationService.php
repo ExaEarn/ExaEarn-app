@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Account;
 use App\Models\Reservation;
+use App\Support\FinancialOperationsPolicy;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -27,6 +28,7 @@ class ReservationService
         array $metadata = [],
         mixed $expiresAt = null,
     ): Reservation {
+        app(FinancialOperationsPolicy::class)->assertEnabled('fund reservation');
         return DB::transaction(function () use ($accountId, $amount, $asset, $expiresAt, $idempotencyKey, $metadata, $purpose, $referenceId, $referenceType): Reservation {
             if ($idempotencyKey) {
                 $existing = Reservation::query()->where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
@@ -87,6 +89,7 @@ class ReservationService
 
     public function release(string $reservationId, ?string $amount = null, array $metadata = []): Reservation
     {
+        app(FinancialOperationsPolicy::class)->assertEnabled('reservation release');
         return DB::transaction(function () use ($amount, $metadata, $reservationId): Reservation {
             $reservation = Reservation::query()->where('reservation_id', $reservationId)->lockForUpdate()->firstOrFail();
             $this->assertMutable($reservation);
@@ -112,6 +115,7 @@ class ReservationService
 
     public function consume(string $reservationId, string $amount, array $metadata = []): Reservation
     {
+        app(FinancialOperationsPolicy::class)->assertEnabled('reservation settlement');
         return DB::transaction(function () use ($amount, $metadata, $reservationId): Reservation {
             $reservation = Reservation::query()->where('reservation_id', $reservationId)->lockForUpdate()->firstOrFail();
             $this->assertMutable($reservation);
@@ -137,6 +141,7 @@ class ReservationService
 
     public function expireDueReservations(): int
     {
+        app(FinancialOperationsPolicy::class)->assertEnabled('reservation expiry');
         $count = 0;
         Reservation::query()
             ->whereIn('status', [Reservation::STATUS_ACTIVE, Reservation::STATUS_PARTIALLY_CONSUMED])

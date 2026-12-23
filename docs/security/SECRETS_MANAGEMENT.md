@@ -1,85 +1,59 @@
 # ExaEarn Production Secrets Management
 
-## Storage
+## Current Hetzner target
 
-Production secrets use AWS Systems Manager Parameter Store `SecureString` parameters under:
+The active target is Hetzner. Do not use the archived AWS SSM provisioning
+scripts for the Hetzner host. AWS secret-management assets are preserved under
+[`infrastructure/archive/aws`](../../infrastructure/archive/aws/).
 
-`/exaearn/production/app/<ENVIRONMENT_VARIABLE_NAME>`
+Keep the backend environment file at `/srv/exaearn/backend.env`, owned by root
+with mode `600`. Keep PostgreSQL administrator and reward-role passwords in
+separate root-owned mode-600 files under a root-owned mode-700 directory; the
+file paths are `POSTGRES_ADMIN_PASSWORD_FILE` and `REWARD_DB_PASSWORD_FILE`.
+`DB_REWARD_PASSWORD` must not be placed in the shared environment file.
 
-No credential value is stored in Git, Vite, Expo, frontend bundles, Docker build arguments or report files.
+Do not commit credentials, include them in Docker build arguments, print them
+in logs, or put private values in Vercel frontend variables. Vite and
+`EXPO_PUBLIC_*` values are shipped to browsers/devices and must be treated as
+public configuration. The example files contain configuration names and
+placeholders, not production secret stores.
 
-## Initial provisioning
+## Host-side values
 
-1. Reauthenticate AWS CLI:
+The Hetzner host receives only credentials required by its services, including
+the Laravel application key, PostgreSQL application/reward credentials, Redis
+password, Node shared-service secret, and provider credentials for integrations
+that are deliberately enabled. Keep all financial, custody, signing, deposit,
+withdrawal, and transaction-execution flags disabled.
 
-```bash
-aws login
-aws sts get-caller-identity --region us-east-1
-```
+The required and optional variable names are listed in
+[`PROVIDER-TRANSITION-PLAN.md`](../../infrastructure/production/hetzner/PROVIDER-TRANSITION-PLAN.md)
+and [`backend.env.example`](../../infrastructure/production/backend/backend.env.example).
+Never add custody signing keys, wallet mnemonics, or private keys to that file.
 
-2. Copy locally supplied values into an ignored host-local file and set restrictive permissions:
+The current Hetzner workflow is a disabled stub and does not read deployment
+secrets. Do not create/upload its proposed CI SSH key or set
+`DEPLOY_PRODUCTION=true` until a restricted server-side dispatcher request
+contract, protected production environment, human reviewers, and a separate
+approval are in place. GitHub Actions must not receive root SSH or Docker
+socket access.
 
-```bash
-install -m 600 /dev/null .env.production.local
-```
+## Vercel and CI separation
 
-Populate `.env.production.local` with the approved production names and values. Do not copy that file into Git or build artifacts.
+Vercel receives only public frontend build settings such as API origins and
+browser Firebase configuration. It must not receive database, Redis, RPC
+provider, Node shared-secret, mail, payment-provider, or signing credentials.
 
-3. Run the idempotent provisioning script only after independent AWS change approval:
+GitHub production environment settings are separate from Vercel and Hetzner
+host files. Store a future dedicated CI private key only as a protected
+environment secret, use a separately verified host-key pin, and scope the key
+to the approved server-side dispatcher. The optional `SLACK_WEBHOOK_URL` is
+only for smoke-check notifications and is not a deployment credential.
 
-```bash
-EXAEARN_PROVISION_APPROVED=YES \
-SOURCE_ENV_FILES=".env.production.local" \
-AWS_REGION=us-east-1 \
-SSM_KMS_KEY_ID=<CUSTOMER_MANAGED_KMS_KEY_ARN> \
-bash infrastructure/production/backend/provision-ssm-secrets.sh
-```
+## Future AWS use
 
-Existing parameters are preserved. Placeholder and empty values are rejected.
-
-## Deployment retrieval
-
-The backend and Node deployment host uses the instance role to retrieve `/exaearn/production/app/*`, decrypt it and write a mode-600 host-local environment file:
-
-```bash
-sudo bash infrastructure/production/backend/load-secrets.sh
-sudo bash infrastructure/production/backend/deploy.sh
-```
-
-Subsequent deployments call `load-secrets.sh` automatically when AWS instance credentials are available.
-
-## GitHub Actions
-
-GitHub Actions uses GitHub OIDC and the production environment role. Permanent AWS access keys are prohibited.
-
-Required repository configuration:
-
-- GitHub environment: `production`
-- Repository variable: `AWS_PRODUCTION_DEPLOYMENT_ROLE_ARN`
-- Repository variable: `AWS_REGION`
-
-The workflow validates existing parameters and never uploads local values.
-
-## Credential rotation
-
-For an explicitly approved rotation:
-
-```bash
-EXAEARN_PROVISION_APPROVED=YES \
-EXAEARN_ROTATION_APPROVED=YES \
-ALLOW_ROTATION=YES \
-SOURCE_ENV_FILES=".env.production.local" \
-bash infrastructure/production/backend/provision-ssm-secrets.sh
-```
-
-After rotation:
-
-1. Revoke or disable the old provider credential.
-2. Redeploy the backend and blockchain services.
-3. Run secrets validation.
-4. Verify provider connectivity.
-5. Record the operator and rotation time in the approved change record.
-
-## Recovery
-
-If SSM is unavailable, stop financial services and retrieve secrets through an independently authorized administrator. Do not fall back to `.env.example`, frontend variables or permanent AWS access keys. Restore the latest approved parameter snapshot or re-provision only with the rotation dual-control process.
+The archived AWS SSM/OIDC/KMS configuration is retained for a future provider
+migration. If AWS is selected again, review its current IAM trust, resource
+inventory, key policy, account costs, secret path, backup recovery, and
+credential-rotation process before use. Do not assume archived permissions or
+historical resource claims remain accurate.

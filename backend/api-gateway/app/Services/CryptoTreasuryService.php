@@ -6,8 +6,8 @@ namespace App\Services;
 
 use App\Models\TreasuryBalance;
 use App\Models\TreasuryTransaction;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
+use App\Support\FinancialOperationsPolicy;
 use RuntimeException;
 
 class CryptoTreasuryService
@@ -21,6 +21,7 @@ class CryptoTreasuryService
 
     public function creditCrypto(string $asset, string $amount): void
     {
+        app(FinancialOperationsPolicy::class)->assertCustodyEnabled('legacy crypto treasury credit');
         $this->validateAsset($asset);
 
         $balance = $this->getOrCreateBalance($asset);
@@ -32,6 +33,7 @@ class CryptoTreasuryService
 
     public function debitCrypto(string $asset, string $amount): void
     {
+        app(FinancialOperationsPolicy::class)->assertCustodyEnabled('legacy crypto treasury debit');
         $this->validateAsset($asset);
 
         $balance = $this->getBalanceModel($asset);
@@ -76,6 +78,7 @@ class CryptoTreasuryService
 
     public function transferToColdWallet(string $asset, string $amount): void
     {
+        app(FinancialOperationsPolicy::class)->assertCustodyEnabled('legacy crypto treasury transfer');
         $this->validateAsset($asset);
 
         $balance = $this->getBalanceModel($asset);
@@ -91,6 +94,7 @@ class CryptoTreasuryService
 
     public function transferFromColdWallet(string $asset, string $amount): void
     {
+        app(FinancialOperationsPolicy::class)->assertCustodyEnabled('legacy crypto treasury transfer');
         $this->validateAsset($asset);
 
         $balance = $this->getBalanceModel($asset);
@@ -173,17 +177,12 @@ class CryptoTreasuryService
 
     public function decryptPrivateKey(string $encryptedKey): string
     {
-        return Crypt::decryptString($encryptedKey);
+        throw new RuntimeException('Legacy application private-key decryption is disabled; use an approved isolated signing provider.');
     }
 
     // Placeholder for blockchain interactions
     public function sendTransaction(string $chain, string $asset, string $to, string $amount): string
     {
-        // In real implementation, this would interact with the blockchain
-        // using web3 libraries or RPC calls
-        Log::info("Sending transaction on {$chain}: {$amount} {$asset} to {$to}");
-
-        // Return a mock transaction hash
-        return '0x' . bin2hex(random_bytes(32));
+        throw new RuntimeException('Legacy treasury transaction broadcasting is disabled; use an approved isolated signing provider.');
     }
 }

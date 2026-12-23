@@ -6,7 +6,6 @@ namespace Database\Seeders;
 
 use App\Models\TreasuryWallet;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Crypt;
 
 class TreasurySeeder extends Seeder
 {
@@ -24,7 +23,6 @@ class TreasurySeeder extends Seeder
                 'label' => 'Ethereum Hot Wallet',
                 'status' => 'active',
                 'metadata' => [
-                    'encrypted_private_key' => Crypt::encryptString('example_private_key_eth'), // Replace with real encrypted key
                     'balances' => [
                         'ETH' => '0',
                         'USDT' => '0',
@@ -39,7 +37,6 @@ class TreasurySeeder extends Seeder
                 'label' => 'Bitcoin Hot Wallet',
                 'status' => 'active',
                 'metadata' => [
-                    'encrypted_private_key' => Crypt::encryptString('example_private_key_btc'), // Replace with real encrypted key
                     'balances' => [
                         'BTC' => '0',
                     ],
@@ -52,7 +49,6 @@ class TreasurySeeder extends Seeder
                 'label' => 'Polygon Hot Wallet',
                 'status' => 'active',
                 'metadata' => [
-                    'encrypted_private_key' => Crypt::encryptString('example_private_key_matic'), // Replace with real encrypted key
                     'balances' => [
                         'MATIC' => '0',
                         'USDT' => '0',

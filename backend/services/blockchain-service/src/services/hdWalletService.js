@@ -228,15 +228,7 @@ class HdWalletService {
   }
 
   getMnemonic() {
-    if (String(config.nodeEnv).toLowerCase() === 'production') {
-      throw new Error('Production HD-wallet derivation must be performed by the custody-controlled key service.');
-    }
-    const mnemonic = config.hdWallet.mnemonic;
-    if (!mnemonic) {
-      throw new Error('HD_WALLET_MNEMONIC not configured');
-    }
-
-    return mnemonic;
+    throw new Error('In-process mnemonic derivation is disabled; use an approved isolated custody key service.');
   }
 
   getBip44Path({ network, index }) {

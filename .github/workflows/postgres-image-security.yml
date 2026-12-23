@@ -4,11 +4,11 @@ on:
   pull_request:
     paths:
       - .github/workflows/postgres-image-security.yml
-      - .github/workflows/aws-production-deploy.yml
-      - infrastructure/aws-production/Dockerfile.postgres
-      - infrastructure/aws-production/Dockerfile.redis
-      - infrastructure/aws-production/cloudformation/postgres-ecr.yaml
-      - infrastructure/aws-production/README.md
+      - infrastructure/archive/aws/aws-production-deploy.yml
+      - infrastructure/archive/aws/production/Dockerfile.postgres
+      - infrastructure/archive/aws/production/Dockerfile.redis
+      - infrastructure/archive/aws/production/cloudformation/postgres-ecr.yaml
+      - infrastructure/archive/aws/production/README.md
 
 permissions:
   contents: read
@@ -24,7 +24,7 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: infrastructure/aws-production/Dockerfile.postgres
+          file: infrastructure/archive/aws/production/Dockerfile.postgres
           platforms: linux/arm64
           load: true
           tags: exaearn/postgres-gosu-patched:${{ github.sha }}
@@ -45,7 +45,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: infrastructure/aws-production/Dockerfile.redis
+          file: infrastructure/archive/aws/production/Dockerfile.redis
           platforms: linux/arm64
           load: true
           tags: exaearn/redis-patched:${{ github.sha }}

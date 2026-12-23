@@ -21,6 +21,7 @@ class Transaction extends Model
         'status',
         'reference',
         'tx_hash',
+        'deposit_event_key',
         'metadata',
     ];
 

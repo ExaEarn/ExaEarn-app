@@ -50,33 +50,21 @@ describe('ethers-backed EVM provider and contract compatibility', () => {
     expect(() => blockchain.getSigner('mainnet')).toThrow('Unsupported EVM network: mainnet');
   });
 
-  test('creates and caches the configured EVM signer', () => {
-    const signer = blockchain.getSigner('base');
-
-    expect(signer).toBeInstanceOf(require('ethers').ethers.Wallet);
-    expect(signer.provider).toBe(blockchain.getEthersProvider('base'));
-    expect(blockchain.getSigner('base')).toBe(signer);
+  test('fails closed instead of creating an in-process EVM signer', () => {
+    expect(() => blockchain.getSigner('base')).toThrow(
+      'In-process private-key signing is disabled'
+    );
   });
 
-  test('fails closed when the chain has no signing key', () => {
-    config.getNetworkConfig.mockReturnValueOnce({
-      rpcUrl: 'https://base.rpc.example.test',
-      chainId: 8453,
-      hotWallet: {},
-    });
-
-    expect(() => blockchain.getSigner('base')).toThrow('BASE hot wallet private key not configured');
-  });
-
-  test('retains ERC-20 ABI encoding and connects writes to the configured signer', () => {
+  test('retains ERC-20 read ABI support while rejecting in-process write signing', () => {
     const contract = blockchain.getTokenContract('EXA', 'base');
-    const signer = blockchain.getSigner('base');
-    const signedContract = blockchain.getSignedTokenContract('EXA', 'base');
     const destination = '0x0000000000000000000000000000000000000003';
     const encoded = contract.interface.encodeFunctionData('transfer', [destination, 25n]);
 
     expect(contract.runner).toBe(blockchain.getEthersProvider('base'));
-    expect(signedContract.runner).toBe(signer);
+    expect(() => blockchain.getSignedTokenContract('EXA', 'base')).toThrow(
+      'In-process private-key signing is disabled'
+    );
     expect(contract.interface.getEvent('Transfer')).toBeDefined();
     expect(contract.interface.decodeFunctionData('transfer', encoded)[0]).toBe(destination);
     expect(contract.interface.decodeFunctionData('transfer', encoded)[1]).toBe(25n);
@@ -93,17 +81,11 @@ describe('ethers-backed EVM provider and contract compatibility', () => {
     ])).toThrow();
   });
 
-  test('preserves deterministic wallet derivation through the existing HD wallet service', () => {
-    expect(blockchain.deriveWallet(5, 'base')).toEqual({
-      address: '0x0000000000000000000000000000000000000002',
-      derivationPath: "m/44'/60'/0'/0/5",
-      addressIndex: 5,
-    });
-    expect(hdWalletService.deriveEvmAddress).toHaveBeenCalledWith({
-      userId: 5,
-      currency: 'BASE',
-      network: 'base',
-    });
+  test('fails closed for in-process address derivation', () => {
+    expect(() => blockchain.deriveWallet(5, 'base')).toThrow(
+      'In-process wallet derivation is disabled'
+    );
+    expect(hdWalletService.deriveEvmAddress).not.toHaveBeenCalled();
   });
 
   test('rejects an unconfigured token instead of constructing an address-less contract', () => {

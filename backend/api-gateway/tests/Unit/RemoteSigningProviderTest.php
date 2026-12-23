@@ -32,6 +32,15 @@ class RemoteSigningProviderTest extends TestCase
                 'url' => 'https://custody.internal:8443',
                 'timeout_seconds' => 3,
             ],
+            'custody.signing.network_capabilities.base' => [
+                'algorithm' => 'ECDSA',
+                'curve' => 'secp256k1',
+                'hash' => 'keccak256',
+                'derivation_path' => "m/44'/60'/{account}'/{change}/{index}",
+                'signature_encoding' => 'rlp-eip155',
+                'transaction_format' => 'evm-raw-transaction',
+                'verified' => true,
+            ],
         ]);
     }
 
@@ -48,10 +57,29 @@ class RemoteSigningProviderTest extends TestCase
 
     public function test_signing_request_is_signed_over_the_exact_body_and_requires_a_valid_response(): void
     {
-        Http::fake(fn () => Http::response([
-            'signed_transaction' => ['transaction_bytes' => 'test-only'],
-            'provider' => 'external_signer',
-        ]));
+        Http::fakeSequence()
+            ->push([
+                'provider' => 'external_signer',
+                'state' => 'HEALTHY',
+                'signing_enabled' => true,
+                'capabilities' => [
+                    'networks' => [
+                        'base' => [
+                            'algorithm' => 'ECDSA',
+                            'curve' => 'secp256k1',
+                            'hash' => 'keccak256',
+                            'derivation_path' => "m/44'/60'/{account}'/{change}/{index}",
+                            'signature_encoding' => 'rlp-eip155',
+                            'transaction_format' => 'evm-raw-transaction',
+                            'verified' => true,
+                        ],
+                    ],
+                ],
+            ])
+            ->push([
+                'signed_transaction' => ['serialized' => '0xdeadbeef'],
+                'provider' => 'external_signer',
+            ]);
 
         $result = app(RemoteSigningProvider::class)->signTransaction('base', [
             'withdrawal_id' => 'withdrawal-123',
@@ -78,7 +106,26 @@ class RemoteSigningProviderTest extends TestCase
 
     public function test_signing_rejects_non_success_responses_instead_of_returning_a_fallback(): void
     {
-        Http::fake(fn () => Http::response(['error' => 'signing disabled'], 423));
+        Http::fakeSequence()
+            ->push([
+                'provider' => 'external_signer',
+                'state' => 'HEALTHY',
+                'signing_enabled' => true,
+                'capabilities' => [
+                    'networks' => [
+                        'base' => [
+                            'algorithm' => 'ECDSA',
+                            'curve' => 'secp256k1',
+                            'hash' => 'keccak256',
+                            'derivation_path' => "m/44'/60'/{account}'/{change}/{index}",
+                            'signature_encoding' => 'rlp-eip155',
+                            'transaction_format' => 'evm-raw-transaction',
+                            'verified' => true,
+                        ],
+                    ],
+                ],
+            ])
+            ->push(['error' => 'signing disabled'], 423);
 
         $this->expectException(\Illuminate\Http\Client\RequestException::class);
         app(RemoteSigningProvider::class)->signTransaction('base', ['withdrawal_id' => 'withdrawal-123']);
@@ -102,7 +149,59 @@ class RemoteSigningProviderTest extends TestCase
         $this->assertSame([
             'state' => 'HEALTHY',
             'signing_enabled' => false,
+            'supported_networks' => [],
         ], app(RemoteSigningProvider::class)->healthCheck());
+    }
+
+    public function test_remote_signer_must_attest_to_the_expected_algorithm_and_encoding(): void
+    {
+        Http::fake(fn () => Http::response([
+            'provider' => 'external_signer',
+            'state' => 'HEALTHY',
+            'signing_enabled' => true,
+            'capabilities' => [
+                'networks' => [
+                    'base' => [
+                        'algorithm' => 'ed25519',
+                        'transaction_format' => 'evm-raw-transaction',
+                    ],
+                ],
+            ],
+        ]));
+
+        $health = app(RemoteSigningProvider::class)->healthCheck();
+
+        $this->assertSame('HEALTHY', $health['state']);
+        $this->assertFalse($health['signing_enabled']);
+        $this->assertSame([], $health['supported_networks']);
+    }
+
+    public function test_remote_provider_rejects_networks_without_a_complete_signing_adapter(): void
+    {
+        $this->assertFalse(app(RemoteSigningProvider::class)->supportsNetwork('solana'));
+        $this->assertFalse(app(RemoteSigningProvider::class)->supportsNetwork('bitcoin'));
+        $this->assertFalse(app(DevelopmentSigningProvider::class)->supportsNetwork('base'));
+    }
+
+    public function test_remote_provider_rejects_unverified_network_compatibility(): void
+    {
+        config(['custody.signing.network_capabilities.base.verified' => false]);
+
+        $this->assertFalse(app(RemoteSigningProvider::class)->supportsNetwork('base'));
+    }
+
+    public function test_development_provider_cannot_return_a_production_public_key(): void
+    {
+        $application = app();
+        $previousEnvironment = $application->environment();
+        $application->instance('env', 'production');
+
+        try {
+            $this->expectException(RuntimeException::class);
+            app(DevelopmentSigningProvider::class)->getPublicKey('base', 'wallet-reference');
+        } finally {
+            $application->instance('env', $previousEnvironment);
+        }
     }
 
     public function test_development_provider_remains_the_default_binding(): void
@@ -118,5 +217,12 @@ class RemoteSigningProviderTest extends TestCase
 
         $this->expectException(RuntimeException::class);
         app(SigningProviderInterface::class);
+    }
+
+    public function test_mpc_provider_uses_the_isolated_signer_binding(): void
+    {
+        config(['custody.signing.provider' => 'mpc']);
+
+        $this->assertInstanceOf(\App\Services\Custody\MpcSigningProvider::class, app(SigningProviderInterface::class));
     }
 }

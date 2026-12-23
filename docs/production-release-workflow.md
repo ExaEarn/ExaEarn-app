@@ -18,10 +18,15 @@
   and deployment approvals are Vercel account settings. They must be verified
   in the authenticated Vercel project before treating this configuration as
   complete.
-- The repository has no production AWS deployment workflow. The two Lightsail
-  deployment scripts remain explicit-approval, host-side operations; AWS
-  identity, instance access and an approved GitHub production environment are
-  prerequisites before automating them.
+- The AWS production workflow has been moved out of the active workflow
+  directory and preserved under
+  [`infrastructure/archive/aws`](../infrastructure/archive/aws/). The
+  Hetzner production workflow is a disabled stub; no production deployment
+  path is enabled by this repository change. External AWS resources and
+  identities are unverified and unchanged.
+- See the
+  [Hetzner provider transition plan](../infrastructure/production/hetzner/PROVIDER-TRANSITION-PLAN.md)
+  for the environment checklist, recovery blockers, and approval stages.
 
 ## Vercel project build roots
 
@@ -47,7 +52,7 @@ GitHub Actions failure status; configure the optional `SLACK_WEBHOOK_URL`
 repository secret for Slack alerts.
 
 `launchpad.exaearn.com` and `api.exaearn.com` are not in the live smoke set
-until DNS, HTTPS and their Vercel/AWS ownership are configured and verified.
+until DNS, HTTPS and their Vercel/Hetzner ownership are configured and verified.
 The API host must expose an appropriate health endpoint before being added.
 
 ## Mobile EAS configuration
@@ -67,18 +72,18 @@ provisioning mechanism. Do not commit the files or log their contents.
    remain previews; the production Vercel branch must be `main`.
 4. Confirm the Vercel deployment SHA is the merged `main` SHA and wait for
    `Production deployment smoke checks` to pass on all three live domains.
-5. For AWS, use a separately approved release change and protected production
-   environment only after AWS roles, host access, image digests, backups,
-   health checks, and recovery have been validated. Do not enable custody,
-   signing or withdrawals as part of routine application deployment.
+5. For Hetzner, use a separately approved release change only after the
+   dispatcher, protected CI identity, image digests, off-host backups, health
+   checks, and recovery have been validated. The dispatcher remains dormant.
+   Do not enable custody, signing or withdrawals as part of routine deployment.
 
 ## Rollback and recovery
 
 - **Vercel:** use the Vercel project deployment history to promote the last
   known-good production deployment. Verify its `/version.json` SHA and run the
   public smoke checks again. Do not redeploy an arbitrary preview as production.
-- **Lightsail:** follow
-  [the production architecture recovery procedure](../infrastructure/production/README.md).
+- **Hetzner:** follow
+  [the Hetzner production recovery procedure](../infrastructure/production/hetzner/README.md).
   Preserve the last reviewed image digest and encrypted backups; restore the
   prior application image only after checking migration compatibility. Database
   migrations are deliberately not run automatically by the deployment scripts.
@@ -94,4 +99,5 @@ HTTPS 200 and the same approved app commit after a release. Authenticated
 Vercel project/domain assignments and production branch settings are
 configured externally. `admin.exaearn.com`, `developers.exaearn.com`,
 `listing.exaearn.com`, `launchpad.exaearn.com`, and
-`api.exaearn.com` do not resolve. No Vercel or AWS deployment was made.
+`api.exaearn.com` do not resolve. No Vercel, Hetzner, or AWS deployment was
+made as part of this preparation.

@@ -8,6 +8,7 @@ use App\Models\Account;
 use App\Models\LedgerEntry;
 use App\Models\LedgerTransaction;
 use App\Models\Wallet;
+use App\Support\FinancialOperationsPolicy;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
@@ -19,6 +20,7 @@ class LedgerService
 
     public function createTransaction(string $reference, string $description): LedgerTransaction
     {
+        app(FinancialOperationsPolicy::class)->assertEnabled('ledger transaction creation');
         if ($reference === '') {
             throw new RuntimeException('Ledger transaction reference is required.');
         }
@@ -38,6 +40,7 @@ class LedgerService
         ?int $userId = null,
         array $metadata = []
     ): LedgerEntry {
+        app(FinancialOperationsPolicy::class)->assertEnabled('ledger entry creation');
         if ($reference === '') {
             throw new RuntimeException('Ledger entry reference is required.');
         }
@@ -71,6 +74,7 @@ class LedgerService
 
     public function commitTransaction(string $reference): LedgerTransaction
     {
+        app(FinancialOperationsPolicy::class)->assertEnabled('ledger transaction commit');
         return DB::transaction(function () use ($reference): LedgerTransaction {
             $transaction = LedgerTransaction::query()->where('reference', $reference)->lockForUpdate()->firstOrFail();
             $entries = LedgerEntry::query()->where('reference', $reference)->lockForUpdate()->get();
@@ -119,6 +123,7 @@ class LedgerService
 
     public function rollbackTransaction(string $reference): LedgerTransaction
     {
+        app(FinancialOperationsPolicy::class)->assertEnabled('ledger transaction reversal');
         return DB::transaction(function () use ($reference): LedgerTransaction {
             $transaction = LedgerTransaction::query()->where('reference', $reference)->lockForUpdate()->firstOrFail();
             $entries = LedgerEntry::query()->where('reference', $reference)->lockForUpdate()->orderBy('id')->get();
@@ -175,6 +180,7 @@ class LedgerService
 
     public function postDoubleEntry(string $reference, string $description, array $entries, string $type, array $metadata = []): LedgerTransaction
     {
+        app(FinancialOperationsPolicy::class)->assertEnabled('double-entry posting');
         return DB::transaction(function () use ($reference, $description, $entries, $type, $metadata): LedgerTransaction {
             $tx = $this->createTransaction($reference, $description);
             if ($tx->status === 'completed') {
@@ -211,6 +217,7 @@ class LedgerService
 
     public function getOrCreateAccount(?int $userId, string $accountType, string $asset): Account
     {
+        app(FinancialOperationsPolicy::class)->assertEnabled('ledger account provisioning');
         $asset = strtoupper($asset);
 
         $defaults = [
