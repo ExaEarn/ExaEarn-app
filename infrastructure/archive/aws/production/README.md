@@ -1,5 +1,9 @@
 # ExaEarn AWS commercial-launch infrastructure baseline
 
+**Archived design and historical readiness record.** This is not the active
+production configuration. Use the Hetzner transition plan for current
+repository intent; live AWS resources and costs are unverified.
+
 This is the production deployment design and current readiness record. The
 application host and GitHub OIDC deployment role are provisioned; Docker,
 Compose, the CloudWatch agent, and the data volume are ready. No application

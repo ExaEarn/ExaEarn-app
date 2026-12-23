@@ -7,6 +7,7 @@ namespace App\Services\Treasury;
 use App\Jobs\SignWithdrawalJob;
 use App\Models\TreasuryWallet;
 use App\Models\WithdrawRequest;
+use App\Support\FinancialOperationsPolicy;
 
 class WithdrawalSigner
 {
@@ -21,6 +22,7 @@ class WithdrawalSigner
 
     public function signAndSend(WithdrawRequest $request): string
     {
+        app(FinancialOperationsPolicy::class)->assertCustodyEnabled('legacy treasury withdrawal signing');
         $hotWallet = TreasuryWallet::where('type', 'hot')
             ->where('status', 'active')
             ->firstOrFail();

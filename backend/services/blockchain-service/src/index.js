@@ -15,6 +15,7 @@ const ledgerUpdateHub = require('./services/ledgerUpdateHub');
 const futuresUpdateSubscriber = require('./services/futuresUpdateSubscriber');
 const ledgerUpdateSubscriber = require('./services/ledgerUpdateSubscriber');
 const blockchainEventListener = require('./services/blockchainEventListener');
+const depositMonitor = require('./services/depositMonitor');
 const DeveloperRealtimeHub = require('./services/developerRealtimeHub');
 const DeveloperRealtimeSubscriber = require('./services/developerRealtimeSubscriber');
 
@@ -38,6 +39,9 @@ async function startBackgroundServices() {
     await ledgerUpdateSubscriber.start();
     await developerRealtimeSubscriber.start();
     blockchainEventListener.start();
+    if (config.depositMonitorEnabled) {
+      await depositMonitor.start();
+    }
     return true;
   } catch (error) {
     logger.error('Failed to start background services', { error: error.message });
@@ -45,11 +49,27 @@ async function startBackgroundServices() {
   }
 }
 
+async function stopBackgroundServices() {
+  await depositMonitor.stop();
+}
+
 if (require.main === module) {
   server.listen(config.port, async () => {
     logger.info('Realtime node server started', { port: config.port });
     await startBackgroundServices();
   });
+  server.on('close', () => {
+    stopBackgroundServices().catch((error) => {
+      logger.error('Failed to stop deposit monitor cleanly', { error: error.message });
+    });
+  });
 }
 
-module.exports = { app, server, developerRealtimeHub, developerRealtimeSubscriber, startBackgroundServices };
+module.exports = {
+  app,
+  server,
+  developerRealtimeHub,
+  developerRealtimeSubscriber,
+  startBackgroundServices,
+  stopBackgroundServices,
+};

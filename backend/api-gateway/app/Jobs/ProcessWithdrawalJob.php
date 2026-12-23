@@ -3,13 +3,13 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
-use App\Models\Transaction;
-use App\Services\WithdrawalService;
+use App\Support\FinancialOperationsPolicy;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use RuntimeException;
 
 class ProcessWithdrawalJob implements ShouldQueue
 {
@@ -25,22 +25,9 @@ class ProcessWithdrawalJob implements ShouldQueue
     ) {
     }
 
-    public function handle(WithdrawalService $withdrawalService): void
+    public function handle(): void
     {
-        $transaction = Transaction::query()
-            ->where('transaction_id', $this->transactionId)
-            ->firstOrFail();
-
-        if ($this->failureReason) {
-            $withdrawalService->fail($transaction, $this->failureReason);
-            return;
-        }
-
-        if ($this->txHash) {
-            $withdrawalService->complete($transaction, $this->txHash);
-            return;
-        }
-
-        $withdrawalService->broadcast($transaction);
+        app(FinancialOperationsPolicy::class)->assertCustodyEnabled('legacy withdrawal job');
+        throw new RuntimeException('Legacy withdrawal job is disabled; use the custody withdrawal workflow.');
     }
 }

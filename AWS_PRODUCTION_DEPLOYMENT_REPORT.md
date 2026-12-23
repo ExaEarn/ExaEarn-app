@@ -1,5 +1,11 @@
 # ExaEarn AWS Production Deployment Report
 
+> Historical repository report only. Its AWS resource, identity, network,
+> deployment, and billing claims were not independently reverified during the
+> Hetzner transition. The AWS production workflow is archived and no AWS
+> resources were changed by this transition. Do not treat this document as a
+> current live inventory.
+
 **Assessment updated:** 2026-12-15
 **Status:** IAM and host configuration are verified. The approved production workflow previously failed at API Buildx due to a Dockerfile path. PR #20 fixes that path and all required CI is passing; fresh Charity-Voting review is requested. No application images or services have been deployed. CloudFormation replacement risk remains blocked.
 **Region:** `us-east-1`
@@ -377,7 +383,7 @@ EBS and backups, scoped secrets, CloudTrail, CloudWatch, and a verified
 emergency suspension path.
 
 The detailed current estimate is maintained in
-[COST_ESTIMATE.md](infrastructure/aws-production/COST_ESTIMATE.md). The full
+[COST_ESTIMATE.md](infrastructure/archive/aws/production/COST_ESTIMATE.md). The full
 build projection is **$212.94/month**, about $7.06 below the approved $220
 ceiling. It includes prospective custody infrastructure and endpoints that
 are not deployed. The current app-only conservative run rate is approximately

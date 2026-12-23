@@ -7,7 +7,6 @@
 
 const { ethers } = require('ethers');
 const config = require('../config');
-const hdWalletService = require('./hdWalletService');
 const logger = require('../utils/logger');
 
 const ERC20_ABI = [
@@ -89,30 +88,8 @@ class BlockchainProvider {
   }
 
   getSigner(network = 'base') {
-    const normalized = this.ensureEvmNetwork(network);
-
-    if (!this._signers.has(normalized)) {
-      const networkConfig = config.getNetworkConfig(normalized);
-      const privateKey = networkConfig.hotWallet?.privateKey;
-
-      if (String(config.nodeEnv).toLowerCase() === 'production') {
-        throw new Error('In-process private-key signing is prohibited in production custody; use the isolated signing gateway.');
-      }
-
-      if (!privateKey) {
-        throw new Error(`${normalized.toUpperCase()} hot wallet private key not configured`);
-      }
-
-      const signer = new ethers.Wallet(privateKey, this.getEthersProvider(normalized));
-      this._signers.set(normalized, signer);
-
-      logger.info('Hot wallet signer initialized', {
-        network: normalized,
-        address: signer.address,
-      });
-    }
-
-    return this._signers.get(normalized);
+    this.ensureEvmNetwork(network);
+    throw new Error('In-process private-key signing is disabled; use an approved isolated signing provider.');
   }
 
   getTokenContract(currency, network) {
@@ -195,27 +172,15 @@ class BlockchainProvider {
   }
 
   createRandomWallet() {
-    const wallet = ethers.Wallet.createRandom();
-    return {
-      address: wallet.address,
-      privateKey: wallet.privateKey,
-      mnemonic: wallet.mnemonic?.phrase || null,
-    };
+    throw new Error('In-process wallet generation is disabled; use an approved isolated custody key service.');
   }
 
   deriveWallet(index, network = 'base') {
-    const normalizedNetwork = this.ensureEvmNetwork(network);
-    const derived = hdWalletService.deriveEvmAddress({
-      userId: Number(index),
-      currency: normalizedNetwork.toUpperCase(),
-      network: normalizedNetwork,
-    });
-
-    return {
-      address: derived.address,
-      derivationPath: derived.metadata.derivation_path,
-      addressIndex: derived.metadata.address_index,
-    };
+    this.ensureEvmNetwork(network);
+    if (!Number.isInteger(Number(index)) || Number(index) < 0) {
+      throw new Error('A non-negative wallet derivation index is required.');
+    }
+    throw new Error('In-process wallet derivation is disabled; use an approved isolated custody key service.');
   }
 }
 

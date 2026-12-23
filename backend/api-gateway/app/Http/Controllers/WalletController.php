@@ -12,6 +12,7 @@ use App\Models\DepositAddress;
 use App\Models\Transaction;
 use App\Models\Wallet;
 use App\Services\BlockchainService;
+use App\Support\FinancialOperationsPolicy;
 use App\Services\FeeCalculator;
 use App\Services\FeeTreasuryService;
 use App\Services\PaymentGatewayService;
@@ -257,8 +258,20 @@ class WalletController extends Controller
         ]);
     }
 
-    public function depositAddress(Request $request, BlockchainService $blockchain): JsonResponse
+    public function depositAddress(
+        Request $request,
+        BlockchainService $blockchain,
+        FinancialOperationsPolicy $policy,
+    ): JsonResponse
     {
+        if (!$policy->custodyEnabled()) {
+            return response()->json([
+                'success' => false,
+                'status' => 'custody_disabled',
+                'message' => 'Deposit address issuance is disabled by production policy.',
+            ], 503);
+        }
+
         $payload = $request->validate([
             'currency' => ['required', 'string', 'max:16'],
             'network' => ['required', 'string', 'max:32'],

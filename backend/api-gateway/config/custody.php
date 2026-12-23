@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'financial_services_enabled' => (bool) env('FINANCIAL_SERVICES_ENABLED', false),
     'production_enabled' => (bool) env('CUSTODY_PRODUCTION_ENABLED', false),
     'low_capital_mode' => (bool) env('CUSTODY_LOW_CAPITAL_MODE', true),
 
@@ -148,7 +149,14 @@ return [
 
     'signing' => [
         'provider' => env('CUSTODY_SIGNING_PROVIDER', 'development_local'),
-        'production_allowed_providers' => ['mpc', 'hsm', 'multisig', 'external_signer', 'kms'],
+        'production_allowed_providers' => ['mpc', 'external_signer', 'kms'],
+        'network_capabilities' => [
+            'ethereum' => ['algorithm' => 'ECDSA', 'curve' => 'secp256k1', 'hash' => 'keccak256', 'derivation_path' => "m/44'/60'/{account}'/{change}/{index}", 'signature_encoding' => 'rlp-eip155', 'transaction_format' => 'evm-raw-transaction', 'verified' => false],
+            'base' => ['algorithm' => 'ECDSA', 'curve' => 'secp256k1', 'hash' => 'keccak256', 'derivation_path' => "m/44'/60'/{account}'/{change}/{index}", 'signature_encoding' => 'rlp-eip155', 'transaction_format' => 'evm-raw-transaction', 'verified' => false],
+            'bsc' => ['algorithm' => 'ECDSA', 'curve' => 'secp256k1', 'hash' => 'keccak256', 'derivation_path' => "m/44'/60'/{account}'/{change}/{index}", 'signature_encoding' => 'rlp-eip155', 'transaction_format' => 'evm-raw-transaction', 'verified' => false],
+            'polygon' => ['algorithm' => 'ECDSA', 'curve' => 'secp256k1', 'hash' => 'keccak256', 'derivation_path' => "m/44'/60'/{account}'/{change}/{index}", 'signature_encoding' => 'rlp-eip155', 'transaction_format' => 'evm-raw-transaction', 'verified' => false],
+            'arbitrum' => ['algorithm' => 'ECDSA', 'curve' => 'secp256k1', 'hash' => 'keccak256', 'derivation_path' => "m/44'/60'/{account}'/{change}/{index}", 'signature_encoding' => 'rlp-eip155', 'transaction_format' => 'evm-raw-transaction', 'verified' => false],
+        ],
         'large_withdrawal_threshold' => env('CUSTODY_LARGE_WITHDRAWAL_THRESHOLD', '10000'),
     ],
 
@@ -169,10 +177,10 @@ return [
             'polygon' => ['key_arn' => env('CUSTODY_KMS_POLYGON_KEY_ARN'), 'signing_algorithm' => 'ECDSA_SHA_256'],
             'arbitrum' => ['key_arn' => env('CUSTODY_KMS_ARBITRUM_KEY_ARN'), 'signing_algorithm' => 'ECDSA_SHA_256'],
             'bitcoin' => ['key_arn' => env('CUSTODY_KMS_BITCOIN_KEY_ARN'), 'signing_algorithm' => 'ECDSA_SHA_256'],
-            'solana' => ['key_arn' => env('CUSTODY_KMS_SOLANA_KEY_ARN'), 'signing_algorithm' => 'ED25519_SHA_512'],
+            'solana' => ['key_arn' => env('CUSTODY_KMS_SOLANA_KEY_ARN'), 'signing_algorithm' => 'UNSUPPORTED_ED25519'],
             'xrpl' => ['key_arn' => env('CUSTODY_KMS_XRPL_KEY_ARN'), 'signing_algorithm' => 'ECDSA_SHA_256'],
             'tron' => ['key_arn' => env('CUSTODY_KMS_TRON_KEY_ARN'), 'signing_algorithm' => 'ECDSA_SHA_256'],
-            'ton' => ['key_arn' => env('CUSTODY_KMS_TON_KEY_ARN'), 'signing_algorithm' => 'ED25519_SHA_512'],
+            'ton' => ['key_arn' => env('CUSTODY_KMS_TON_KEY_ARN'), 'signing_algorithm' => 'UNSUPPORTED_ED25519'],
         ],
     ],
 

@@ -116,6 +116,10 @@ class RpcBlockchainProvider implements BlockchainProviderInterface
 
     public function broadcastTransaction(string $network, array $signedTransaction): array
     {
+        if ((string) config("custody.networks.".strtolower($network).".family") !== 'evm') {
+            throw new RuntimeException('RPC broadcasting is not implemented for this network family.');
+        }
+
         $serialized = $signedTransaction['serialized']
             ?? $signedTransaction['signed_transaction']['serialized']
             ?? null;

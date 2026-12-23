@@ -6,9 +6,6 @@ on:
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
-  workflow_run:
-    workflows: ["AWS Production Deploy"]
-    types: [completed]
 
 permissions:
   contents: read
@@ -23,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || 'main' }}
+          ref: main
           fetch-depth: 1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -34,15 +31,11 @@ jobs:
             scripts/tests/deployment-version.test.mjs \
             scripts/tests/production-deployment-smoke.test.mjs
       - name: Verify live production deployments match the approved release
-        if: github.ref == 'refs/heads/main' && github.event_name != 'push' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+        if: github.ref == 'refs/heads/main' && github.event_name != 'push'
         env:
           PRODUCTION_SMOKE_TIMEOUT_MS: ${{ github.event_name == 'push' && '900000' || '300000' }}
-          WORKFLOW_DEPLOYMENT_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
         run: |
-          EXPECTED_DEPLOYMENT_SHA="${WORKFLOW_DEPLOYMENT_SHA:-}"
-          if [[ -z "$EXPECTED_DEPLOYMENT_SHA" ]]; then
-            EXPECTED_DEPLOYMENT_SHA="$(git rev-parse HEAD)"
-          fi
+          EXPECTED_DEPLOYMENT_SHA="$(git rev-parse HEAD)"
           export EXPECTED_DEPLOYMENT_SHA
           node scripts/check-production-deployments.mjs
 

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Treasury;
 
 use App\Models\TreasuryWallet;
-use Illuminate\Support\Facades\Crypt;
 use RuntimeException;
 
 class HotWalletService
@@ -22,16 +21,6 @@ class HotWalletService
 
     public function decryptPrivateKey(TreasuryWallet $wallet): string
     {
-        $encryptedKey = $wallet->metadata['encrypted_private_key'] ?? '';
-        if ($encryptedKey === '') {
-            throw new RuntimeException('Encrypted private key is missing.');
-        }
-
-        $secret = config('treasury.security.key_secret');
-        if ($secret === null || $secret === '') {
-            throw new RuntimeException('Treasury key secret is not configured.');
-        }
-
-        return Crypt::decryptString($encryptedKey);
+        throw new RuntimeException('Application-database wallet key decryption is disabled; use an approved isolated signing provider.');
     }
 }

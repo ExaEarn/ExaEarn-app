@@ -38,6 +38,10 @@ class CustodyWithdrawalService
         $destination = trim((string) ($payload['destination_address'] ?? ''));
         $memoTag = $payload['memo_tag'] ?? null;
 
+        if (!(bool) config('custody.financial_services_enabled', false) && !app()->environment(['local', 'testing'])) {
+            throw new RuntimeException('Custody withdrawals are disabled by financial services policy.');
+        }
+
         $networkConfig = $this->registry->network($network);
         $assetConfig = $this->registry->asset($asset, $network);
         if (strtoupper((string) ($networkConfig['state'] ?? 'DEGRADED')) !== 'OPERATIONAL') {
@@ -172,6 +176,11 @@ class CustodyWithdrawalService
             if (!in_array($withdrawal->status, ['BALANCE_RESERVED', 'APPROVED', 'QUEUED'], true)) {
                 throw new RuntimeException('Withdrawal is not ready for blockchain construction.');
             }
+            if (!app()->environment(['local', 'testing'])
+                && (!(bool) config('custody.financial_services_enabled', false)
+                    || !(bool) config('custody.production_enabled', false))) {
+                throw new RuntimeException('Production custody signing is disabled.');
+            }
             if ($this->signer->providerId() !== 'development_local') {
                 if (!(bool) config('custody.production_enabled', false)) {
                     throw new RuntimeException('Production custody signing is disabled.');
@@ -182,6 +191,10 @@ class CustodyWithdrawalService
                 $signerHealth = $this->signer->healthCheck();
                 if (($signerHealth['state'] ?? null) !== 'HEALTHY' || ($signerHealth['signing_enabled'] ?? false) !== true) {
                     throw new RuntimeException('The isolated custody signer is not ready to sign transactions.');
+                }
+                if (!$this->signer->supportsNetwork((string) $withdrawal->network)
+                    || !in_array((string) $withdrawal->network, (array) ($signerHealth['supported_networks'] ?? []), true)) {
+                    throw new RuntimeException('The selected signing provider has no verified adapter for this network.');
                 }
             }
 

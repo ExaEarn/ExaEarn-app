@@ -103,19 +103,43 @@ class NonEvmChainService {
     return Number(response.result?.ledger_current_index || 0);
   }
 
+  async getXrplLedgerHash(ledgerIndex) {
+    const client = await this.getXrplClient();
+    const response = await client.request({
+      command: 'ledger',
+      ledger_index: Number(ledgerIndex),
+      transactions: false,
+    });
+    return response.result?.ledger?.ledger_hash || null;
+  }
+
   async fetchXrplIncomingPayments(minLedger = -1) {
+    const page = await this.fetchXrplIncomingPaymentsPage(minLedger);
+    return page.transactions;
+  }
+
+  async fetchXrplIncomingPaymentsPage(
+    minLedger = -1,
+    marker = null,
+    account = config.xrpl.hotWallet.address,
+    maxLedger = -1
+  ) {
     const client = await this.getXrplClient();
     const response = await client.request({
       command: 'account_tx',
-      account: config.xrpl.hotWallet.address,
+      account,
       ledger_index_min: minLedger,
-      ledger_index_max: -1,
+      ledger_index_max: maxLedger,
       binary: false,
       forward: true,
       limit: 200,
+      ...(marker === null || marker === undefined ? {} : { marker }),
     });
 
-    return Array.isArray(response.result?.transactions) ? response.result.transactions : [];
+    return {
+      transactions: Array.isArray(response.result?.transactions) ? response.result.transactions : [],
+      marker: response.result?.marker ?? null,
+    };
   }
 
   async getXrplClient() {

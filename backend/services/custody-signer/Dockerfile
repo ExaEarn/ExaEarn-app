@@ -1,4 +1,4 @@
-FROM php:8.3-fpm-alpine
+FROM docker.io/library/php:8.3-fpm-alpine@sha256:2034c02a428d1d63db405617ee61a5c2d8562fbecd4b05782c6324c87f2d2939
 
 RUN apk upgrade --no-cache \
     && apk add --no-cache sqlite-libs \

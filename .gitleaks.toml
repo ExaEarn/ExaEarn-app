@@ -123,6 +123,15 @@ paths = ['''docs/exaearn-developer-platform-p0-p1-remediation-plan\.md$''']
 regexes = ['''The following cannot be made PASS by changing documentation''']
 
 [[allowlists]]
+description = "A historical infrastructure-policy sentence is documentation, not a credential."
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "line"
+commits = ['''419499224ef2dcbf85ddbf110afcae132af45b79''']
+paths = ['''infrastructure/production/hetzner/PROVIDER-TRANSITION-PLAN\.md$''']
+regexes = ['''wallet private key, deposit/withdrawal execution, or financial worker is''']
+
+[[allowlists]]
 description = "USDC contract addresses are public identifiers, not credentials."
 targetRules = ["generic-api-key"]
 condition = "AND"

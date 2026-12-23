@@ -23,7 +23,7 @@ class CustodyOperationalReadinessService
         $signerProvider = (string) config('custody.signing.provider', 'development_local');
         $productionEnabled = (bool) config('custody.production_enabled', false);
         $signerHealth = $this->signer->healthCheck();
-        $productionSignerOk = !$productionEnabled || (
+        $productionSignerOk = $productionEnabled && (
             in_array($signerProvider, (array) config('custody.signing.production_allowed_providers', []), true)
             && ($signerHealth['state'] ?? null) === 'HEALTHY'
             && ($signerHealth['signing_enabled'] ?? false) === true
@@ -36,6 +36,8 @@ class CustodyOperationalReadinessService
             $ready = $network->state === 'OPERATIONAL'
                 && $hotWallets > 0
                 && $productionSignerOk
+                && $this->signer->supportsNetwork((string) $network->network)
+                && in_array((string) $network->network, (array) ($signerHealth['supported_networks'] ?? []), true)
                 && count($networkFees) > 0;
 
             $networks[] = [
@@ -48,7 +50,9 @@ class CustodyOperationalReadinessService
         }
 
         return [
-            'overall' => collect($networks)->every(fn ($row) => $row['readiness'] === 'READY') ? 'READY' : 'CODE_READY_OPERATIONAL_SETUP_REQUIRED',
+            'overall' => $productionEnabled && collect($networks)->every(fn ($row) => $row['readiness'] === 'READY')
+                ? 'READY'
+                : 'CODE_READY_OPERATIONAL_SETUP_REQUIRED',
             'production_enabled' => $productionEnabled,
             'signer_provider' => $signerProvider,
             'production_signer_ok' => $productionSignerOk,

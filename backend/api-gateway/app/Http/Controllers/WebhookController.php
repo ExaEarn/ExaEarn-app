@@ -11,7 +11,9 @@ use App\Models\AuditLog;
 use App\Models\DepositAddress;
 use App\Models\Withdrawal;
 use App\Repositories\TransactionRepository;
+use App\Services\BlockchainDepositIdentity;
 use App\Services\NftService;
+use App\Support\FinancialOperationsPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -26,6 +28,12 @@ class WebhookController extends Controller
 
     public function deposit(Request $request): JsonResponse
     {
+        if (!app(FinancialOperationsPolicy::class)->custodyEnabled()) {
+            return response()->json([
+                'message' => 'Legacy deposit processing is disabled by production policy.',
+                'status' => 'custody_disabled',
+            ], 503);
+        }
         $payload = $request->validate([
             'user_id' => ['required', 'integer', 'exists:users,id'],
             'currency' => ['required', 'string', 'max:16'],
@@ -35,11 +43,60 @@ class WebhookController extends Controller
             'confirmations' => ['required', 'integer', 'min:0'],
             'block_number' => ['nullable', 'integer'],
             'reference' => ['nullable', 'string', 'max:100'],
+            'event_identifier' => ['nullable', 'string', 'max:160'],
+            'event_id' => ['nullable', 'string', 'max:160'],
+            'log_index' => ['nullable', 'integer', 'min:0'],
+            'event_index' => ['nullable', 'integer', 'min:0'],
+            'output_index' => ['nullable', 'integer', 'min:0'],
+            'vout' => ['nullable', 'integer', 'min:0'],
             'metadata' => ['nullable', 'array'],
         ]);
 
-        if ($this->transactionRepo->findByTxHash($payload['tx_hash'])) {
-            Log::info('Duplicate deposit webhook ignored', ['tx_hash' => $payload['tx_hash']]);
+        $network = strtolower((string) $payload['network']);
+        $depositMetadata = array_merge($payload['metadata'] ?? [], [
+            'network' => $network,
+            'confirmations' => $payload['confirmations'],
+            'block_number' => $payload['block_number'] ?? null,
+        ]);
+        foreach (['event_identifier', 'event_id', 'log_index', 'event_index', 'output_index', 'vout'] as $identityField) {
+            if (isset($payload[$identityField])) {
+                $depositMetadata[$identityField] = $payload[$identityField];
+            }
+        }
+
+        try {
+            $eventKey = BlockchainDepositIdentity::key((string) $payload['tx_hash'], $depositMetadata);
+        } catch (\RuntimeException $exception) {
+            return response()->json([
+                'message' => $exception->getMessage(),
+                'status' => 'rejected',
+            ], 422);
+        }
+
+        $existingDeposit = $this->transactionRepo->findByDepositEventKey($eventKey);
+        if ($existingDeposit) {
+            try {
+                BlockchainDepositIdentity::assertPayloadMatches(
+                    $existingDeposit,
+                    (int) $payload['user_id'],
+                    strtoupper((string) $payload['currency']),
+                    (string) $payload['amount'],
+                    (string) $payload['tx_hash'],
+                    $depositMetadata,
+                    $payload['reference'] ?? null
+                );
+            } catch (\RuntimeException $exception) {
+                return response()->json([
+                    'message' => $exception->getMessage(),
+                    'status' => 'conflict',
+                ], 409);
+            }
+
+            Log::info('Duplicate deposit webhook ignored', [
+                'tx_hash' => $payload['tx_hash'],
+                'network' => $network,
+                'event_key' => $eventKey,
+            ]);
 
             return response()->json([
                 'message' => 'Transaction already processed.',
@@ -47,7 +104,6 @@ class WebhookController extends Controller
             ]);
         }
 
-        $network = strtolower((string) $payload['network']);
         $requiredConfirmations = config("wallet.confirmations.{$network}", 12);
 
         if ((int) $payload['confirmations'] < $requiredConfirmations) {
@@ -102,11 +158,7 @@ class WebhookController extends Controller
             (string) $payload['amount'],
             $payload['reference'] ?? null,
             (string) $payload['tx_hash'],
-            array_merge($payload['metadata'] ?? [], [
-                'network' => $network,
-                'confirmations' => $payload['confirmations'],
-                'block_number' => $payload['block_number'] ?? null,
-            ])
+            $depositMetadata
         )->onQueue('deposits');
 
         AuditLog::create([

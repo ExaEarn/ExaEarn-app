@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 1 ] || [ "$1" != "--self-test" ]; then
+  printf '%s\n' "Deployment is disabled; only --self-test is currently permitted." >&2
+  exit 64
+fi
+
+if [ "$(id -u)" -ne 0 ]; then
+  printf '%s\n' "Dispatcher self-test must run as root." >&2
+  exit 77
+fi
+
+printf '%s\n' "Dispatcher is installed; deployment remains disabled pending separate approval."

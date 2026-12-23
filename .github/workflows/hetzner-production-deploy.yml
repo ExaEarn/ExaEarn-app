@@ -1,0 +1,16 @@
+name: Hetzner Production Deploy (Disabled)
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  deploy:
+    if: ${{ vars.EXAEARN_HETZNER_DEPLOY_APPROVED == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keep production deployment disabled
+        run: |
+          echo "Deployment remains disabled pending a separately approved CI/CD implementation."
+          exit 1

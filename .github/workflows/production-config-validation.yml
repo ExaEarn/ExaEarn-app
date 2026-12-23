@@ -1,4 +1,4 @@
-name: AWS production config validation
+name: Production config validation
 
 on:
   workflow_dispatch:
@@ -6,7 +6,10 @@ on:
     branches: [main]
     paths:
       - infrastructure/production/**
-      - .github/workflows/aws-production-secrets.yml
+      - scripts/validate-production-config.php
+      - scripts/tests/production-config-validator-fixtures.php
+      - scripts/tests/test_production_deploy_provider_boundary.py
+      - .github/workflows/production-config-validation.yml
 
 permissions:
   contents: read
@@ -27,4 +30,7 @@ jobs:
           set -euo pipefail
           php scripts/validate-production-config.php --ci
           php scripts/tests/production-config-validator-fixtures.php
-          bash -n infrastructure/production/backend/load-secrets.sh
+          python -m unittest scripts.tests.test_production_secrets_loader scripts.tests.test_production_deploy_provider_boundary -v
+          for script in infrastructure/production/backend/deploy.sh infrastructure/production/hetzner/deploy.sh infrastructure/production/hetzner/load-compose-secrets.sh; do
+            bash -n "$script"
+          done

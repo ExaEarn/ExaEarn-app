@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\InsuranceFundAccount;
 use App\Models\InsuranceFundTransaction;
+use App\Support\FinancialOperationsPolicy;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -27,6 +28,8 @@ class InsuranceFundService
 
     public function credit(string $product, string $asset, string $amount, string $reference, array $metadata = []): InsuranceFundAccount
     {
+        app(FinancialOperationsPolicy::class)->assertEnabled('insurance fund credit');
+
         return DB::transaction(function () use ($amount, $asset, $metadata, $product, $reference): InsuranceFundAccount {
             $fund = InsuranceFundAccount::query()->whereKey($this->account($product, $asset)->id)->lockForUpdate()->firstOrFail();
             if (InsuranceFundTransaction::query()->where('reference', $reference)->exists()) {
@@ -50,6 +53,8 @@ class InsuranceFundService
 
     public function useFund(string $product, string $asset, string $amount, string $reference, array $metadata = []): InsuranceFundAccount
     {
+        app(FinancialOperationsPolicy::class)->assertEnabled('insurance fund use');
+
         return DB::transaction(function () use ($amount, $asset, $metadata, $product, $reference): InsuranceFundAccount {
             $fund = InsuranceFundAccount::query()->whereKey($this->account($product, $asset)->id)->lockForUpdate()->firstOrFail();
             if (InsuranceFundTransaction::query()->where('reference', $reference)->exists()) {

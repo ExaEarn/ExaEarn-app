@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
-LOADER = ROOT / "infrastructure" / "aws-production" / "scripts" / "load-secrets.sh"
+LOADER = ROOT / "infrastructure" / "archive" / "aws" / "production" / "scripts" / "load-secrets.sh"
 
 
 class ProductionSecretsLoaderTests(unittest.TestCase):

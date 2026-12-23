@@ -1,0 +1,12 @@
+[Unit]
+Description=Create and verify the encrypted ExaEarn backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+Environment=HETZNER_BACKEND_ENV=/srv/exaearn/backend.env
+Environment=HETZNER_COMPOSE_DIR=/srv/exaearn/current/infrastructure/production/backend
+ExecStart=/srv/exaearn/current/infrastructure/production/hetzner/backup.sh

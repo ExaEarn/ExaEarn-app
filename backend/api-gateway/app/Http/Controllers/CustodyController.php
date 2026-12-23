@@ -7,13 +7,22 @@ namespace App\Http\Controllers;
 use App\Services\Custody\CustodyAddressService;
 use App\Services\Custody\CustodyWithdrawalService;
 use App\Services\Custody\WithdrawalFeeService;
+use App\Support\FinancialOperationsPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class CustodyController extends Controller
 {
-    public function depositAddress(Request $request, CustodyAddressService $addresses): JsonResponse
+    public function depositAddress(
+        Request $request,
+        CustodyAddressService $addresses,
+        FinancialOperationsPolicy $policy,
+    ): JsonResponse
     {
+        if (!$policy->custodyEnabled()) {
+            return response()->json(['status' => 'custody_disabled'], 503);
+        }
+
         $validated = $request->validate([
             'asset' => ['required', 'string', 'max:16'],
             'network' => ['required', 'string', 'max:32'],

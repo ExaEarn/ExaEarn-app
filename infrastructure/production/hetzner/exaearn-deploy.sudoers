@@ -1,0 +1,2 @@
+Defaults:exaearn-deploy env_reset
+exaearn-deploy ALL=(root) NOPASSWD: /usr/local/sbin/exaearn-deploy --self-test

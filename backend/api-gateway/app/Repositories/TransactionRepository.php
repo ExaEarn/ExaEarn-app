@@ -25,6 +25,16 @@ class TransactionRepository
         return Transaction::query()->where('tx_hash', $txHash)->first();
     }
 
+    public function findByDepositEventKey(string $eventKey, bool $forUpdate = false): ?Transaction
+    {
+        $query = Transaction::query()->where('deposit_event_key', $eventKey);
+        if ($forUpdate) {
+            $query->lockForUpdate();
+        }
+
+        return $query->first();
+    }
+
     public function listByUser(int $userId): Builder
     {
         return Transaction::query()->where('user_id', $userId)->latest();

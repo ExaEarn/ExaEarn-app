@@ -13,46 +13,30 @@ class AwsKmsSigningProvider implements SigningProviderInterface
         return 'kms';
     }
 
+    public function supportsNetwork(string $network): bool
+    {
+        return false;
+    }
+
     public function healthCheck(): array
     {
-        $executable = (string) env('AWS_CLI_PATH', 'aws');
-        if (!function_exists('proc_open') || !$this->executableAvailable($executable)) {
-            return ['state' => 'OFFLINE', 'signing_enabled' => false];
-        }
-        if (!(bool) config('custody.production_enabled', false)
-            && !app()->environment(['local', 'testing'])) {
-            return ['state' => 'OFFLINE', 'signing_enabled' => false];
-        }
-        $keyMap = (array) config('custody.kms.key_arns', []);
-        if (count($keyMap) === 0) {
-            return ['state' => 'OFFLINE', 'signing_enabled' => false];
-        }
-        if (!(bool) env('CUSTODY_KMS_CONNECTIVITY_VERIFIED', false)) {
-            return ['state' => 'OFFLINE', 'signing_enabled' => false];
-        }
-
-        return ['state' => 'HEALTHY', 'signing_enabled' => true];
+        return [
+            'state' => 'OFFLINE',
+            'signing_enabled' => false,
+            'reason' => 'complete_chain_signing_adapter_not_installed',
+        ];
     }
 
     public function getPublicKey(string $network, string $walletReference): string
     {
-        $keyArn = $this->keyArn($network, $walletReference);
-        $result = $this->awsJson([
-            'kms', 'get-public-key',
-            '--key-id', $keyArn,
-            '--query', 'PublicKey',
-            '--output', 'json',
-        ]);
-        $publicKey = json_decode(trim((string) $result), true);
-        if (!is_string($publicKey) || $publicKey === '') {
-            throw new RuntimeException('AWS KMS returned an invalid public key.');
-        }
-
-        return $publicKey;
+        throw new RuntimeException('AWS KMS has no verified end-to-end signing adapter for this network.');
     }
 
     public function signTransaction(string $network, array $unsignedTransaction, array $policyContext = []): array
     {
+        if (!$this->supportsNetwork($network)) {
+            throw new RuntimeException('AWS KMS has no verified end-to-end signing adapter for this network.');
+        }
         if (!(bool) config('custody.production_enabled', false)) {
             throw new RuntimeException('AWS KMS signing is not enabled by production custody policy.');
         }

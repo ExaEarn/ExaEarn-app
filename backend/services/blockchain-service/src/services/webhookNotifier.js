@@ -19,7 +19,7 @@ class WebhookNotifier {
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
-        'X-Webhook-Secret': config.serviceSecret,
+        'X-Webhook-Secret': config.webhookSecret,
       },
     });
   }
@@ -40,40 +40,45 @@ class WebhookNotifier {
    */
   async notifyDeposit(params) {
     try {
-      const response = await this._client.post('/webhooks/deposits', {
-        user_id: params.user_id,
-        currency: params.currency.toUpperCase(),
-        amount: params.amount.toString(),
-        tx_hash: params.tx_hash,
+      const response = await this._client.post('/webhooks/custody/deposits', {
         network: params.network,
+        asset: params.asset.toUpperCase(),
+        tx_hash: params.tx_hash,
+        event_identifier: params.event_identifier,
+        block_height: params.block_height ?? null,
+        block_hash: params.block_hash ?? null,
+        sender: params.sender ?? null,
+        destination: params.destination,
+        amount: params.amount.toString(),
         confirmations: params.confirmations,
-        block_number: params.block_number || null,
-        reference: params.reference || null,
+        memo_tag: params.memo_tag ?? null,
         metadata: params.metadata || {},
       });
 
+      const duplicate = response.status === 200 && response.data?.status === 'duplicate';
+      const acknowledged = response.status === 200 && [
+        'duplicate',
+        'dust',
+        'unsupported_asset_detected',
+        'reorged',
+        'not_found',
+      ].includes(response.data?.status);
+      if (response.status !== 201 && !acknowledged) {
+        return { success: false, pending: response.status === 202, data: response.data };
+      }
+
       logger.info('Deposit webhook sent successfully', {
         tx_hash: params.tx_hash,
-        user_id: params.user_id,
         amount: params.amount,
-        currency: params.currency,
+        asset: params.asset,
         laravelStatus: response.data?.status,
       });
 
-      return { success: true, data: response.data };
+      return { success: true, duplicate, data: response.data };
     } catch (error) {
       const status = error.response?.status;
       const body = error.response?.data;
 
-      // If Laravel says it's a duplicate, that's okay â€” don't retry
-      if (status === 200 && body?.status === 'duplicate') {
-        logger.info('Deposit already processed (duplicate)', {
-          tx_hash: params.tx_hash,
-        });
-        return { success: true, duplicate: true, data: body };
-      }
-
-      // If pending (202), insufficient confirmations â€” retry later
       if (status === 202) {
         logger.info('Deposit pending more confirmations', {
           tx_hash: params.tx_hash,
@@ -90,6 +95,27 @@ class WebhookNotifier {
         response: body,
       });
 
+      return { success: false, error: error.message };
+    }
+  }
+
+  async notifyDepositReorg(params) {
+    try {
+      const response = await this._client.post('/webhooks/custody/deposits/reorg', {
+        network: params.network,
+        tx_hash: params.tx_hash,
+        event_identifier: params.event_identifier,
+        block_height: params.block_height,
+        block_hash: params.block_hash,
+      });
+      return { success: response.status >= 200 && response.status < 300, data: response.data };
+    } catch (error) {
+      logger.error('Deposit reorganization webhook failed', {
+        tx_hash: params.tx_hash,
+        network: params.network,
+        status: error.response?.status,
+        error: error.message,
+      });
       return { success: false, error: error.message };
     }
   }
@@ -157,17 +183,13 @@ class WebhookNotifier {
   }
 
   async fetchDepositAddresses() {
-    try {
-      const response = await this._client.get('/webhooks/deposits-addresses');
-      return Array.isArray(response.data?.data) ? response.data.data : [];
-    } catch (error) {
-      logger.error('Failed to fetch deposit addresses from Laravel', {
-        status: error.response?.status,
-        error: error.message,
-      });
-
-      return [];
+    const response = await this._client.get('/webhooks/custody/deposit-addresses', {
+      headers: { 'X-Webhook-Secret': config.webhookSecret },
+    });
+    if (!Array.isArray(response.data?.data)) {
+      throw new Error('Laravel deposit-address response did not contain a data array');
     }
+    return response.data.data;
   }
 
   /**

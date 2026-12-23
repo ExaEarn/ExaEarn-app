@@ -11,6 +11,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (config('auth.shared_identity')) {
+            return;
+        }
+
         Schema::create('users', function (Blueprint $table) {
             $table->id();
             $table->string('name');
@@ -42,6 +46,10 @@ return new class extends Migration
      */
     public function down(): void
     {
+        if (config('auth.shared_identity')) {
+            return;
+        }
+
         Schema::dropIfExists('users');
         Schema::dropIfExists('password_resets');
         Schema::dropIfExists('sessions');

@@ -1,5 +1,9 @@
 # AWS Production Configuration Runbook
 
+**Historical AWS-only procedure.** AWS deployment is not the active production
+target. The former production configuration is archived; do not execute these
+steps as part of the Hetzner deployment.
+
 ## Prerequisites
 
 - Approved AWS account and region.
@@ -12,12 +16,14 @@
 
 ## Validation commands
 
-- Parse Compose: `docker compose -f infrastructure/production/backend/compose.yaml config`
+- Parse archived AWS Compose: `docker compose -f infrastructure/archive/aws/production/compose.production.yaml config`
 - Parse custody Compose: `docker compose -f infrastructure/production/custody/compose.yaml config`
 - Validate shell: `bash -n infrastructure/production/custody/*.sh`
 - Validate JSON: `node -e "JSON.parse(require('fs').readFileSync(...))"`
 
-Docker is not available in this workspace.
+Docker is not available in this workspace when this historical note was
+written. The current workspace has separate validation evidence; do not treat
+this runbook as proof that any AWS or custody service is running.
 
 ## Deployment sequence
 

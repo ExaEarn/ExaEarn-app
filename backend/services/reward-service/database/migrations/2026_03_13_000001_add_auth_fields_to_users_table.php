@@ -11,6 +11,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (config('auth.shared_identity')) {
+            return;
+        }
+
         Schema::table('users', function (Blueprint $table) {
             $table->string('referral_code', 32)->unique()->nullable()->after('email');
             $table->text('two_factor_secret')->nullable()->after('password');
@@ -23,6 +27,10 @@ return new class extends Migration
      */
     public function down(): void
     {
+        if (config('auth.shared_identity')) {
+            return;
+        }
+
         Schema::table('users', function (Blueprint $table) {
             $table->dropColumn(['referral_code', 'two_factor_secret', 'two_factor_enabled']);
         });

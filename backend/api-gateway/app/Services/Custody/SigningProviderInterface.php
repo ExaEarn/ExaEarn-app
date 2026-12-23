@@ -8,6 +8,8 @@ interface SigningProviderInterface
 {
     public function providerId(): string;
 
+    public function supportsNetwork(string $network): bool;
+
     public function healthCheck(): array;
 
     public function getPublicKey(string $network, string $walletReference): string;

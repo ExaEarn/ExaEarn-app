@@ -1,8 +1,12 @@
 # ExaEarn AWS staging preparation
 
-This directory contains a preparation-only deployment bundle for one isolated
-ARM64 EC2 staging host in `us-east-1`. It does not provision AWS resources or
-deploy the application. Never use it for production.
+**Archived AWS staging proposal.** This document describes a historical
+preparation state, not a current staging deployment or the production target.
+
+The portable staging Compose file, environment example, and CI security workflow
+remain under `infrastructure/staging/` and `.github/workflows/`; they do not
+provision AWS resources or deploy the application. Never use this AWS proposal
+for production.
 
 ## Hard gates
 

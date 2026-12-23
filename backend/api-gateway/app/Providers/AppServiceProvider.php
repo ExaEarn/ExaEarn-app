@@ -49,6 +49,7 @@ class AppServiceProvider extends ServiceProvider
             return match ((string) config('custody.signing.provider', 'development_local')) {
                 'development_local' => $app->make(DevelopmentSigningProvider::class),
                 'external_signer' => $app->make(RemoteSigningProvider::class),
+                'mpc' => $app->make(\App\Services\Custody\MpcSigningProvider::class),
                 'kms' => $app->make(AwsKmsSigningProvider::class),
                 default => throw new \RuntimeException('Configured custody signing provider is not implemented.'),
             };

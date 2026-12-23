@@ -8,6 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (config('auth.shared_identity')) {
+            return;
+        }
+
         Schema::create('personal_access_tokens', function (Blueprint $table): void {
             $table->id();
             $table->morphs('tokenable');
@@ -22,6 +26,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (config('auth.shared_identity')) {
+            return;
+        }
+
         Schema::dropIfExists('personal_access_tokens');
     }
 };

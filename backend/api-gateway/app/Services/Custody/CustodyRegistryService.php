@@ -49,7 +49,10 @@ class CustodyRegistryService
                             'minimum_deposit' => (string) config('custody.limits.default_min_deposit', '0.00000001'),
                             'minimum_withdrawal' => (string) config('custody.limits.default_min_withdrawal', '0.00000001'),
                             'maximum_withdrawal' => (string) config('custody.limits.default_max_withdrawal', '1000000'),
-                            'required_confirmations' => (int) config("custody.networks.{$network}.required_confirmations", 1),
+                            'required_confirmations' => max(
+                                (int) config("custody.networks.{$network}.required_confirmations", 1),
+                                (int) config("custody.networks.{$network}.finality_confirmations", 1),
+                            ),
                             'sweep_threshold' => (string) ($settings['sweep_threshold'] ?? '0'),
                             'rebalance_threshold' => (string) ($settings['rebalance_threshold'] ?? '0'),
                             'fee_policy' => json_encode($settings['fee_policy'] ?? [], JSON_THROW_ON_ERROR),

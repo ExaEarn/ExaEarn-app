@@ -1,0 +1,94 @@
+name: Hetzner Production Image Security
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/hetzner-image-security.yml
+      - infrastructure/production/backend/compose.yaml
+      - infrastructure/production/custody/compose.yaml
+      - backend/api-gateway/Dockerfile.production
+      - backend/services/reward-service/Dockerfile.production
+      - backend/services/blockchain-service/Dockerfile
+      - backend/services/custody-signer/Dockerfile
+      - backend/api-gateway/composer.lock
+      - backend/services/reward-service/composer.lock
+      - backend/services/blockchain-service/package-lock.json
+      - backend/services/custody-signer/package-lock.json
+      - backend/api-gateway/.dockerignore
+      - backend/services/reward-service/.dockerignore
+      - backend/services/blockchain-service/.dockerignore
+      - backend/services/custody-signer/.dockerignore
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/hetzner-image-security.yml
+      - infrastructure/production/backend/compose.yaml
+      - infrastructure/production/custody/compose.yaml
+      - backend/api-gateway/Dockerfile.production
+      - backend/services/reward-service/Dockerfile.production
+      - backend/services/blockchain-service/Dockerfile
+      - backend/services/custody-signer/Dockerfile
+      - backend/api-gateway/composer.lock
+      - backend/services/reward-service/composer.lock
+      - backend/services/blockchain-service/package-lock.json
+      - backend/services/custody-signer/package-lock.json
+      - backend/api-gateway/.dockerignore
+      - backend/services/reward-service/.dockerignore
+      - backend/services/blockchain-service/.dockerignore
+      - backend/services/custody-signer/.dockerignore
+
+permissions:
+  contents: read
+
+jobs:
+  scan-production-images:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Build and export production images
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker buildx version
+          docker build -f backend/api-gateway/Dockerfile.production -t "exaearn/api:${GITHUB_SHA}" backend/api-gateway
+          docker build -f backend/services/reward-service/Dockerfile.production -t "exaearn/reward:${GITHUB_SHA}" backend/services/reward-service
+          docker build -f backend/services/blockchain-service/Dockerfile -t "exaearn/blockchain:${GITHUB_SHA}" .
+          docker build -f backend/services/custody-signer/Dockerfile -t "exaearn/custody-signer:${GITHUB_SHA}" backend/services/custody-signer
+          docker save "exaearn/api:${GITHUB_SHA}" "exaearn/reward:${GITHUB_SHA}" "exaearn/blockchain:${GITHUB_SHA}" "exaearn/custody-signer:${GITHUB_SHA}" -o "$RUNNER_TEMP/exaearn-images.tar"
+
+      - name: Install pinned Trivy v0.77.0
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: v0.77.0
+          cache: true
+
+      - name: Scan image vulnerabilities and secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          for image in api reward blockchain custody-signer; do
+            trivy image --severity HIGH,CRITICAL --ignore-unfixed=false --scanners vuln,secret --exit-code 1 "exaearn/${image}:${GITHUB_SHA}"
+          done
+
+      - name: Generate image SBOMs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for image in api reward blockchain custody-signer; do
+            trivy image --format cyclonedx --output "$RUNNER_TEMP/${image}.cdx.json" "exaearn/${image}:${GITHUB_SHA}"
+          done
+
+      - name: Attest build inputs
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: ${{ runner.temp }}/exaearn-images.tar
