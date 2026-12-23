@@ -10,6 +10,8 @@ POSTGRES_INIT = ROOT / "infrastructure" / "production" / "backend" / "postgres-i
 POSTGRES_CHECK = ROOT / "infrastructure" / "production" / "backend" / "postgres-check-reward-role.sql"
 POSTGRES_GRANTS = ROOT / "infrastructure" / "production" / "backend" / "postgres-reward-grants.sql"
 DEPLOY = ROOT / "infrastructure" / "production" / "hetzner" / "deploy.sh"
+DISPATCHER = ROOT / "infrastructure" / "production" / "hetzner" / "exaearn-deploy"
+SUDOERS = ROOT / "infrastructure" / "production" / "hetzner" / "exaearn-deploy.sudoers"
 BACKEND_ENV_EXAMPLE = ROOT / "infrastructure" / "production" / "backend" / "backend.env.example"
 NGINX = ROOT / "infrastructure" / "production" / "backend" / "nginx.conf"
 REWARD_NGINX = ROOT / "infrastructure" / "production" / "backend" / "reward-nginx.conf"
@@ -19,12 +21,35 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 
 
 class HetznerProductionSecurityConfigTest(unittest.TestCase):
-    def test_production_workflow_is_disabled_and_has_no_privileged_path(self):
+    def test_production_workflow_requires_manual_approval_and_uses_constrained_dispatcher(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
+        dispatcher = DISPATCHER.read_text(encoding="utf-8")
+        sudoers = SUDOERS.read_text(encoding="utf-8")
 
-        self.assertIn("if: ${{ false }}", workflow)
-        for forbidden in ("sudo ", "SSH_PRIVATE_KEY", "git archive", "EXAEARN_MIGRATIONS_APPROVED"):
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("environment: Production", workflow)
+        self.assertIn("github.ref == 'refs/heads/main'", workflow)
+        self.assertIn("confirm_deploy:", workflow)
+        self.assertIn("approve_migrations:", workflow)
+        self.assertIn("approve_reward_db_grants:", workflow)
+        self.assertIn("default: preflight", workflow)
+        self.assertIn("--preflight", workflow)
+        self.assertIn("git merge-base --is-ancestor", workflow)
+        self.assertIn("StrictHostKeyChecking=yes", workflow)
+        self.assertIn("exaearn-deploy --deploy", workflow)
+        for forbidden in ("HETZNER_API_TOKEN", "GITHUB_ACCESS_TOKEN", "ssh-keyscan", "if: ${{ false }}"):
             self.assertNotIn(forbidden, workflow)
+
+        self.assertIn('"$1" != "--deploy"', dispatcher)
+        self.assertIn('"$1" = "--preflight"', dispatcher)
+        self.assertIn("refs/remotes/origin/main", dispatcher)
+        self.assertIn("flock -n 9", dispatcher)
+        self.assertIn("visudo -c", dispatcher)
+        self.assertIn("sudo -l -U exaearn-deploy", dispatcher)
+        self.assertIn("EXAEARN_MIGRATIONS_APPROVED", dispatcher)
+        self.assertIn("EXAEARN_REWARD_DB_GRANTS_APPROVED", dispatcher)
+        self.assertNotIn("--self-test", sudoers)
+        self.assertIn("NOPASSWD: /usr/local/sbin/exaearn-deploy", sudoers)
 
     def test_reward_role_is_separate_and_lacks_public_schema_create(self):
         init_sql = POSTGRES_INIT.read_text(encoding="utf-8")
@@ -151,7 +176,6 @@ class HetznerProductionSecurityConfigTest(unittest.TestCase):
             "aws-actions/configure-aws-credentials",
             "aws ssm send-command",
             "ecr get-login-password",
-            "DEPLOY_PRODUCTION",
         )
         for workflow in workflows:
             content = workflow.read_text(encoding="utf-8").lower()

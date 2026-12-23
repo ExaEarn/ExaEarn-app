@@ -96,11 +96,115 @@ review.
 
 ## Deployment and approval gates
 
-The checked-in Hetzner production workflow is deliberately disabled and
-contains no SSH credentials or privileged deployment steps. A future workflow
-must not be enabled until the exact commit, migration plan, environment,
-database state, credentials, reviewer policy, and rollback compatibility have
-been reviewed.
+The checked-in Hetzner workflow supports a non-deploying `preflight` operation
+and a separate manual `deploy` operation for a full commit SHA already merged
+into `main`. Both require the GitHub `Production` environment with human
+reviewers. Deployment additionally requires a separate `confirm_deploy` input
+and explicit migration and reward-database-grant approvals. It checks out the
+selected immutable revision, verifies it is reachable from `origin/main`, and
+connects using strict known-host verification as the constrained
+`exaearn-deploy` user.
+Only the root-owned dispatcher may deploy: it validates the commit against the
+public repository's current `main`, prevents concurrent runs, refuses unsafe
+release paths, and invokes the canonical deployment script with fixed paths.
+No Hetzner API token or GitHub token is passed to the server.
+
+The workflow and host dispatcher are a matched change. Before the workflow can
+deploy, a host administrator must install the checked-in dispatcher as
+`/usr/local/sbin/exaearn-deploy` (root-owned, mode 0755), validate and install
+the updated sudoers policy with `visudo`, and ensure `/srv/exaearn/releases`
+exists, is root-owned, and is not group/other-writable. The `exaearn-deploy`
+account must have only the dedicated SSH key and the sudoers entry shown in
+`exaearn-deploy.sudoers`; it must not be added to the Docker group. Until this
+one-time host bootstrap is completed, deployment attempts must fail closed.
+On the server, from a reviewed checkout already present on the host, install
+the dispatcher and sudoers policy with the following commands, adapting only
+the checkout path:
+
+```sh
+sudo install -o root -g root -m 0755 \
+  /path/to/checkout/infrastructure/production/hetzner/exaearn-deploy \
+  /usr/local/sbin/exaearn-deploy
+sudo install -d -o root -g root -m 0700 /srv/exaearn
+sudo install -d -o root -g root -m 0755 /srv/exaearn/releases
+sudo visudo -cf \
+  /path/to/checkout/infrastructure/production/hetzner/exaearn-deploy.sudoers
+sudo install -o root -g root -m 0440 \
+  /path/to/checkout/infrastructure/production/hetzner/exaearn-deploy.sudoers \
+  /etc/sudoers.d/exaearn-deploy
+sudo visudo -c
+```
+
+Do not run the workflow until the host environment and secret files described
+above are already provisioned and the deployment account's SSH key and verified
+host key have been configured.
+
+Configure the GitHub `Production` environment with required reviewers and the
+following values before running the workflow:
+
+- Variables: `DEPLOY_PRODUCTION=true`, `HETZNER_SSH_HOST`,
+  `HETZNER_SSH_USER=exaearn-deploy`, and `HETZNER_KNOWN_HOSTS` containing
+  independently verified host-key entries for the configured host.
+- Production environment secret: `HETZNER_SSH_PRIVATE_KEY` for the dedicated
+  constrained deploy key. Do not store it only as a repository-level secret.
+
+### SSH key and host-key bootstrap
+
+The client deploy key and SSH server host key are different keys. Never copy a
+server host key into `authorized_keys`, or a client private key into
+`known_hosts`.
+
+Generate or identify the dedicated deployment key on a trusted workstation.
+Derive its public half without displaying the private key:
+
+```sh
+ssh-keygen -y -f /path/to/exaearn-hetzner-deploy > /path/to/exaearn-hetzner-deploy.pub
+ssh-keygen -lf /path/to/exaearn-hetzner-deploy.pub
+```
+
+In the Hetzner Cloud Console, open the existing server's out-of-band console
+and confirm its public address. Check the `exaearn-deploy` account exists with
+`getent passwd exaearn-deploy`. Create its `.ssh` directory with owner
+`exaearn-deploy:exaearn-deploy` and mode `0700`; append only the matching
+deployment `.pub` line to that account's `authorized_keys`, preserving any
+existing keys. Set the file owner to `exaearn-deploy:exaearn-deploy` and mode
+`0600`. Compare `ssh-keygen -lf` of that `authorized_keys` file with the
+workstation's public-key fingerprint. Do not use any unrelated operator or
+other-project key.
+
+Independently verify the server host key from that Hetzner out-of-band console,
+not with `ssh-keyscan` or an unverified SSH connection:
+
+```sh
+sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+sudo awk -v host='<console-confirmed-public-IP-or-hostname>' \
+  '{print host, $1, $2}' /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+Compare the displayed `SHA256:` fingerprint against a second trusted record
+before saving the generated public `known_hosts` line as the Production
+variable `HETZNER_KNOWN_HOSTS`. Do not regenerate or replace server host keys
+to resolve a mismatch. If the Ed25519 host-key file is absent or fingerprints
+disagree, stop and investigate via Hetzner support/console.
+
+The Production environment permits only protected branches. The active
+`ExaEarn Main Branch` repository ruleset targets `main`, requires one approving
+pull-request review and the `backend`, `node-realtime`,
+`security-supply-chain`, `container-security`, `workflow-validation`, and
+`contracts-and-clients` status checks, and blocks branch deletion and
+non-fast-forward updates. Do not weaken these rules to enable deployment.
+
+Run `Hetzner Production Deploy` from the `main` branch, supply a full lowercase
+40-character commit SHA already merged to `main`, and select `preflight`
+first. Preflight verifies strict host-key matching, the deployment key's
+presence in the account's `authorized_keys`, and the installed dispatcher,
+sudoers policy, and host prerequisites without deploying or changing database
+state. Only after preflight succeeds should a separate run select `deploy` and
+explicitly confirm deployment, migrations, and reward database grants. Keep
+the financial-service, deposit, custody, and withdrawal controls disabled. The
+workflow never uses `HETZNER_API_TOKEN` or `GITHUB_ACCESS_TOKEN`; cloud API and
+GitHub API tokens are not SSH deployment credentials. Do not place either
+token in workflow source or logs.
 
 The canonical Hetzner deploy script validates the release path, builds pinned
 image inputs, starts only PostgreSQL/Redis, creates and verifies the encrypted
@@ -180,16 +284,13 @@ is currently inactive. Do not run `host-firewall.sh` as part of deployment:
 it can change the host firewall and its fixed SSH CIDR/ICMP behavior must be
 reviewed against the live cloud policy first.
 
-The non-root `exaearn-deploy` account exists and is not a Docker-group member.
-Its only sudo permission is the root-owned dispatcher self-test; it cannot
-deploy. The workflow currently has an unconditional false job guard and has
-no SSH secrets or privileged commands. Any future CI identity must use strict
-verified `known_hosts`; host-key checking must never be bypassed.
+The non-root `exaearn-deploy` account is intended not to be a Docker-group
+member. Its only sudo permission is the root-owned dispatcher, whose argument
+validation limits it to the approved deployment operation. The live account,
+SSH key, sudoers file, and installed dispatcher must be checked by the host
+administrator; repository files do not prove current host configuration.
 
-The initial `/usr/local/sbin/exaearn-deploy` dispatcher is intentionally
-dormant: its only permitted sudo invocation is `--self-test`, and it rejects
-deployment requests. The former AWS production workflow is archived and no longer resides in the
-active GitHub Actions workflow directory. Enabling a Hetzner
-release operation requires a separate review
-and approval after the workflow and dispatcher implement immutable-commit
-validation and migration approval gates.
+The former AWS production workflow is archived and no longer resides in the
+active GitHub Actions workflow directory. The deployment workflow does not
+perform automatic database rollback; retain prior immutable releases and only
+deploy reviewed backward-compatible migrations.
