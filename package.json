@@ -92,7 +92,7 @@
       "@eslint/eslintrc>ajv": "6.12.6",
       "@nestjs/core": "11.1.18",
       "proxy-addr@<2.0.8": "2.0.8",
-      "postcss-selector-parser": "6.1.5",
+      "postcss-selector-parser": "6.1.6",
       "qs": "6.16.2",
       "qs@>=6 <7": "6.16.2",
       "serialize-javascript@6.0.2": "7.1.1",
