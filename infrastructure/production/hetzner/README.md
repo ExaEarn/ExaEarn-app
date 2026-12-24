@@ -89,10 +89,12 @@ keys; custody, deposits, and withdrawals remain disabled.
 
 Never put secret values in GitHub workflow logs, source control, or chat. The
 GitHub environment needs `HETZNER_SSH_HOST`, `HETZNER_SSH_USER`,
-`HETZNER_SSH_PRIVATE_KEY`, and `HETZNER_KNOWN_HOSTS`, plus the repository
-variable `DEPLOY_PRODUCTION=true`. Use a separate deployment key; do not reuse
-the operator's private key. The `Production` environment must require human
-review.
+`HETZNER_SSH_PRIVATE_KEY`, `HETZNER_SSH_KEY_PASSPHRASE` for the encrypted
+deployment key, and `HETZNER_KNOWN_HOSTS`, plus the repository variable
+`DEPLOY_PRODUCTION=true`. Store the passphrase only as a separate Production
+environment secret; the workflow loads the key into an ephemeral SSH agent and
+never logs the passphrase. Use a separate deployment key; do not reuse the
+operator's private key. The `Production` environment must require human review.
 
 ## Deployment and approval gates
 
@@ -145,8 +147,9 @@ following values before running the workflow:
 - Variables: `DEPLOY_PRODUCTION=true`, `HETZNER_SSH_HOST`,
   `HETZNER_SSH_USER=exaearn-deploy`, and `HETZNER_KNOWN_HOSTS` containing
   independently verified host-key entries for the configured host.
-- Production environment secret: `HETZNER_SSH_PRIVATE_KEY` for the dedicated
-  constrained deploy key. Do not store it only as a repository-level secret.
+- Production environment secrets: `HETZNER_SSH_PRIVATE_KEY` and
+  `HETZNER_SSH_KEY_PASSPHRASE` for the dedicated constrained deploy key. Do not
+  store them only as repository-level secrets.
 
 ### SSH key and host-key bootstrap
 

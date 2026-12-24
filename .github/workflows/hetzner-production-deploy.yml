@@ -118,30 +118,52 @@ jobs:
           SSH_HOST: ${{ vars.HETZNER_SSH_HOST }}
           SSH_USER: ${{ vars.HETZNER_SSH_USER }}
           SSH_PRIVATE_KEY: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
+          SSH_KEY_PASSPHRASE: ${{ secrets.HETZNER_SSH_KEY_PASSPHRASE }}
           SSH_KNOWN_HOSTS: ${{ vars.HETZNER_KNOWN_HOSTS }}
           RELEASE_SHA: ${{ inputs.release_sha }}
         run: |
           set -euo pipefail
+          [[ -n "$SSH_KEY_PASSPHRASE" ]] || {
+            echo "Set Production secret HETZNER_SSH_KEY_PASSPHRASE for the encrypted deployment key." >&2
+            exit 2
+          }
           install -m 700 -d "$HOME/.ssh"
           printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/hetzner_deploy"
           chmod 600 "$HOME/.ssh/hetzner_deploy"
           printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
+          ASKPASS_SCRIPT="$RUNNER_TEMP/hetzner-ssh-askpass"
           cleanup() {
+            if [[ -n "${SSH_AGENT_PID:-}" ]]; then
+              ssh-agent -k >/dev/null 2>&1 || true
+            fi
             rm -f "$HOME/.ssh/hetzner_deploy" "$HOME/.ssh/known_hosts" \
-              "$HOME/.ssh/deploy_public_key" "$RUNNER_TEMP/authorized_key_fingerprints"
+              "$HOME/.ssh/deploy_public_key" "$RUNNER_TEMP/authorized_key_fingerprints" \
+              "$ASKPASS_SCRIPT"
           }
           trap cleanup EXIT
 
-          ssh-keygen -y -f "$HOME/.ssh/hetzner_deploy" > "$HOME/.ssh/deploy_public_key"
+          eval "$(ssh-agent -t 10m -a "$RUNNER_TEMP/hetzner-ssh-agent.sock" -s)"
+          cat > "$ASKPASS_SCRIPT" <<'EOF'
+          #!/bin/sh
+          printf '%s\n' "$SSH_KEY_PASSPHRASE"
+          EOF
+          chmod 700 "$ASKPASS_SCRIPT"
+          if ! DISPLAY=:0 SSH_ASKPASS="$ASKPASS_SCRIPT" SSH_ASKPASS_REQUIRE=force \
+            ssh-add "$HOME/.ssh/hetzner_deploy" >/dev/null; then
+            echo "Could not load the deployment key; set Production secret HETZNER_SSH_KEY_PASSPHRASE for an encrypted key." >&2
+            exit 2
+          fi
+          ssh-add -L > "$HOME/.ssh/deploy_public_key"
           EXPECTED_FINGERPRINT="$(ssh-keygen -lf "$HOME/.ssh/deploy_public_key" | awk '{print $2}')"
           [[ "$EXPECTED_FINGERPRINT" == SHA256:* ]] || {
             echo "Could not derive the deployment public-key fingerprint." >&2
             exit 2
           }
 
-          ssh -F /dev/null -i "$HOME/.ssh/hetzner_deploy" \
-            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+          ssh -F /dev/null -i "$HOME/.ssh/deploy_public_key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityAgent="$SSH_AUTH_SOCK" \
+            -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ClearAllForwardings=yes \
             -o RequestTTY=no -o ConnectTimeout=10 "$SSH_USER@$SSH_HOST" \
             'ssh-keygen -lf "$HOME/.ssh/authorized_keys"' \
@@ -152,15 +174,17 @@ jobs:
             exit 2
           fi
 
-          ssh -F /dev/null -i "$HOME/.ssh/hetzner_deploy" \
-            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+          ssh -F /dev/null -i "$HOME/.ssh/deploy_public_key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityAgent="$SSH_AUTH_SOCK" \
+            -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ClearAllForwardings=yes \
             -o RequestTTY=no -o ConnectTimeout=10 "$SSH_USER@$SSH_HOST" \
             sudo -n /usr/local/sbin/exaearn-deploy --preflight
 
           if [[ "$OPERATION" == "deploy" ]]; then
-            ssh -F /dev/null -i "$HOME/.ssh/hetzner_deploy" \
-              -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            ssh -F /dev/null -i "$HOME/.ssh/deploy_public_key" \
+              -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityAgent="$SSH_AUTH_SOCK" \
+              -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ClearAllForwardings=yes \
               -o RequestTTY=no -o ConnectTimeout=10 "$SSH_USER@$SSH_HOST" \
               sudo -n /usr/local/sbin/exaearn-deploy --deploy "$RELEASE_SHA" YES YES
