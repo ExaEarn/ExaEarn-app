@@ -36,11 +36,21 @@ class HetznerProductionSecurityConfigTest(unittest.TestCase):
         self.assertIn("--preflight", workflow)
         self.assertIn("git merge-base --is-ancestor", workflow)
         self.assertIn("StrictHostKeyChecking=yes", workflow)
-        self.assertNotIn("HETZNER_SSH_KEY_PASSPHRASE", workflow)
-        self.assertNotIn("SSH_ASKPASS", workflow)
+        self.assertIn(
+            "SSH_KEY_PASSPHRASE: ${{ secrets.HETZNER_SSH_KEY_PASSPHRASE }}",
+            workflow,
+        )
+        self.assertIn('[[ -n "$SSH_KEY_PASSPHRASE" ]] || {', workflow)
+        self.assertIn('SSH_ASKPASS="$RUNNER_TEMP/ssh-askpass"', workflow)
+        self.assertIn("SSH_ASKPASS_REQUIRE=force ssh-add", workflow)
+        self.assertIn(
+            'printf \'%s\\n\' "${SSH_KEY_PASSPHRASE:-}"',
+            workflow,
+        )
+        self.assertNotIn('echo "$SSH_KEY_PASSPHRASE"', workflow)
         self.assertIn("SSH_KEY_FINGERPRINT: ${{ vars.HETZNER_SSH_KEY_FINGERPRINT }}", workflow)
         self.assertIn('ssh-agent -t 10m -a "$RUNNER_TEMP/hetzner-ssh-agent.sock" -s', workflow)
-        self.assertIn('ssh-add "$HOME/.ssh/hetzner_deploy"', workflow)
+        self.assertIn('SSH_ASKPASS_REQUIRE=force ssh-add "$HOME/.ssh/hetzner_deploy"', workflow)
         self.assertIn('[[ "$EXPECTED_FINGERPRINT" == "$SSH_KEY_FINGERPRINT" ]]', workflow)
         self.assertIn('ssh-add -L > "$HOME/.ssh/deploy_public_key"', workflow)
         self.assertEqual(workflow.count('-i "$HOME/.ssh/deploy_public_key"'), 3)

@@ -90,13 +90,15 @@ keys; custody, deposits, and withdrawals remain disabled.
 Never put secret values in GitHub workflow logs, source control, or chat. The
 GitHub environment needs `HETZNER_SSH_HOST`, `HETZNER_SSH_USER`,
 `HETZNER_KNOWN_HOSTS`, and `HETZNER_SSH_KEY_FINGERPRINT`; the
-`HETZNER_SSH_PRIVATE_KEY` secret contains the unencrypted dedicated deployment
-key. The `Production` environment also needs the variable
-`DEPLOY_PRODUCTION=true`.
-The workflow loads the key into an ephemeral SSH agent, checks its fingerprint
-against the configured public-key fingerprint, and verifies that key is
-authorized on the server. Use a separate deployment key; do not reuse the
-operator's private key. The `Production` environment must require human review.
+`HETZNER_SSH_PRIVATE_KEY` secret contains the dedicated deployment key. If that
+key is encrypted, set the `HETZNER_SSH_KEY_PASSPHRASE` Production environment
+secret; never put the passphrase in a variable, workflow log, source control, or
+chat. The `Production` environment also needs the variable
+`DEPLOY_PRODUCTION=true`. The workflow loads the key into an ephemeral SSH
+agent, checks its fingerprint against the configured public-key fingerprint,
+and verifies that key is authorized on the server. Use a separate deployment
+key; do not reuse the operator's private key. The `Production` environment must
+require human review.
 
 ## Deployment and approval gates
 
@@ -152,8 +154,9 @@ following values before running the workflow:
   `HETZNER_SSH_KEY_FINGERPRINT` set to the dedicated deployment public-key
   fingerprint (the `SHA256:...` value from `ssh-keygen -lf`).
 - Production environment secret: `HETZNER_SSH_PRIVATE_KEY` for the dedicated
-  constrained deploy key. It must be unencrypted for non-interactive loading.
-  Do not store it only as a repository-level secret.
+  constrained deploy key. If encrypted, also set the
+  `HETZNER_SSH_KEY_PASSPHRASE` Production environment secret for non-interactive
+  loading. Do not store these secrets only as repository-level secrets.
 
 ### SSH key and host-key bootstrap
 
