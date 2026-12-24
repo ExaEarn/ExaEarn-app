@@ -118,46 +118,42 @@ jobs:
           SSH_HOST: ${{ vars.HETZNER_SSH_HOST }}
           SSH_USER: ${{ vars.HETZNER_SSH_USER }}
           SSH_PRIVATE_KEY: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
-          SSH_KEY_PASSPHRASE: ${{ secrets.HETZNER_SSH_KEY_PASSPHRASE }}
+          SSH_KEY_FINGERPRINT: ${{ vars.HETZNER_SSH_KEY_FINGERPRINT }}
           SSH_KNOWN_HOSTS: ${{ vars.HETZNER_KNOWN_HOSTS }}
           RELEASE_SHA: ${{ inputs.release_sha }}
         run: |
           set -euo pipefail
-          [[ -n "$SSH_KEY_PASSPHRASE" ]] || {
-            echo "Set Production secret HETZNER_SSH_KEY_PASSPHRASE for the encrypted deployment key." >&2
-            exit 2
-          }
           install -m 700 -d "$HOME/.ssh"
           printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/hetzner_deploy"
           chmod 600 "$HOME/.ssh/hetzner_deploy"
           printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
-          ASKPASS_SCRIPT="$RUNNER_TEMP/hetzner-ssh-askpass"
           cleanup() {
             if [[ -n "${SSH_AGENT_PID:-}" ]]; then
               ssh-agent -k >/dev/null 2>&1 || true
             fi
             rm -f "$HOME/.ssh/hetzner_deploy" "$HOME/.ssh/known_hosts" \
-              "$HOME/.ssh/deploy_public_key" "$RUNNER_TEMP/authorized_key_fingerprints" \
-              "$ASKPASS_SCRIPT"
+              "$HOME/.ssh/deploy_public_key" "$RUNNER_TEMP/authorized_key_fingerprints"
           }
           trap cleanup EXIT
 
           eval "$(ssh-agent -t 10m -a "$RUNNER_TEMP/hetzner-ssh-agent.sock" -s)"
-          cat > "$ASKPASS_SCRIPT" <<'EOF'
-          #!/bin/sh
-          printf '%s\n' "$SSH_KEY_PASSPHRASE"
-          EOF
-          chmod 700 "$ASKPASS_SCRIPT"
-          if ! DISPLAY=:0 SSH_ASKPASS="$ASKPASS_SCRIPT" SSH_ASKPASS_REQUIRE=force \
-            ssh-add "$HOME/.ssh/hetzner_deploy" >/dev/null; then
-            echo "Could not load the deployment key; set Production secret HETZNER_SSH_KEY_PASSPHRASE for an encrypted key." >&2
+          if ! ssh-add "$HOME/.ssh/hetzner_deploy" >/dev/null; then
+            echo "Could not load the deployment key non-interactively; verify it is unencrypted and valid." >&2
             exit 2
           fi
           ssh-add -L > "$HOME/.ssh/deploy_public_key"
           EXPECTED_FINGERPRINT="$(ssh-keygen -lf "$HOME/.ssh/deploy_public_key" | awk '{print $2}')"
           [[ "$EXPECTED_FINGERPRINT" == SHA256:* ]] || {
             echo "Could not derive the deployment public-key fingerprint." >&2
+            exit 2
+          }
+          [[ "$SSH_KEY_FINGERPRINT" =~ ^SHA256:[A-Za-z0-9+/]{43}$ ]] || {
+            echo "Set the Production variable HETZNER_SSH_KEY_FINGERPRINT to the dedicated deployment key fingerprint." >&2
+            exit 2
+          }
+          [[ "$EXPECTED_FINGERPRINT" == "$SSH_KEY_FINGERPRINT" ]] || {
+            echo "The GitHub deployment key does not match HETZNER_SSH_KEY_FINGERPRINT." >&2
             exit 2
           }
 
