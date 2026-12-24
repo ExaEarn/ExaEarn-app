@@ -1,3 +1,5 @@
 Defaults:exaearn-deploy env_reset
-# The dispatcher accepts only a reviewed main-branch commit and explicit approvals.
+Defaults:exaearn-runner env_reset
+# The dispatcher validates all arguments and accepts only preflight or approved deployment operations.
 exaearn-deploy ALL=(root) NOPASSWD: /usr/local/sbin/exaearn-deploy
+exaearn-runner ALL=(root) NOPASSWD: /usr/local/sbin/exaearn-deploy

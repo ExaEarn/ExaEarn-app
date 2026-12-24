@@ -87,18 +87,22 @@ disabled financial/custody flags. Production Compose explicitly sets
 `DEPOSIT_MONITOR_ENABLED=false`; do not override it. Do not add custody signing
 keys; custody, deposits, and withdrawals remain disabled.
 
-Never put secret values in GitHub workflow logs, source control, or chat. The
-GitHub environment needs `HETZNER_SSH_HOST`, `HETZNER_SSH_USER`,
-`HETZNER_KNOWN_HOSTS`, and `HETZNER_SSH_KEY_FINGERPRINT`; the
-`HETZNER_SSH_PRIVATE_KEY` secret contains the dedicated deployment key. If that
-key is encrypted, set the `HETZNER_SSH_KEY_PASSPHRASE` Production environment
-secret; never put the passphrase in a variable, workflow log, source control, or
-chat. The `Production` environment also needs the variable
-`DEPLOY_PRODUCTION=true`. The workflow loads the key into an ephemeral SSH
-agent, checks its fingerprint against the configured public-key fingerprint,
-and verifies that key is authorized on the server. Use a separate deployment
-key; do not reuse the operator's private key. The `Production` environment must
-require human review.
+Never put secret values in workflow logs, source control, or chat. The
+`Production` environment requires `DEPLOY_PRODUCTION=true`,
+`HETZNER_SSH_KEY_FINGERPRINT`, and required human reviewers. The deployment
+job targets the organization runner group `exaearn-production-deploy` and the
+`exaearn-production` label. That group must be restricted to the
+`ExaEarn/ExaEarn-app` repository and only
+`.github/workflows/hetzner-production-deploy.yml`.
+
+The workflow runs locally on the Hetzner host as the unprivileged
+`exaearn-runner` account. It does not use SSH to connect to itself and does not
+map the SSH private-key or passphrase secrets into the job. The public
+`HETZNER_SSH_KEY_FINGERPRINT` variable is compared locally with the deployment
+account's `authorized_keys` by the root-owned dispatcher. `HETZNER_SSH_HOST`,
+`HETZNER_SSH_USER`, `HETZNER_KNOWN_HOSTS`, and the legacy SSH key secrets are
+not consumed by this workflow; retain or remove them only after auditing other
+consumers. The host's separate administrator SSH policy remains unchanged.
 
 ## Deployment and approval gates
 
@@ -107,22 +111,62 @@ and a separate manual `deploy` operation for a full commit SHA already merged
 into `main`. Both require the GitHub `Production` environment with human
 reviewers. Deployment additionally requires a separate `confirm_deploy` input
 and explicit migration and reward-database-grant approvals. It checks out the
-selected immutable revision, verifies it is reachable from `origin/main`, and
-connects using strict known-host verification as the constrained
-`exaearn-deploy` user.
-Only the root-owned dispatcher may deploy: it validates the commit against the
-public repository's current `main`, prevents concurrent runs, refuses unsafe
-release paths, and invokes the canonical deployment script with fixed paths.
-No Hetzner API token or GitHub token is passed to the server.
+selected immutable revision with a read-only job token, verifies it is
+reachable from `origin/main`, then invokes the root-owned dispatcher locally
+through non-interactive sudo. The checkout does not persist its token.
+
+The dispatcher validates the release against the public repository's current
+`main`, prevents concurrent runs, refuses unsafe release paths, and invokes
+the canonical deployment script with fixed paths. The local preflight checks
+the deployment key fingerprint in `exaearn-deploy`'s `authorized_keys`, then
+validates the runner account, dispatcher, sudoers policy, directories, and
+Docker. No SSH private key, passphrase, Hetzner API token, or long-lived GitHub
+API token is provided to the runner.
+
+### Production runner setup
+
+The target-host runner is a persistent production code-execution service, not a
+sandbox. Do not install or enable it until an organization administrator has
+created the `exaearn-production-deploy` runner group and restricted it to only
+the `ExaEarn/ExaEarn-app` repository and
+`.github/workflows/hetzner-production-deploy.yml`. Attach only the target host's
+runner to that group with the `exaearn-production` label. A label alone is not
+an access restriction. If workflow-level runner-group restrictions are
+unavailable, do not use this target-host runner design.
+
+Run the runner service as a dedicated `exaearn-runner` account with a
+non-symlink home directory owned by that account and mode `0700`. The account
+must not belong to `docker` or `sudo`, must not have SSH keys or access to
+`exaearn-deploy`'s home, and must have only the dispatcher sudo rule shown in
+`exaearn-deploy.sudoers`. Do not expose the Docker socket to the runner.
+Provision the runner using a short-lived registration token; never store that
+token in the repository or workflow. Keep the runner available only to the
+protected production workflow, keep its workspace clean between jobs, and
+patch the runner software under a controlled host-maintenance process.
+Pin workflow actions to reviewed immutable commit SHAs.
+Before installing the sudoers policy, create `exaearn-runner` as a dedicated
+system account with a mode-`0700` home, its own primary group, no Docker or sudo
+group membership, and no SSH authorized key. Install and register the runner
+service as that account, not as root.
+
+The workflow group restriction, runner registration, account, service, and
+sudoers installation are host/organization settings; they are not configured
+by this repository. Do not merge or dispatch this workflow until those
+settings are independently verified. The runner initiates outbound HTTPS
+connections to GitHub; it requires no new inbound firewall rule and does not
+need SSH port 22 opened to GitHub runner ranges.
 
 The workflow and host dispatcher are a matched change. Before the workflow can
-deploy, a host administrator must install the checked-in dispatcher as
+run, a host administrator must create the runner account and install the
+checked-in dispatcher as
 `/usr/local/sbin/exaearn-deploy` (root-owned, mode 0755), validate and install
 the updated sudoers policy with `visudo`, and ensure `/srv/exaearn/releases`
 exists, is root-owned, and is not group/other-writable. The `exaearn-deploy`
-account must have only the dedicated SSH key and the sudoers entry shown in
-`exaearn-deploy.sudoers`; it must not be added to the Docker group. Until this
-one-time host bootstrap is completed, deployment attempts must fail closed.
+account must retain its constrained deployment key, must not be in the Docker
+group, and must retain only its dispatcher sudo permission. The
+`exaearn-runner` account must have only the dispatcher sudo permission and no
+SSH key. Until this one-time host bootstrap is completed, deployment attempts
+must fail closed.
 On the server, from a reviewed checkout already present on the host, install
 the dispatcher and sudoers policy with the following commands, adapting only
 the checkout path:
@@ -141,28 +185,31 @@ sudo install -o root -g root -m 0440 \
 sudo visudo -c
 ```
 
-Do not run the workflow until the host environment and secret files described
-above are already provisioned and the deployment account's SSH key and verified
-host key have been configured.
+Do not run the workflow until the runner group is restricted to the repository
+and workflow, the target-host runner is installed under `exaearn-runner`, and
+the updated root-owned dispatcher and sudoers policy have been installed and
+validated. Keep inbound SSH restricted to the approved administrator source;
+the runner does not use SSH to reach the host.
 
 Configure the GitHub `Production` environment with required reviewers and the
 following values before running the workflow:
 
-- Variables: `DEPLOY_PRODUCTION=true`, `HETZNER_SSH_HOST`,
-  `HETZNER_SSH_USER=exaearn-deploy`, and `HETZNER_KNOWN_HOSTS` containing
-  independently verified host-key entries for the configured host, plus
-  `HETZNER_SSH_KEY_FINGERPRINT` set to the dedicated deployment public-key
-  fingerprint (the `SHA256:...` value from `ssh-keygen -lf`).
-- Production environment secret: `HETZNER_SSH_PRIVATE_KEY` for the dedicated
-  constrained deploy key. If encrypted, also set the
-  `HETZNER_SSH_KEY_PASSPHRASE` Production environment secret for non-interactive
-  loading. Do not store these secrets only as repository-level secrets.
+- Variables: `DEPLOY_PRODUCTION=true` and `HETZNER_SSH_KEY_FINGERPRINT` set to
+  the dedicated deployment public-key fingerprint (the `SHA256:...` value from
+  `ssh-keygen -lf`). The workflow does not consume `HETZNER_SSH_HOST`,
+  `HETZNER_SSH_USER`, or `HETZNER_KNOWN_HOSTS`.
+- The workflow does not consume `HETZNER_SSH_PRIVATE_KEY` or
+  `HETZNER_SSH_KEY_PASSPHRASE`; do not map these secrets into the self-hosted
+  job. Remove them only after separately confirming there are no other
+  consumers.
 
 ### SSH key and host-key bootstrap
 
 The client deploy key and SSH server host key are different keys. Never copy a
 server host key into `authorized_keys`, or a client private key into
-`known_hosts`.
+`known_hosts`. This bootstrap describes administrator/recovery SSH and the
+public-key record checked by the local dispatcher; the production workflow
+does not load the corresponding private key or use SSH host-key verification.
 
 Generate or identify the dedicated deployment key on a trusted workstation.
 Derive its public half without displaying the private key:
