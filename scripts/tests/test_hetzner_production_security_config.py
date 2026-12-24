@@ -36,6 +36,13 @@ class HetznerProductionSecurityConfigTest(unittest.TestCase):
         self.assertIn("--preflight", workflow)
         self.assertIn("git merge-base --is-ancestor", workflow)
         self.assertIn("StrictHostKeyChecking=yes", workflow)
+        self.assertIn("secrets.HETZNER_SSH_KEY_PASSPHRASE", workflow)
+        self.assertIn("Set Production secret HETZNER_SSH_KEY_PASSPHRASE", workflow)
+        self.assertIn('ssh-agent -t 10m -a "$RUNNER_TEMP/hetzner-ssh-agent.sock" -s', workflow)
+        self.assertIn("SSH_ASKPASS_REQUIRE=force", workflow)
+        self.assertIn('ssh-add -L > "$HOME/.ssh/deploy_public_key"', workflow)
+        self.assertEqual(workflow.count('-i "$HOME/.ssh/deploy_public_key"'), 3)
+        self.assertNotIn('-i "$HOME/.ssh/hetzner_deploy"', workflow)
         self.assertIn("exaearn-deploy --deploy", workflow)
         for forbidden in ("HETZNER_API_TOKEN", "GITHUB_ACCESS_TOKEN", "ssh-keyscan", "if: ${{ false }}"):
             self.assertNotIn(forbidden, workflow)
