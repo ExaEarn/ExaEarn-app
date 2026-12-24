@@ -41,7 +41,9 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     environment: Production
-    runs-on: ubuntu-latest
+    runs-on:
+      group: exaearn-production-deploy
+      labels: exaearn-production
     timeout-minutes: 60
     permissions:
       contents: read
@@ -71,11 +73,12 @@ jobs:
           }
 
       - name: Check out and verify the reviewed release
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.release_sha }}
           fetch-depth: 0
           persist-credentials: false
+          clean: true
 
       - name: Confirm release is reachable from main
         env:
@@ -91,113 +94,29 @@ jobs:
             exit 2
           }
 
-      - name: Require protected deployment configuration
+      - name: Require protected deployment configuration and runner identity
         env:
           DEPLOY_PRODUCTION: ${{ vars.DEPLOY_PRODUCTION }}
-          SSH_HOST: ${{ vars.HETZNER_SSH_HOST }}
-          SSH_USER: ${{ vars.HETZNER_SSH_USER }}
-          SSH_PRIVATE_KEY: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
-          SSH_KNOWN_HOSTS: ${{ vars.HETZNER_KNOWN_HOSTS }}
+          SSH_KEY_FINGERPRINT: ${{ vars.HETZNER_SSH_KEY_FINGERPRINT }}
         run: |
           set -euo pipefail
           [[ "$DEPLOY_PRODUCTION" == "true" ]] || { echo "Set Production variable DEPLOY_PRODUCTION=true." >&2; exit 2; }
-          [[ "$SSH_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ && "$SSH_HOST" != *..* ]] || { echo "Set a valid Production variable HETZNER_SSH_HOST." >&2; exit 2; }
-          [[ "$SSH_USER" == "exaearn-deploy" ]] || { echo "HETZNER_SSH_USER must be exaearn-deploy." >&2; exit 2; }
-          [[ -n "$SSH_PRIVATE_KEY" ]] || { echo "Set Production secret HETZNER_SSH_PRIVATE_KEY." >&2; exit 2; }
-          [[ -n "$SSH_KNOWN_HOSTS" && "$SSH_KNOWN_HOSTS" != *$'\r'* ]] || { echo "Set verified Production variable HETZNER_KNOWN_HOSTS." >&2; exit 2; }
-          KNOWN_HOSTS_FILE="$RUNNER_TEMP/hetzner_known_hosts"
-          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$KNOWN_HOSTS_FILE"
-          if ! ssh-keygen -F "$SSH_HOST" -f "$KNOWN_HOSTS_FILE" >/dev/null; then
-            echo "HETZNER_KNOWN_HOSTS has no verified key for HETZNER_SSH_HOST." >&2
-            exit 2
-          fi
+          [[ "$(id -un)" == "exaearn-runner" ]] || { echo "The production runner must execute as exaearn-runner." >&2; exit 2; }
+          [[ "$SSH_KEY_FINGERPRINT" =~ ^SHA256:[A-Za-z0-9+/]{43}$ ]] || { echo "Set the Production variable HETZNER_SSH_KEY_FINGERPRINT to the dedicated deployment key fingerprint." >&2; exit 2; }
 
-      - name: Verify SSH key, host pin, dispatcher, and sudoers; deploy only when requested
+      - name: Verify local deployment key, dispatcher, and sudoers; deploy only when requested
         env:
           OPERATION: ${{ inputs.operation }}
-          SSH_HOST: ${{ vars.HETZNER_SSH_HOST }}
-          SSH_USER: ${{ vars.HETZNER_SSH_USER }}
-          SSH_PRIVATE_KEY: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
-          SSH_KEY_PASSPHRASE: ${{ secrets.HETZNER_SSH_KEY_PASSPHRASE }}
           SSH_KEY_FINGERPRINT: ${{ vars.HETZNER_SSH_KEY_FINGERPRINT }}
-          SSH_KNOWN_HOSTS: ${{ vars.HETZNER_KNOWN_HOSTS }}
           RELEASE_SHA: ${{ inputs.release_sha }}
         run: |
           set -euo pipefail
-          install -m 700 -d "$HOME/.ssh"
-          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/hetzner_deploy"
-          chmod 600 "$HOME/.ssh/hetzner_deploy"
-          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          chmod 600 "$HOME/.ssh/known_hosts"
-          cleanup() {
-            if [[ -n "${SSH_AGENT_PID:-}" ]]; then
-              ssh-agent -k >/dev/null 2>&1 || true
-            fi
-            rm -f "$HOME/.ssh/hetzner_deploy" "$HOME/.ssh/known_hosts" \
-              "$HOME/.ssh/deploy_public_key" "$RUNNER_TEMP/authorized_key_fingerprints" \
-              "$RUNNER_TEMP/ssh-askpass"
-          }
-          trap cleanup EXIT
-
-          [[ -n "$SSH_KEY_PASSPHRASE" ]] || {
-            echo "Set the Production secret HETZNER_SSH_KEY_PASSPHRASE for the encrypted deployment key." >&2
-            exit 2
-          }
-          eval "$(ssh-agent -t 10m -a "$RUNNER_TEMP/hetzner-ssh-agent.sock" -s)"
-          cat > "$RUNNER_TEMP/ssh-askpass" <<'EOF'
-          #!/bin/sh
-          printf '%s\n' "${SSH_KEY_PASSPHRASE:-}"
-          EOF
-          chmod 700 "$RUNNER_TEMP/ssh-askpass"
-          if ! DISPLAY=:0 SSH_ASKPASS="$RUNNER_TEMP/ssh-askpass" \
-            SSH_ASKPASS_REQUIRE=force ssh-add "$HOME/.ssh/hetzner_deploy" >/dev/null; then
-            echo "Could not load the deployment key; verify it is valid and set the Production HETZNER_SSH_KEY_PASSPHRASE secret if encrypted." >&2
-            exit 2
-          fi
-          ssh-add -L > "$HOME/.ssh/deploy_public_key"
-          EXPECTED_FINGERPRINT="$(ssh-keygen -lf "$HOME/.ssh/deploy_public_key" | awk '{print $2}')"
-          [[ "$EXPECTED_FINGERPRINT" == SHA256:* ]] || {
-            echo "Could not derive the deployment public-key fingerprint." >&2
-            exit 2
-          }
-          [[ "$SSH_KEY_FINGERPRINT" =~ ^SHA256:[A-Za-z0-9+/]{43}$ ]] || {
-            echo "Set the Production variable HETZNER_SSH_KEY_FINGERPRINT to the dedicated deployment key fingerprint." >&2
-            exit 2
-          }
-          [[ "$EXPECTED_FINGERPRINT" == "$SSH_KEY_FINGERPRINT" ]] || {
-            echo "The GitHub deployment key does not match HETZNER_SSH_KEY_FINGERPRINT." >&2
-            exit 2
-          }
-
-          ssh -F /dev/null -i "$HOME/.ssh/deploy_public_key" \
-            -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityAgent="$SSH_AUTH_SOCK" \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ClearAllForwardings=yes \
-            -o RequestTTY=no -o ConnectTimeout=10 "$SSH_USER@$SSH_HOST" \
-            'ssh-keygen -lf "$HOME/.ssh/authorized_keys"' \
-            > "$RUNNER_TEMP/authorized_key_fingerprints"
-          if ! awk '{print $2}' "$RUNNER_TEMP/authorized_key_fingerprints" \
-            | grep -Fxq "$EXPECTED_FINGERPRINT"; then
-            echo "The authenticated deployment key is not present in the deployment account authorized_keys." >&2
-            exit 2
-          fi
-
-          ssh -F /dev/null -i "$HOME/.ssh/deploy_public_key" \
-            -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityAgent="$SSH_AUTH_SOCK" \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ClearAllForwardings=yes \
-            -o RequestTTY=no -o ConnectTimeout=10 "$SSH_USER@$SSH_HOST" \
-            sudo -n /usr/local/sbin/exaearn-deploy --preflight
+          sudo -n /usr/local/sbin/exaearn-deploy --preflight "$SSH_KEY_FINGERPRINT"
 
           if [[ "$OPERATION" == "deploy" ]]; then
-            ssh -F /dev/null -i "$HOME/.ssh/deploy_public_key" \
-              -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityAgent="$SSH_AUTH_SOCK" \
-              -o StrictHostKeyChecking=yes \
-              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ClearAllForwardings=yes \
-              -o RequestTTY=no -o ConnectTimeout=10 "$SSH_USER@$SSH_HOST" \
-              sudo -n /usr/local/sbin/exaearn-deploy --deploy "$RELEASE_SHA" YES YES
+            sudo -n /usr/local/sbin/exaearn-deploy --deploy "$RELEASE_SHA" YES YES
           else
-            echo "SSH preflight passed. No release was deployed and no database changes were approved."
+            echo "Local production preflight passed. No release was deployed and no database changes were approved."
           fi
 
       - name: Report deployment result

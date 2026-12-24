@@ -6,15 +6,21 @@ fail() {
   exit 2
 }
 
-if [ "$#" -eq 1 ] && [ "$1" = "--preflight" ]; then
+if [ "$#" -eq 2 ] && [ "$1" = "--preflight" ]; then
   if [ "$(id -u)" -ne 0 ]; then
     fail "Dispatcher preflight must run as root."
+  fi
+
+  EXPECTED_SSH_KEY_FINGERPRINT="$2"
+  if ! printf '%s\n' "$EXPECTED_SSH_KEY_FINGERPRINT" \
+    | grep -Eq '^SHA256:[A-Za-z0-9+/]{43}$'; then
+    fail "Expected SSH key fingerprint must use SHA256 format."
   fi
 
   DISPATCHER_PATH="/usr/local/sbin/exaearn-deploy"
   SUDOERS_PATH="/etc/sudoers.d/exaearn-deploy"
   EXPECTED_SUDO_COMMAND="(root) NOPASSWD: /usr/local/sbin/exaearn-deploy"
-  for required_command in docker git flock visudo sudo getent stat awk grep id python3 age rclone; do
+  for required_command in docker git flock visudo sudo getent stat awk grep id python3 age rclone ssh-keygen; do
     if ! command -v "$required_command" >/dev/null 2>&1; then
       fail "Required host command is unavailable: $required_command"
     fi
@@ -40,6 +46,20 @@ if [ "$#" -eq 1 ] && [ "$1" = "--preflight" ]; then
       fail "exaearn-deploy must not belong to the docker or sudo group."
       ;;
   esac
+  if ! getent passwd exaearn-runner >/dev/null; then
+    fail "The exaearn-runner account does not exist."
+  fi
+  RUNNER_GROUPS="$(id -nG exaearn-runner)"
+  case " $RUNNER_GROUPS " in
+    *" docker "*|*" sudo "*)
+      fail "exaearn-runner must not belong to the docker or sudo group."
+      ;;
+  esac
+  RUNNER_HOME="$(getent passwd exaearn-runner | awk -F: '{print $6}')"
+  if [ -z "$RUNNER_HOME" ] || [ -L "$RUNNER_HOME" ] \
+    || [ "$(stat -c '%U:%a' "$RUNNER_HOME" 2>/dev/null || true)" != "exaearn-runner:700" ]; then
+    fail "The exaearn-runner home must be a non-symlink exaearn-runner-owned mode-700 directory."
+  fi
   DEPLOY_HOME="$(getent passwd exaearn-deploy | awk -F: '{print $6}')"
   if [ -z "$DEPLOY_HOME" ] || [ -L "$DEPLOY_HOME/.ssh" ] \
     || [ "$(stat -c '%U:%a' "$DEPLOY_HOME/.ssh" 2>/dev/null || true)" != "exaearn-deploy:700" ] \
@@ -54,6 +74,17 @@ if [ "$#" -eq 1 ] && [ "$1" = "--preflight" ]; then
   if [ "$SUDO_COMMANDS" != "$EXPECTED_SUDO_COMMAND" ]; then
     fail "exaearn-deploy must have only the constrained dispatcher sudo permission."
   fi
+  RUNNER_SUDO_COMMANDS="$(sudo -l -U exaearn-runner -n 2>/dev/null | awk '
+    /may run the following commands/ { listing = 1; next }
+    listing && NF { sub(/^[[:space:]]+/, ""); print }
+  ')"
+  if [ "$RUNNER_SUDO_COMMANDS" != "$EXPECTED_SUDO_COMMAND" ]; then
+    fail "exaearn-runner must have only the constrained dispatcher sudo permission."
+  fi
+  if ! ssh-keygen -lf "$DEPLOY_HOME/.ssh/authorized_keys" 2>/dev/null \
+    | awk '{print $2}' | grep -Fxq "$EXPECTED_SSH_KEY_FINGERPRINT"; then
+    fail "The configured deployment fingerprint is not present in exaearn-deploy authorized_keys."
+  fi
   for directory in /srv/exaearn /srv/exaearn/releases; do
     if [ -L "$directory" ] || [ ! -d "$directory" ] \
       || [ "$(stat -c '%U' "$directory")" != "0" ] \
@@ -67,12 +98,12 @@ if [ "$#" -eq 1 ] && [ "$1" = "--preflight" ]; then
   if ! docker compose version >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
     fail "Docker Engine and the Compose v2 plugin must be available and running."
   fi
-  printf '%s\n' "SSH and host preflight passed: dispatcher, sudoers, account, directories, and Docker are ready."
+  printf '%s\n' "Local production preflight passed: runner, authorized key, dispatcher, sudoers, directories, and Docker are ready."
   exit 0
 fi
 
 if [ "$#" -ne 4 ] || [ "$1" != "--deploy" ]; then
-  fail "Usage: exaearn-deploy --preflight | --deploy <main-commit-sha> YES YES"
+  fail "Usage: exaearn-deploy --preflight <SHA256-key-fingerprint> | --deploy <main-commit-sha> YES YES"
 fi
 
 RELEASE_SHA="$2"

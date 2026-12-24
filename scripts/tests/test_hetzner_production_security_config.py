@@ -35,26 +35,30 @@ class HetznerProductionSecurityConfigTest(unittest.TestCase):
         self.assertIn("default: preflight", workflow)
         self.assertIn("--preflight", workflow)
         self.assertIn("git merge-base --is-ancestor", workflow)
-        self.assertIn("StrictHostKeyChecking=yes", workflow)
-        self.assertIn(
-            "SSH_KEY_PASSPHRASE: ${{ secrets.HETZNER_SSH_KEY_PASSPHRASE }}",
-            workflow,
-        )
-        self.assertIn('[[ -n "$SSH_KEY_PASSPHRASE" ]] || {', workflow)
-        self.assertIn('SSH_ASKPASS="$RUNNER_TEMP/ssh-askpass"', workflow)
-        self.assertIn("SSH_ASKPASS_REQUIRE=force ssh-add", workflow)
-        self.assertIn(
-            'printf \'%s\\n\' "${SSH_KEY_PASSPHRASE:-}"',
-            workflow,
-        )
-        self.assertNotIn('echo "$SSH_KEY_PASSPHRASE"', workflow)
+        self.assertIn("group: exaearn-production-deploy", workflow)
+        self.assertIn("labels: exaearn-production", workflow)
+        self.assertIn("clean: true", workflow)
+        self.assertRegex(workflow, r"uses: actions/checkout@[0-9a-f]{40}")
+        self.assertNotIn("uses: actions/checkout@v4", workflow)
+        self.assertIn('[[ "$(id -un)" == "exaearn-runner" ]]', workflow)
+        self.assertNotIn("secrets.HETZNER_SSH_PRIVATE_KEY", workflow)
+        self.assertNotIn("secrets.HETZNER_SSH_KEY_PASSPHRASE", workflow)
+        self.assertNotIn("vars.HETZNER_SSH_HOST", workflow)
+        self.assertNotIn("vars.HETZNER_SSH_USER", workflow)
+        self.assertNotIn("vars.HETZNER_KNOWN_HOSTS", workflow)
+        self.assertNotIn("SSH_ASKPASS", workflow)
+        self.assertNotIn("SSH_KNOWN_HOSTS", workflow)
+        self.assertNotIn("StrictHostKeyChecking", workflow)
         self.assertIn("SSH_KEY_FINGERPRINT: ${{ vars.HETZNER_SSH_KEY_FINGERPRINT }}", workflow)
-        self.assertIn('ssh-agent -t 10m -a "$RUNNER_TEMP/hetzner-ssh-agent.sock" -s', workflow)
-        self.assertIn('SSH_ASKPASS_REQUIRE=force ssh-add "$HOME/.ssh/hetzner_deploy"', workflow)
-        self.assertIn('[[ "$EXPECTED_FINGERPRINT" == "$SSH_KEY_FINGERPRINT" ]]', workflow)
-        self.assertIn('ssh-add -L > "$HOME/.ssh/deploy_public_key"', workflow)
-        self.assertEqual(workflow.count('-i "$HOME/.ssh/deploy_public_key"'), 3)
-        self.assertNotIn('-i "$HOME/.ssh/hetzner_deploy"', workflow)
+        self.assertIn(
+            'sudo -n /usr/local/sbin/exaearn-deploy --preflight "$SSH_KEY_FINGERPRINT"',
+            workflow,
+        )
+        self.assertIn(
+            'sudo -n /usr/local/sbin/exaearn-deploy --deploy "$RELEASE_SHA" YES YES',
+            workflow,
+        )
+        self.assertNotIn("ssh-add", workflow)
         self.assertIn("exaearn-deploy --deploy", workflow)
         for forbidden in ("HETZNER_API_TOKEN", "GITHUB_ACCESS_TOKEN", "ssh-keyscan", "if: ${{ false }}"):
             self.assertNotIn(forbidden, workflow)
@@ -65,10 +69,19 @@ class HetznerProductionSecurityConfigTest(unittest.TestCase):
         self.assertIn("flock -n 9", dispatcher)
         self.assertIn("visudo -c", dispatcher)
         self.assertIn("sudo -l -U exaearn-deploy", dispatcher)
+        self.assertIn("getent passwd exaearn-runner", dispatcher)
+        self.assertIn("sudo -l -U exaearn-runner", dispatcher)
+        self.assertIn('ssh-keygen -lf "$DEPLOY_HOME/.ssh/authorized_keys"', dispatcher)
+        self.assertIn('grep -Fxq "$EXPECTED_SSH_KEY_FINGERPRINT"', dispatcher)
+        self.assertIn('^SHA256:[A-Za-z0-9+/]{43}$', dispatcher)
         self.assertIn("EXAEARN_MIGRATIONS_APPROVED", dispatcher)
         self.assertIn("EXAEARN_REWARD_DB_GRANTS_APPROVED", dispatcher)
         self.assertNotIn("--self-test", sudoers)
         self.assertIn("NOPASSWD: /usr/local/sbin/exaearn-deploy", sudoers)
+        self.assertIn(
+            "exaearn-runner ALL=(root) NOPASSWD: /usr/local/sbin/exaearn-deploy",
+            sudoers,
+        )
 
     def test_reward_role_is_separate_and_lacks_public_schema_create(self):
         init_sql = POSTGRES_INIT.read_text(encoding="utf-8")

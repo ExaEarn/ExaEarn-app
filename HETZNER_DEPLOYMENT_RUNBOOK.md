@@ -16,6 +16,11 @@ flowchart TB
     FW -->|TCP 80/443| Caddy[Caddy: TLS and public ingress]
 
     subgraph VPS[Ubuntu Hetzner VPS — Docker Compose]
+        Runner[exaearn-runner — proposed local Actions runner]
+        Dispatcher[Root-owned deployment dispatcher]
+        Runner -->|local sudo, dispatcher only| Dispatcher
+        Dispatcher --> DeployScript[Approved local deployment script]
+
         subgraph Proxy[proxy_internal]
             Caddy --> Web[Nginx: API frontend]
             Caddy -->|websocket routes| Node[Node blockchain service]
@@ -45,6 +50,7 @@ flowchart TB
 
     API -. approved RPC, mail, and egress only .-> External[External service endpoints]
     Node -. approved chain RPC endpoints .-> External
+    Runner -. outbound HTTPS polling only .-> GitHub[GitHub Actions: restricted Production workflow]
     Backup[Host backup timer template: not installed] -. age-encrypted, rclone-verified bundle .-> Offsite[(Independent backup destination)]
     WAL[WAL archive uploader template: not enabled] -. encrypted WAL, after base-backup design approval .-> Offsite
 
@@ -88,6 +94,8 @@ There is no defensible fixed disk minimum in the repository. Measure the live da
 Default-deny inbound traffic. Allow only approved outbound DNS, time synchronization, required package/artifact sources, approved blockchain RPC endpoints, chosen mail transport, and the approved backup destination. Current Docker networking does not enforce a detailed egress allowlist; design and test one before production.
 
 The repository firewall script contains a fixed SSH source CIDR and refuses to replace an already-active UFW policy. The README says the Hetzner cloud firewall is authoritative and UFW is inactive, but live status is unknown. **Do not run the firewall script** until the administrator source, SSH recovery path, cloud firewall, and host rules have been reviewed and separately approved.
+
+The proposed target-host GitHub Actions runner polls GitHub over outbound HTTPS and invokes the local root-owned dispatcher through its narrow sudo rule. It does not require inbound SSH from GitHub-hosted runner addresses; keep TCP 22 restricted to the approved administrator source. The runner group must be restricted to `ExaEarn/ExaEarn-app` and only `.github/workflows/hetzner-production-deploy.yml`. This runner is not installed or verified on the live host.
 
 ### DNS and TLS
 
@@ -173,11 +181,11 @@ No encrypted transfer, timer, restore drill, financial reconciliation, or PITR o
 
 ## 7. Deployment sequence (approval-gated; do not execute now)
 
-The only candidate path is [`infrastructure/production/hetzner/deploy.sh`](infrastructure/production/hetzner/deploy.sh), after the blockers in the readiness report are resolved and a separate production change is approved. The legacy [`backend/deploy.sh`](infrastructure/production/backend/deploy.sh) now only validates the release path and delegates to the canonical deployer; it contains no build, migration, or service-start commands. The GitHub deployment workflow and dispatcher remain disabled.
+The only candidate path is [`infrastructure/production/hetzner/deploy.sh`](infrastructure/production/hetzner/deploy.sh), after the blockers in the readiness report are resolved and a separate production change is approved. The legacy [`backend/deploy.sh`](infrastructure/production/backend/deploy.sh) now only validates the release path and delegates to the canonical deployer; it contains no build, migration, or service-start commands. The GitHub workflow is manually dispatched and approval-gated. The target-host runner group, runner service, and installed dispatcher/sudoers state must be verified before the local-runner workflow is enabled.
 
 1. **Resolve readiness blockers:** activate and prove encrypted off-site backups and PITR/restore, run PG16 integration, scan build artifacts, establish image provenance, configure monitoring/alerts, mail, proxy, host, and DNS.
 2. **Approve a specific release:** identify the reviewed source commit and immutable image digests, migration set, release window, operator, rollback owner, and financial control owner. Image digests are now pinned in Compose/Dockerfiles, but the current deployer still builds images on the host; do not treat that as a reviewed immutable-artifact pipeline.
-3. **Run host preflight under separate approval:** confirm OS/Docker versions, SSH recovery, firewall, capacity/free disk, time, DNS/TLS plan, root-owned secret permissions, rclone/age configuration, image provenance, and explicit false financial flags. Validate Compose configuration without starting containers. Never use live credentials in local validation.
+3. **Run host preflight under separate approval:** confirm the restricted runner group and unprivileged runner service, OS/Docker versions, SSH recovery, firewall, capacity/free disk, time, DNS/TLS plan, root-owned secret permissions, rclone/age configuration, image provenance, and explicit false financial flags. The runner should invoke the root-owned dispatcher locally; do not open inbound SSH to GitHub runner ranges. Validate Compose configuration without starting containers. Never use live credentials in local validation.
 4. **Review database changes:** inspect migration SQL and data-volume state, verify historical deposit identity reconciliation, test on disposable PostgreSQL 16, confirm grants and backward compatibility, and obtain a distinct written migration/grant approval.
 5. **Create and verify recovery points:** use the canonical backup script to create the encrypted database/globals/Redis/storage/config bundle and verify off-site copies; test restore in isolated disposable infrastructure. Do not treat the repository templates as proof that backups or PITR work.
 6. **Deploy only the approved artifact:** after all gates pass, use the canonical script and its distinct deployment, migration, and reward-grant approvals. The current script runs PostgreSQL/reward preflight, backs up locally, applies migrations/grants, starts the Compose services, and checks selected health endpoints. Do not run either deployment script in this preparation phase.
