@@ -150,10 +150,10 @@ compose up -d --wait --wait-timeout 180 postgres redis
 compose exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_ADMIN_USER" \
   -d "${DB_DATABASE:?set DB_DATABASE}" -f /tmp/exaearn-postgres-check-reward-role.sql
 compose exec -T postgres sh -eu -c \
-  'PGPASSWORD="$DB_REWARD_PASSWORD" exec psql -h 127.0.0.1 -U "$DB_REWARD_USERNAME" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -Atqc "SELECT 1"' \
+  'CONTAINER_IP="$(hostname -i | awk "{print \$1}")"; PGPASSWORD="$DB_REWARD_PASSWORD" exec psql -h "$CONTAINER_IP" -U "$DB_REWARD_USERNAME" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -Atqc "SELECT 1"' \
   | grep -qx 1
 if compose exec -T postgres sh -eu -c \
-  'PGPASSWORD="${DB_REWARD_PASSWORD}-invalid-auth-probe" exec psql -h 127.0.0.1 -U "$DB_REWARD_USERNAME" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -Atqc "SELECT 1" >/dev/null 2>&1'; then
+  'CONTAINER_IP="$(hostname -i | awk "{print \$1}")"; PGPASSWORD="${DB_REWARD_PASSWORD}-invalid-auth-probe" exec psql -h "$CONTAINER_IP" -U "$DB_REWARD_USERNAME" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -Atqc "SELECT 1" >/dev/null 2>&1'; then
   echo "PostgreSQL accepted an invalid reward-role password; refusing deployment." >&2
   exit 2
 fi
