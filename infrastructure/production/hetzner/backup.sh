@@ -103,7 +103,11 @@ compose exec -T postgres sh -c \
   'exec pg_dumpall -U "$POSTGRES_USER" --globals-only --no-role-passwords' \
   > "$payload_dir/globals.sql"
 test -s "$payload_dir/globals.sql"
-compose exec -iT postgres pg_restore --list - < "$payload_dir/database.dump" >/dev/null
+POSTGRES_CONTAINER="$(compose ps -q postgres)"
+test -n "$POSTGRES_CONTAINER"
+docker cp "$payload_dir/database.dump" "$POSTGRES_CONTAINER:/tmp/exaearn-database.dump"
+compose exec -T postgres pg_restore --list /tmp/exaearn-database.dump >/dev/null
+compose exec -T postgres rm -f /tmp/exaearn-database.dump
 
 copy_volume_archive() {
   local service="$1"
