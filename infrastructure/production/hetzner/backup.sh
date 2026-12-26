@@ -204,10 +204,20 @@ chmod 600 "$bundle_path" "$bundle_path.sha256"
 export RCLONE_CONFIG
 remote_bundle="${REMOTE%/}/$(basename "$bundle_path")"
 remote_checksum="${remote_bundle}.sha256"
+verified_bundle="$work_dir/$bundle_name.remote"
+verified_checksum="$work_dir/$bundle_name.sha256.remote"
 rclone copyto --immutable "$bundle_path" "$remote_bundle"
-rclone check --download "$bundle_path" "$remote_bundle"
+rclone copyto "$remote_bundle" "$verified_bundle"
+if ! cmp -s "$bundle_path" "$verified_bundle"; then
+  echo "Uploaded encrypted backup does not match the local bundle." >&2
+  exit 1
+fi
 rclone copyto --immutable "$bundle_path.sha256" "$remote_checksum"
-rclone check --download "$bundle_path.sha256" "$remote_checksum"
+rclone copyto "$remote_checksum" "$verified_checksum"
+if ! cmp -s "$bundle_path.sha256" "$verified_checksum"; then
+  echo "Uploaded backup checksum does not match the local checksum file." >&2
+  exit 1
+fi
 
 printf 'Created encrypted database, Redis, API, reward, and Caddy state backup: %s\n' "$bundle_path"
 printf 'Verified off-site encrypted backup: %s\n' "$remote_bundle"

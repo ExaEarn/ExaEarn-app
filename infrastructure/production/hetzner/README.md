@@ -301,12 +301,16 @@ rclone config. Do not place the private age identity on the application host.
 Local pruning is disabled unless `HETZNER_BACKUP_PRUNE_APPROVED=YES`; remote
 retention/deletion must be configured separately at the destination.
 
-`restore-drill.sh` requires explicit approval and a recovery identity. It checks
-the encrypted bundle and its checksum, rejects unexpected archive members,
-and restores into disposable PostgreSQL 16 and Redis containers using
-`--network none`, not the production Compose database. It runs financial
-invariant SQL and safely extracts the API, reward, and Caddy state archives
-into temporary directories; it does not repopulate production volumes.
+`restore-drill.sh` must run on an approved off-host recovery workstation. It
+requires explicit approval and `HETZNER_BACKUP_IDENTITY_FILE` pointing to an
+owner-only mode-600 identity inside an owner-only mode-700 directory; it refuses
+to run when `/srv/exaearn/backend.env` is present. Never copy the private age
+identity to the application host. The drill checks the encrypted bundle and
+its checksum, rejects unexpected archive members, and restores into disposable
+PostgreSQL 16 and Redis containers using `--network none`, not the production
+Compose database. It runs financial invariant SQL and safely extracts the API,
+reward, and Caddy state archives into temporary directories; it does not
+repopulate production volumes.
 Storage extraction requires Python 3.12 or newer and rejects
 traversal, links, sparse files, and special files. No Docker-based restore,
 age encryption, or rclone transfer was run in this repository exercise.

@@ -212,6 +212,15 @@ class HetznerRestoreArchiveTests(unittest.TestCase):
         self.assertIn("safe_extract_storage_archive.py", script)
         self.assertNotIn('tar -xzf "$STORAGE_DUMP"', script)
 
+    def test_restore_drill_requires_offhost_private_identity(self):
+        script = RESTORE_SCRIPT.read_text(encoding="utf-8")
+
+        self.assertIn("if [[ -e /srv/exaearn/backend.env ]]", script)
+        self.assertIn('IDENTITY_FILE="${HETZNER_BACKUP_IDENTITY_FILE:-}"', script)
+        self.assertIn('"$(id -u):700"', script)
+        self.assertIn('"$(id -u):600"', script)
+        self.assertNotIn('IDENTITY_FILE" != "/etc/exaearn/secrets/backup_identity"', script)
+
     def test_backup_encrypts_and_offsite_verifies_all_financial_state(self):
         backup = BACKUP_SCRIPT.read_text(encoding="utf-8")
         restore = RESTORE_SCRIPT.read_text(encoding="utf-8")
@@ -227,7 +236,11 @@ class HetznerRestoreArchiveTests(unittest.TestCase):
             self.assertIn(component, backup)
         self.assertIn('age -r "$RECIPIENT"', backup)
         self.assertIn("rclone copyto --immutable", backup)
-        self.assertIn("rclone check --download", backup)
+        self.assertIn('rclone copyto "$remote_bundle" "$verified_bundle"', backup)
+        self.assertIn('cmp -s "$bundle_path" "$verified_bundle"', backup)
+        self.assertIn('rclone copyto "$remote_checksum" "$verified_checksum"', backup)
+        self.assertIn('cmp -s "$bundle_path.sha256" "$verified_checksum"', backup)
+        self.assertNotIn("rclone check --download", backup)
         self.assertIn('sha256sum -c "$(basename "$BUNDLE_FILE").sha256"', restore)
         self.assertIn("financial-invariants.sql", restore)
         self.assertIn("safe_extract_backup_bundle.py", restore)

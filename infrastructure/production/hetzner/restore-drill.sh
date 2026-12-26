@@ -21,7 +21,7 @@ POSTGRES_CONTAINER="exaearn-restore-drill-pg-$suffix"
 REDIS_CONTAINER="exaearn-restore-drill-redis-$suffix"
 DRILL_DIR=""
 
-for command_name in age docker python3 sha256sum stat; do
+for command_name in age docker python3 realpath sha256sum stat; do
   if ! command -v "$command_name" >/dev/null 2>&1; then
     echo "Required command is unavailable: $command_name" >&2
     exit 2
@@ -31,12 +31,17 @@ if [[ ! -r "$BUNDLE_FILE" || -L "$BUNDLE_FILE" || ! -r "$BUNDLE_FILE.sha256" ]];
   echo "Encrypted backup or its mandatory checksum is missing or unsafe." >&2
   exit 2
 fi
-if [[ "$IDENTITY_FILE" != "/etc/exaearn/secrets/backup_identity" \
-  || ! -r "$IDENTITY_FILE" || -L /etc/exaearn || -L /etc/exaearn/secrets || -L "$IDENTITY_FILE" \
-  || "$(stat -c '%U:%a' /etc/exaearn)" != "root:700" \
-  || "$(stat -c '%U:%a' "$(dirname "$IDENTITY_FILE")")" != "root:700" \
-  || "$(stat -c '%U:%a' "$IDENTITY_FILE")" != "root:600" ]]; then
-  echo "Restore identity must be a root-owned mode-600 file in a root-owned mode-700 directory." >&2
+if [[ -e /srv/exaearn/backend.env ]]; then
+  echo "Refusing restore drill on the production server; use an off-host recovery workstation." >&2
+  exit 2
+fi
+IDENTITY_DIR="$(dirname -- "$IDENTITY_FILE")"
+if [[ "$IDENTITY_FILE" != /* || ! -r "$IDENTITY_FILE" || ! -f "$IDENTITY_FILE" \
+  || -L "$IDENTITY_FILE" || -L "$IDENTITY_DIR" \
+  || "$(realpath -e -- "$IDENTITY_FILE")" != "$IDENTITY_FILE" \
+  || "$(stat -c '%u:%a' "$IDENTITY_DIR")" != "$(id -u):700" \
+  || "$(stat -c '%u:%a' "$IDENTITY_FILE")" != "$(id -u):600" ]]; then
+  echo "Set HETZNER_BACKUP_IDENTITY_FILE to a canonical, owner-only mode-600 identity in an owner-only mode-700 directory on the recovery workstation." >&2
   exit 2
 fi
 (
