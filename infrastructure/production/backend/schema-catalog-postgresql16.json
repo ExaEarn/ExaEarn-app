@@ -1,0 +1,13 @@
+{
+  "format_version": 1,
+  "postgresql_major": 16,
+  "schema_catalog_sha256": "600005bf392226895b0323df27dcefd505580cdecb5d33c03c3f49e4890d31a6",
+  "schemas": ["public", "reward_service"],
+  "counts": {
+    "tables": 725,
+    "columns": 9887,
+    "indexes": 2732,
+    "constraints": 2691,
+    "foreign_keys": 1150
+  }
+}

@@ -31,7 +31,7 @@ jobs:
             scripts/tests/deployment-version.test.mjs \
             scripts/tests/production-deployment-smoke.test.mjs
       - name: Verify live production deployments match the approved release
-        if: github.ref == 'refs/heads/main' && github.event_name != 'push'
+        if: github.ref == 'refs/heads/main'
         env:
           PRODUCTION_SMOKE_TIMEOUT_MS: ${{ github.event_name == 'push' && '900000' || '300000' }}
         run: |

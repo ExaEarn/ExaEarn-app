@@ -1,5 +1,6 @@
 import hashlib
 import io
+import json
 import subprocess
 import sys
 import tarfile
@@ -47,6 +48,9 @@ BUNDLE_FILES = (
     "production-postgres-reward-check.sql",
     "production-postgres-reward-grants.sql",
     "production-financial-invariants.sql",
+    "production-backup-preflight.sql",
+    "production-schema-catalog-postgresql16.json",
+    "backup-manifest.json",
 )
 
 
@@ -231,18 +235,31 @@ class HetznerRestoreArchiveTests(unittest.TestCase):
             "production-compose.yaml", "production-caddy.conf", "production-nginx.conf",
             "production-reward-nginx.conf", "production-postgres-init.sql",
             "production-postgres-reward-check.sql", "production-postgres-reward-grants.sql",
-            "production-financial-invariants.sql",
+            "production-financial-invariants.sql", "production-backup-preflight.sql",
+            "backup-manifest.json",
         ):
             self.assertIn(component, backup)
         self.assertIn('age -r "$RECIPIENT"', backup)
         self.assertIn("rclone copyto --immutable", backup)
         self.assertIn('rclone copyto "$remote_bundle" "$verified_bundle"', backup)
-        self.assertIn('cmp -s "$bundle_path" "$verified_bundle"', backup)
         self.assertIn('rclone copyto "$remote_checksum" "$verified_checksum"', backup)
-        self.assertIn('cmp -s "$bundle_path.sha256" "$verified_checksum"', backup)
+        self.assertIn("verify_backup_readback.py", backup)
+        self.assertIn("write_backup_manifest.py", backup)
+        self.assertIn("--verify-migrations", backup)
+        self.assertLess(
+            backup.index("--verify-migrations"),
+            backup.index("set_phase postgres_dump"),
+        )
+        self.assertIn("assert_compose_container", backup)
+        self.assertIn("backup_event=failed", backup)
+        self.assertNotIn("set -x", backup)
+        self.assertNotIn("BASH_COMMAND", backup)
         self.assertNotIn("rclone check --download", backup)
         self.assertIn('sha256sum -c "$(basename "$BUNDLE_FILE").sha256"', restore)
+        self.assertIn("production-backup-preflight.sql", restore)
+        self.assertIn("--verify-restored-history", restore)
         self.assertIn("financial-invariants.sql", restore)
+        self.assertIn("INFO keyspace", restore)
         self.assertIn("safe_extract_backup_bundle.py", restore)
         self.assertIn("caddy-data.tar.gz", restore)
         self.assertIn("caddy-config.tar.gz", restore)
@@ -251,11 +268,8 @@ class HetznerRestoreArchiveTests(unittest.TestCase):
         self.assertNotIn("EXAEARN_RESTORE_UNCHECKSUMMED_APPROVED", restore)
 
     def test_bundle_extractor_rejects_traversal_and_checksum_mismatch(self):
-        data = {name: name.encode("ascii") for name in BUNDLE_FILES}
-        checksums = "\n".join(
-            f"{hashlib.sha256(data[name]).hexdigest()}  {name}"
-            for name in BUNDLE_FILES
-        ).encode("ascii")
+        data = self._valid_bundle_payload()
+        checksums = self._checksums(data)
         self._write_bundle(
             [*[(name, data[name]) for name in BUNDLE_FILES], ("SHA256SUMS", checksums)]
         )
@@ -290,11 +304,8 @@ class HetznerRestoreArchiveTests(unittest.TestCase):
         self.assertEqual(list(self.destination.iterdir()), [])
 
     def test_bundle_extractor_rejects_corrupted_payload(self):
-        data = {name: name.encode("ascii") for name in BUNDLE_FILES}
-        checksums = "\n".join(
-            f"{hashlib.sha256(data[name]).hexdigest()}  {name}"
-            for name in BUNDLE_FILES
-        ).encode("ascii")
+        data = self._valid_bundle_payload()
+        checksums = self._checksums(data)
         data["database.dump"] = b"corrupt"
         self._write_bundle(
             [*[(name, data[name]) for name in BUNDLE_FILES], ("SHA256SUMS", checksums)]
@@ -309,11 +320,8 @@ class HetznerRestoreArchiveTests(unittest.TestCase):
         self.assertIn("checksum mismatch", result.stderr)
 
     def test_bundle_extractor_rejects_link_members_before_extraction(self):
-        data = {name: name.encode("ascii") for name in BUNDLE_FILES}
-        checksums = "\n".join(
-            f"{hashlib.sha256(data[name]).hexdigest()}  {name}"
-            for name in BUNDLE_FILES
-        ).encode("ascii")
+        data = self._valid_bundle_payload()
+        checksums = self._checksums(data)
         with tarfile.open(self.archive_path, mode="w:gz") as archive:
             for name in BUNDLE_FILES:
                 if name == "database.dump":
@@ -338,6 +346,45 @@ class HetznerRestoreArchiveTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(list(self.destination.iterdir()), [])
 
+    def test_bundle_extractor_rejects_manifest_artifact_hash_mismatch(self):
+        data = self._valid_bundle_payload()
+        manifest = json.loads(data["backup-manifest.json"])
+        manifest["artifact_sha256"]["database.dump"] = "0" * 64
+        data["backup-manifest.json"] = json.dumps(manifest).encode("utf-8")
+        checksums = self._checksums(data)
+        self._write_bundle(
+            [*[(name, data[name]) for name in BUNDLE_FILES], ("SHA256SUMS", checksums)]
+        )
+
+        result = subprocess.run(
+            [sys.executable, str(BUNDLE_EXTRACTOR), str(self.archive_path), str(self.destination)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("artifact checksums do not match", result.stderr)
+
+    def test_bundle_extractor_rejects_incomplete_migration_history(self):
+        data = self._valid_bundle_payload()
+        manifest = json.loads(data["backup-manifest.json"])
+        manifest["migration_history"]["api"].pop()
+        data["backup-manifest.json"] = json.dumps(manifest).encode("utf-8")
+        self._write_bundle(
+            [*[(name, data[name]) for name in BUNDLE_FILES], ("SHA256SUMS", self._checksums(data))]
+        )
+
+        result = subprocess.run(
+            [sys.executable, str(BUNDLE_EXTRACTOR), str(self.archive_path), str(self.destination)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("does not match its source inventory", result.stderr)
+
     def test_wal_upload_removes_local_archive_only_after_remote_verification(self):
         script = (ROOT / "infrastructure" / "production" / "hetzner" / "wal-archive-upload.sh").read_text(
             encoding="utf-8"
@@ -357,6 +404,128 @@ class HetznerRestoreArchiveTests(unittest.TestCase):
                 member.type = tarfile.REGTYPE
                 member.size = len(contents)
                 archive.addfile(member, io.BytesIO(contents))
+
+    @staticmethod
+    def _checksums(data):
+        return "\n".join(
+            f"{hashlib.sha256(data[name]).hexdigest()}  {name}"
+            for name in BUNDLE_FILES
+        ).encode("ascii")
+
+    @staticmethod
+    def _valid_bundle_payload():
+        data = {
+            name: name.encode("ascii")
+            for name in BUNDLE_FILES
+            if name not
+            in ("backup-manifest.json", "production-schema-catalog-postgresql16.json")
+        }
+        data["production-schema-catalog-postgresql16.json"] = json.dumps({
+            "format_version": 1,
+            "postgresql_major": 16,
+            "schema_catalog_sha256": "a11caeab4e993ce8c96dfb898feca8c564db29e606358e6d199df93dca36d458",
+            "schemas": ["public", "reward_service"],
+            "counts": {
+                "tables": 1,
+                "columns": 1,
+                "indexes": 0,
+                "constraints": 0,
+                "foreign_keys": 0,
+            },
+        }).encode("utf-8")
+        release_dir = "/srv/exaearn/releases/" + ("a" * 40)
+        working_dir = f"{release_dir}/infrastructure/production/backend"
+        expected_tables = [
+            "public.migrations",
+            "public.users",
+            "public.accounts",
+            "public.ledger_transactions",
+            "public.ledger_entries",
+            "reward_service.reward_migrations",
+            "reward_service.daily_checkins",
+            "reward_service.user_points",
+        ]
+        manifest = {
+            "format_version": 3,
+            "created_at_utc": "2026-12-27T00:00:00Z",
+            "database": "exaearn_production",
+            "schemas": ["public", "reward_service"],
+            "schema_catalog_sha256": "a11caeab4e993ce8c96dfb898feca8c564db29e606358e6d199df93dca36d458",
+            "schema_catalog": {
+                "schemas": ["public", "reward_service"],
+                "tables": [{"schema": "public", "name": "users", "kind": "table"}],
+                "columns": [{"schema": "public", "table": "users", "name": "id"}],
+                "indexes": [],
+                "constraints": [],
+                "foreign_keys": [],
+            },
+            "expected_tables": expected_tables,
+            "migration_history": {
+                "api": [
+                    {
+                        "migration": "2026_04_30_080000_create_double_entry_ledger_tables",
+                        "batch": 1,
+                    },
+                    {
+                        "migration": "2026_05_01_000001_create_notifications_table",
+                        "batch": 1,
+                    },
+                ],
+                "reward": [
+                    {
+                        "migration": "2026_05_08_204403_create_activity_logs_table",
+                        "batch": 1,
+                    },
+                    {
+                        "migration": "2026_05_11_000001_create_daily_reward_tables",
+                        "batch": 1,
+                    },
+                ],
+            },
+            "expected_migrations": {
+                "api": [
+                    "2026_04_30_080000_create_double_entry_ledger_tables",
+                    "2026_05_01_000001_create_notifications_table",
+                ],
+                "reward": [
+                    "2026_05_08_204403_create_activity_logs_table",
+                    "2026_05_11_000001_create_daily_reward_tables",
+                ],
+            },
+            "postgres": {
+                "project": "exaearn-production",
+                "service": "postgres",
+                "working_dir": working_dir,
+                "config_files": f"{working_dir}/compose.yaml",
+                "release_dir": release_dir,
+                "release_id": Path(release_dir).name,
+                "container_id": "1" * 64,
+            },
+            "redis": {
+                "project": "exaearn-production",
+                "service": "redis",
+                "working_dir": working_dir,
+                "config_files": f"{working_dir}/compose.yaml",
+                "release_dir": release_dir,
+                "release_id": Path(release_dir).name,
+                "container_id": "2" * 64,
+                "keyspace_counts": {"0": 0, "1": 2},
+                "configured_database_count": 2,
+                "keyspace_counts_observed_at_utc": "2026-12-27T00:00:00Z",
+                "keyspace_counts_are_pre_snapshot_observations": True,
+            },
+            "backup_script_compose_dir": working_dir,
+            "artifact_sha256": {
+                name: hashlib.sha256(contents).hexdigest()
+                for name, contents in data.items()
+            },
+            "encrypted_bundle_checksum": {
+                "file": "adjacent .sha256 sidecar",
+                "computed_after_encryption": True,
+            },
+        }
+        data["backup-manifest.json"] = json.dumps(manifest).encode("utf-8")
+        return data
 
 
 if __name__ == "__main__":

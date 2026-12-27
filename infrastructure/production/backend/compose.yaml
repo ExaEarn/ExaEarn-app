@@ -153,6 +153,7 @@ services:
       DB_CONNECTION: pgsql
       DB_HOST: postgres
       DB_PORT: "5432"
+      DB_DATABASE: ${DB_DATABASE:?set DB_DATABASE}
       DB_USERNAME: ${DB_REWARD_USERNAME:?set DB_REWARD_USERNAME}
       DB_PASSWORD: ${DB_REWARD_PASSWORD:?set DB_REWARD_PASSWORD}
       DB_SEARCH_PATH: reward_service,public

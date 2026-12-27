@@ -171,6 +171,7 @@ class HetznerProductionSecurityConfigTest(unittest.TestCase):
         }
 
         self.assertIn("env_file: ${REWARD_ENV_FILE:?set REWARD_ENV_FILE}", reward_service)
+        self.assertIn("DB_DATABASE: ${DB_DATABASE:?set DB_DATABASE}", reward_service)
         self.assertNotIn("BACKEND_ENV_FILE", reward_service)
         self.assertNotIn("BASE_RPC_URL:", reward_service)
         self.assertNotIn("ALCHEMY_API_KEY:", reward_service)

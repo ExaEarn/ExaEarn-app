@@ -1,6 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
+  "buildCommand": "pnpm run build && node ../../scripts/write-deployment-version.mjs website",
+  "outputDirectory": "dist",
   "redirects": [
     {
       "source": "/launchpad",
@@ -14,10 +16,6 @@
     }
   ],
   "rewrites": [
-    {
-      "source": "/version.json",
-      "destination": "/version.json"
-    },
     {
       "source": "/(.*)",
       "destination": "/index.html"

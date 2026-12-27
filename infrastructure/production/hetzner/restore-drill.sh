@@ -124,6 +124,14 @@ DRILL_DB="exaearn_restore_${suffix//-/_}"
 docker exec "$POSTGRES_CONTAINER" createdb -U postgres "$DRILL_DB"
 docker exec -i "$POSTGRES_CONTAINER" pg_restore --exit-on-error --no-owner --no-acl \
   -U postgres -d "$DRILL_DB" - < "$DRILL_DIR/payload/database.dump"
+docker exec -i "$POSTGRES_CONTAINER" psql -X -q -A -t -v ON_ERROR_STOP=1 \
+  -v "expected_database=$DRILL_DB" -U postgres -d "$DRILL_DB" -f - \
+  < "$DRILL_DIR/payload/production-backup-preflight.sql" \
+  > "$DRILL_DIR/restored-database-metadata.json"
+python3 "$SCRIPT_DIR/write_backup_manifest.py" --verify-restored-history \
+  "$DRILL_DIR/payload/backup-manifest.json" \
+  "$DRILL_DIR/restored-database-metadata.json" \
+  "$DRILL_DIR/payload/production-schema-catalog-postgresql16.json"
 docker exec -i "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d "$DRILL_DB" -f - \
   < "$DRILL_DIR/payload/production-financial-invariants.sql"
 restored_tables="$(docker exec "$POSTGRES_CONTAINER" psql -At -U postgres -d "$DRILL_DB" \
@@ -132,6 +140,12 @@ if [[ ! "$restored_tables" =~ ^[1-9][0-9]*$ ]]; then
   echo "Restore drill failed: expected restored tables, got '$restored_tables'." >&2
   exit 1
 fi
+redis_keyspace="$(docker exec "$REDIS_CONTAINER" redis-cli --raw INFO keyspace \
+  | grep -E '^db[0-9]+:' || true)"
+if [[ -z "$redis_keyspace" ]]; then
+  redis_keyspace="no keys in any logical database"
+fi
 
-printf 'Disposable PostgreSQL 16 restore and financial-invariant checks passed (%s tables).\n' "$restored_tables"
-printf 'Disposable Redis snapshot load passed; API, reward, and Caddy state archives were safely extracted.\n'
+printf 'Disposable PostgreSQL 16 restore, full migration-history, and financial-invariant checks passed (%s tables).\n' "$restored_tables"
+printf 'Disposable Redis snapshot loaded; restored keyspace counts: %s\n' "${redis_keyspace//$'\n'/; }"
+printf 'API, reward, and Caddy state archives were safely extracted.\n'
