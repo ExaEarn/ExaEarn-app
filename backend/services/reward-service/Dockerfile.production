@@ -8,6 +8,7 @@ RUN composer dump-autoload --no-dev --optimize --classmap-authoritative --no-scr
 FROM docker.io/library/php@sha256:8cc9700b362a7bf73b510dfa71cae2dd51aafc5899b2a05f12eda316c48c9a06
 RUN set -eux; \
     apk update; \
+    apk upgrade --no-cache; \
     apk add --no-cache icu-libs libpq libzip libpng libjpeg-turbo freetype dash grep; \
     apk add --no-cache --virtual .build-deps $PHPIZE_DEPS git icu-dev postgresql-dev libzip-dev libpng-dev libjpeg-turbo-dev freetype-dev; \
     docker-php-ext-configure gd --with-freetype --with-jpeg; \
