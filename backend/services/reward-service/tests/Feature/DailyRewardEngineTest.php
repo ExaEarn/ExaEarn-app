@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\CheckinStreak;
 use App\Models\DailyCheckin;
+use App\Models\MysteryBox;
 use App\Models\TradingCredit;
 use App\Models\User;
 use App\Models\UserPoint;
@@ -60,6 +61,43 @@ class DailyRewardEngineTest extends TestCase
 
         $this->assertDatabaseCount('mystery_boxes', 1);
         $this->assertSame(0, CheckinStreak::where('user_id', $user->id)->value('current_streak'));
+    }
+
+    public function test_user_can_open_another_mystery_box_after_a_later_qualified_streak(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $streak = CheckinStreak::create([
+            'user_id' => $user->id,
+            'current_streak' => 7,
+            'highest_streak' => 7,
+            'last_checkin_date' => now()->toDateString(),
+        ]);
+
+        $this->withHeader('X-Device-Fingerprint', 'device-mystery-first')
+            ->postJson('/api/mystery-box/open')
+            ->assertOk();
+
+        $streak->refresh()->forceFill([
+            'current_streak' => 7,
+            'last_checkin_date' => now()->toDateString(),
+        ])->save();
+        $this->assertSame(7, (int) $streak->fresh()->current_streak);
+
+        $this->withHeader('X-Device-Fingerprint', 'device-mystery-second')
+            ->postJson('/api/mystery-box/open')
+            ->assertOk()
+            ->assertJsonPath('data.current_streak', 0);
+
+        $this->assertSame(
+            [1, 2],
+            MysteryBox::query()
+                ->where('user_id', $user->id)
+                ->orderBy('streak_cycle')
+                ->pluck('streak_cycle')
+                ->all()
+        );
     }
 
     public function test_redeem_creates_locked_non_withdrawable_trading_credit(): void

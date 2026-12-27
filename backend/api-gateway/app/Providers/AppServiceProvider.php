@@ -36,6 +36,7 @@ use App\Services\Custody\AwsKmsSigningProvider;
 use App\Services\Custody\SigningProviderInterface;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -135,11 +136,13 @@ class AppServiceProvider extends ServiceProvider
         });
 
         try {
-            /** @var RewardEngineService $rewardEngine */
-            $rewardEngine = app(RewardEngineService::class);
-            $rewardEngine->syncActivities();
+            if (Schema::hasTable('reward_activities')) {
+                /** @var RewardEngineService $rewardEngine */
+                $rewardEngine = app(RewardEngineService::class);
+                $rewardEngine->syncActivities();
+            }
         } catch (\Throwable $e) {
-            Log::warning('Reward activity sync failed', [
+            Log::warning('Reward activity synchronization skipped during application bootstrap.', [
                 'error' => $e->getMessage(),
             ]);
         }

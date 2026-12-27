@@ -1,49 +1,70 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+
+DEPLOY_PHASE="approval"
+set_deploy_phase() {
+  DEPLOY_PHASE="$1"
+  printf 'deploy_event=phase timestamp=%s phase=%s status=started\n' \
+    "$(date -u +%FT%TZ)" "$DEPLOY_PHASE" >&2
+}
+deploy_phase_passed() {
+  printf 'deploy_event=phase timestamp=%s phase=%s status=passed\n' \
+    "$(date -u +%FT%TZ)" "$DEPLOY_PHASE" >&2
+}
+fail_deploy() {
+  local status="$1"
+  local reason="$2"
+  printf 'deploy_event=failed timestamp=%s phase=%s exit_code=%s reason=%s\n' \
+    "$(date -u +%FT%TZ)" "$DEPLOY_PHASE" "$status" "$reason" >&2
+  exit "$status"
+}
+on_deploy_error() {
+  local status="$?"
+  trap - ERR
+  printf 'deploy_event=failed timestamp=%s phase=%s exit_code=%s\n' \
+    "$(date -u +%FT%TZ)" "$DEPLOY_PHASE" "$status" >&2
+  exit "$status"
+}
+trap on_deploy_error ERR
+set_deploy_phase approval
 
 if [[ "${EXAEARN_DEPLOY_APPROVED:-}" != "YES" ]]; then
-  echo "Refusing deployment without EXAEARN_DEPLOY_APPROVED=YES" >&2
-  exit 2
+  fail_deploy 2 "deployment approval is missing"
 fi
 if [[ "${EXAEARN_MIGRATIONS_APPROVED:-}" != "YES" ]]; then
-  echo "Refusing deployment without explicit approval of the database state and migration impact." >&2
-  exit 2
+  fail_deploy 2 "migration approval is missing"
 fi
 if [[ "${EXAEARN_REWARD_DB_GRANTS_APPROVED:-}" != "YES" ]]; then
-  echo "Refusing deployment without separate approval of reward database grants." >&2
-  exit 2
+  fail_deploy 2 "reward database grants approval is missing"
 fi
+deploy_phase_passed
+
+set_deploy_phase deployment_preflight
 
 RELEASE_DIR="${HETZNER_RELEASE_DIR:-}"
 if [[ -z "$RELEASE_DIR" ]]; then
-  echo "HETZNER_RELEASE_DIR must identify an approved release under /srv/exaearn/releases." >&2
-  exit 2
+  fail_deploy 2 "HETZNER_RELEASE_DIR is missing"
 fi
 if ! command -v python3 >/dev/null 2>&1; then
-  echo "python3 is required for canonical release path validation." >&2
-  exit 2
+  fail_deploy 2 "python3 is unavailable for release path validation"
 fi
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 if ! RELEASE_DIR="$(python3 "$SCRIPT_DIR/validate_release_path.py" "$RELEASE_DIR")"; then
-  echo "HETZNER_RELEASE_DIR failed canonical path validation." >&2
-  exit 2
+  fail_deploy 2 "release path failed canonical validation"
 fi
 
 if ! COMPOSE_DIR="$(python3 "$SCRIPT_DIR/validate_release_path.py" \
   "$RELEASE_DIR/infrastructure/production/backend" "$RELEASE_DIR")"; then
-  echo "Production Compose directory is outside the release or contains symlinks." >&2
-  exit 2
+  fail_deploy 2 "Compose directory is outside the release or contains symlinks"
 fi
 ENV_FILE="${HETZNER_BACKEND_ENV:-/srv/exaearn/backend.env}"
 if [[ ! -r "$ENV_FILE" ]]; then
-  echo "Missing host-local production environment: $ENV_FILE" >&2
-  exit 2
+  fail_deploy 2 "host-local production environment is missing or unreadable"
 fi
 if [[ -L "$ENV_FILE" || -L "$(dirname "$ENV_FILE")" \
   || "$(stat -c '%U:%a' "$ENV_FILE")" != "root:600" \
   || "$(stat -c '%U:%a' "$(dirname "$ENV_FILE")")" != "root:700" ]]; then
-  echo "Production environment must be a non-symlink root-owned mode-600 file in a root-owned mode-700 directory: $ENV_FILE" >&2
-  exit 2
+  fail_deploy 2 "production environment ownership or permissions are unsafe"
 fi
 source "$(dirname "${BASH_SOURCE[0]}")/load-compose-secrets.sh"
 load_reward_db_password "$ENV_FILE"
@@ -97,8 +118,7 @@ ADMIN_PASSWORD_FILE="$(awk -F= '$1 == "POSTGRES_ADMIN_PASSWORD_FILE" { print sub
 if [[ -z "$ADMIN_PASSWORD_FILE" || ! -r "$ADMIN_PASSWORD_FILE" ]] \
   || [[ "$(stat -c '%U:%a' "$ADMIN_PASSWORD_FILE")" != "root:600" ]] \
   || [[ "$(stat -c '%U:%a' "$(dirname "$ADMIN_PASSWORD_FILE")")" != "root:700" ]]; then
-  echo "PostgreSQL administrator secret must be in a root-owned 700 directory as a root-owned mode-600 file." >&2
-  exit 2
+  fail_deploy 2 "PostgreSQL administrator secret ownership or permissions are unsafe"
 fi
 
 validate_backup_prerequisites() {
@@ -136,6 +156,7 @@ validate_backup_prerequisites() {
 }
 validate_backup_prerequisites
 
+deploy_phase_passed
 cd "$COMPOSE_DIR"
 export BACKEND_ENV_FILE="$ENV_FILE"
 
@@ -143,10 +164,16 @@ compose() {
   docker compose --env-file "$ENV_FILE" -f compose.yaml "$@"
 }
 
+set_deploy_phase compose_validation_and_build
 compose config --quiet
 compose build
-compose up -d --wait --wait-timeout 180 postgres redis
+deploy_phase_passed
 
+set_deploy_phase database_services_start
+compose up -d --wait --wait-timeout 180 postgres redis
+deploy_phase_passed
+
+set_deploy_phase reward_role_preflight
 compose exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_ADMIN_USER" \
   -d "${DB_DATABASE:?set DB_DATABASE}" -f /tmp/exaearn-postgres-check-reward-role.sql
 compose exec -T postgres sh -eu -c \
@@ -154,16 +181,29 @@ compose exec -T postgres sh -eu -c \
   | grep -qx 1
 if compose exec -T postgres sh -eu -c \
   'CONTAINER_IP="$(hostname -i | awk "{print \$1}")"; PGPASSWORD="${DB_REWARD_PASSWORD}-invalid-auth-probe" exec psql -h "$CONTAINER_IP" -U "$DB_REWARD_USERNAME" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -Atqc "SELECT 1" >/dev/null 2>&1'; then
-  echo "PostgreSQL accepted an invalid reward-role password; refusing deployment." >&2
-  exit 2
+  fail_deploy 2 "invalid_password_probe_succeeded"
 fi
+deploy_phase_passed
 
+set_deploy_phase backup
 HETZNER_COMPOSE_DIR="$COMPOSE_DIR" HETZNER_BACKEND_ENV="$ENV_FILE" \
   bash "$RELEASE_DIR/infrastructure/production/hetzner/backup.sh"
+deploy_phase_passed
+
+set_deploy_phase api_migrations
 compose run --rm --no-deps api php artisan migrate --force
+deploy_phase_passed
+
+set_deploy_phase reward_database_grants
 compose exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_ADMIN_USER" \
   -d "${DB_DATABASE:?set DB_DATABASE}" -f /tmp/exaearn-postgres-reward-grants.sql
+deploy_phase_passed
+
+set_deploy_phase reward_migrations
 compose run --rm --no-deps reward-api php artisan migrate --force
+deploy_phase_passed
+
+set_deploy_phase application_health_checks
 compose up -d --wait --wait-timeout 180
 
 compose exec -T api php artisan optimize:clear
@@ -175,8 +215,11 @@ compose exec -T web wget -q -O /dev/null http://127.0.0.1:8080/up
 compose exec -T reward-web wget -q -O /dev/null http://127.0.0.1:8080/up
 compose exec -T blockchain \
   node -e "fetch('http://127.0.0.1:4000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+deploy_phase_passed
 
+set_deploy_phase release_pointer_update
 ln -sfn "$RELEASE_DIR" /srv/exaearn/current.new
 mv -Tf /srv/exaearn/current.new /srv/exaearn/current
 
 compose ps
+deploy_phase_passed

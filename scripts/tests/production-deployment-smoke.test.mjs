@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import {
@@ -7,6 +8,27 @@ import {
 } from "../check-production-deployments.mjs";
 
 const commit = "b".repeat(40);
+
+test("website Vercel builds emit deployment version metadata", async () => {
+  const [rootConfig, websiteConfig] = await Promise.all([
+    readFile(new URL("../../vercel.json", import.meta.url), "utf8"),
+    readFile(new URL("../../apps/website/vercel.json", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(JSON.parse(rootConfig).buildCommand, /write-deployment-version\.mjs website/);
+  assert.match(JSON.parse(websiteConfig).buildCommand, /write-deployment-version\.mjs website/);
+  assert.equal(JSON.parse(websiteConfig).outputDirectory, "dist");
+});
+
+test("production smoke verifies live domains after main pushes", async () => {
+  const workflow = await readFile(
+    new URL("../../.github/workflows/production-deployment-smoke.yml", import.meta.url),
+    "utf8",
+  );
+
+  assert.match(workflow, /if: github\.ref == 'refs\/heads\/main'/);
+  assert.doesNotMatch(workflow, /github\.event_name != 'push'/);
+});
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), {

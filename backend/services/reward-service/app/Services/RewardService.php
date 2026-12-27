@@ -109,15 +109,11 @@ class RewardService
                     throw new RuntimeException('Mystery box unlocks after 7 consecutive check-ins.');
                 }
 
-                $cycle = intdiv((int) $streak->highest_streak, $requiredStreak);
-                $alreadyOpened = MysteryBox::query()
-                    ->where('user_id', $user->id)
-                    ->where('streak_cycle', $cycle)
-                    ->exists();
-
-                if ($alreadyOpened) {
-                    throw new RuntimeException('Mystery box already opened for this streak cycle.');
-                }
+                $cycle = (int) (
+                    MysteryBox::query()
+                        ->where('user_id', $user->id)
+                        ->max('streak_cycle') ?? 0
+                ) + 1;
 
                 $reward = $this->generateMysteryReward();
                 $box = MysteryBox::create([

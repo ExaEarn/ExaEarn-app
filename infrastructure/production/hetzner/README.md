@@ -292,14 +292,35 @@ database-name prefixes. Never point these tests at a production database.
 
 `backup.sh` bundles a PostgreSQL custom dump and globals (role passwords
 excluded), Redis state, API and reward storage, Caddy data/config, and non-secret
-recovery configuration. Caddy state can contain TLS private keys; the entire
-bundle is age-encrypted, and the private age identity must remain off the
-application host. It computes a SHA-256 sidecar,
-uploads via rclone, and compares the remote files. The host requires
+recovery configuration. Before capture it requires the API and reward migration
+repositories and verifies that each database migration history exactly matches
+the PHP migration files in the active release, in addition to requiring the
+recorded ledger/reward baseline migrations and application tables used by
+recovery. The versioned `backup-manifest.json` records those expected migration
+sets, the database/schema/migration inventory, payload checksums, Redis
+keyspace counts observed immediately before the RDB snapshot, and matching
+PostgreSQL/Redis Compose release provenance. Redis counts are observations, not
+an atomic count of the RDB; the isolated restore reports the counts actually
+loaded and rejects a manifest whose recorded migration history differs from
+its expected source inventory.
+
+An empty or incomplete database is not a recovery-ready application backup and
+fails preflight. There is intentionally no backup bypass. Since deployment
+backs up before migrations, an uninitialized database requires a separately
+reviewed bootstrap/recovery decision before deployment can proceed.
+
+Caddy state can contain TLS private keys; the entire bundle is age-encrypted,
+and the private age identity must remain off the application host. It computes
+a SHA-256 sidecar, uploads both immutable objects via rclone, reads both back,
+and verifies the bundle digest against the sidecar. The host requires
 `HETZNER_BACKUP_REMOTE`, `HETZNER_BACKUP_AGE_RECIPIENT`, and the protected
 rclone config. Do not place the private age identity on the application host.
 Local pruning is disabled unless `HETZNER_BACKUP_PRUNE_APPROVED=YES`; remote
 retention/deletion must be configured separately at the destination.
+
+Backup and deployment scripts log UTC phase start/success and failed phase plus
+exit code only. They must not log environment values, passwords, SQL contents,
+private identities, or command lines containing credentials.
 
 `restore-drill.sh` must run on an approved off-host recovery workstation. It
 requires explicit approval and `HETZNER_BACKUP_IDENTITY_FILE` pointing to an
@@ -309,7 +330,10 @@ identity to the application host. The drill checks the encrypted bundle and
 its checksum, rejects unexpected archive members, and restores into disposable
 PostgreSQL 16 and Redis containers using `--network none`, not the production
 Compose database. It runs financial invariant SQL and safely extracts the API,
-reward, and Caddy state archives into temporary directories; it does not
+reward, and Caddy state archives into temporary directories. It also reruns the
+bundled database completeness preflight, compares the restored API/reward
+migration histories to the backup manifest's source inventories, and reports
+Redis keyspace counts after loading the RDB. It does not
 repopulate production volumes.
 Storage extraction requires Python 3.12 or newer and rejects
 traversal, links, sparse files, and special files. No Docker-based restore,

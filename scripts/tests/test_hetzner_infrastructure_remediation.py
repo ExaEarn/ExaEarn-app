@@ -21,6 +21,15 @@ CUSTODY_DEPLOY = ROOT / "infrastructure" / "production" / "custody" / "deploy.sh
 
 
 class HetznerInfrastructureRemediationTests(unittest.TestCase):
+    def test_pre_migration_backup_uses_active_release_migrations(self):
+        backup = (ROOT / "infrastructure" / "production" / "hetzner" / "backup.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("MIGRATION_SOURCE_ROOT=", backup)
+        self.assertIn("ACTIVE_COMPOSE_DIR=", backup)
+        self.assertIn("MIGRATION_SOURCE_ROOT=\"$ACTIVE_RELEASE_ROOT\"", backup)
+        self.assertIn("API_MIGRATIONS_DIR=\"$MIGRATION_SOURCE_ROOT/", backup)
+
     def test_release_path_is_canonical_and_confined_to_release_root(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "releases"
@@ -62,6 +71,14 @@ class HetznerInfrastructureRemediationTests(unittest.TestCase):
         self.assertIn("EXAEARN_MIGRATIONS_APPROVED", canonical)
         self.assertIn("backup.sh", canonical)
         self.assertIn("migrate --force", canonical)
+        self.assertIn("deploy_event=failed", canonical)
+        api_phase = canonical.index("api_migrations")
+        api_migration = canonical.index("migrate --force", api_phase)
+        reward_phase = canonical.index("reward_migrations", api_migration)
+        reward_migration = canonical.index("migrate --force", reward_phase)
+        self.assertLess(api_phase, api_migration)
+        self.assertLess(api_migration, reward_phase)
+        self.assertLess(reward_phase, reward_migration)
         self.assertIn('exec bash "$RELEASE_DIR/infrastructure/production/hetzner/deploy.sh"', legacy)
         self.assertNotIn("docker compose", legacy)
         self.assertNotIn("php artisan migrate", legacy)
