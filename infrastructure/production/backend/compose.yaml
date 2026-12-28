@@ -224,6 +224,7 @@ services:
       retries: 3
 
   blockchain:
+    image: exaearn-production-blockchain:latest
     build:
       context: ../../..
       dockerfile: backend/services/blockchain-service/Dockerfile
