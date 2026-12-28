@@ -51,6 +51,13 @@ if [[ "$(stat -c '%U:%a' "$ENV_FILE")" != "root:600" \
   fail_backup 2 "backend environment file permissions are unsafe"
 fi
 
+REPLACEMENT_EMPTY_MODE=false
+if [[ "${1:-}" == "--replacement-empty" ]]; then
+  REPLACEMENT_EMPTY_MODE=true
+elif [[ $# -ne 0 ]]; then
+  fail_backup 2 "unsupported backup argument"
+fi
+
 read_env_setting() {
   local key="$1"
   local count value
@@ -67,9 +74,49 @@ read_env_setting() {
   printf '%s' "$value"
 }
 
+DB_DATABASE="$(read_env_setting DB_DATABASE)"
+if [[ "$REPLACEMENT_EMPTY_MODE" == "true" ]]; then
+  if [[ "$(read_env_setting EXAEARN_DATABASE_REPLACEMENT_APPROVED 2>/dev/null)" != "YES" ]]; then
+    fail_backup 2 "database replacement approval is missing"
+  fi
+  if [[ -L "$BACKUP_DIR" || -L "$(dirname "$BACKUP_DIR")" ]]; then
+    fail_backup 2 "backup directory or its parent is a symlink"
+  fi
+  install -d -o root -g root -m 700 "$BACKUP_DIR"
+  cd "$COMPOSE_DIR"
+  export BACKEND_ENV_FILE="$ENV_FILE"
+  compose() {
+    docker compose --env-file "$ENV_FILE" -f compose.yaml "$@"
+  }
+  compose config --quiet
+  postgres_container="$(compose ps -q postgres)"
+  if [[ -z "$postgres_container" || "$postgres_container" == *$'\n'* ]]; then
+    fail_backup 2 "expected exactly one PostgreSQL container"
+  fi
+  application_table_count="$(
+    compose exec -T postgres psql -X -v ON_ERROR_STOP=1 \
+      -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc \
+      "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema');"
+  )"
+  if [[ "$application_table_count" != "0" ]]; then
+    fail_backup 2 "replacement empty-database backup refused: application tables are present"
+  fi
+  timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  dump_name="exaearn-${timestamp}-replacement-empty-$$.dump"
+  dump_path="$BACKUP_DIR/$dump_name"
+  compose exec -T postgres sh -c \
+    'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --no-owner --no-acl' \
+    > "$dump_path"
+  chmod 600 "$dump_path"
+  test -s "$dump_path"
+  (cd "$BACKUP_DIR" && sha256sum "$dump_name") > "$dump_path.sha256"
+  chmod 600 "$dump_path.sha256"
+  printf 'replacement_backup=%s\n' "$dump_name"
+  exit 0
+fi
+
 REMOTE="$(read_env_setting HETZNER_BACKUP_REMOTE)"
 RECIPIENT="$(read_env_setting HETZNER_BACKUP_AGE_RECIPIENT)"
-DB_DATABASE="$(read_env_setting DB_DATABASE)"
 if [[ ! "$RECIPIENT" =~ ^age1[0-9a-z]+$ ]]; then
   fail_backup 2 "HETZNER_BACKUP_AGE_RECIPIENT is not a valid public recipient"
 fi
