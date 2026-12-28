@@ -21,6 +21,18 @@ CUSTODY_DEPLOY = ROOT / "infrastructure" / "production" / "custody" / "deploy.sh
 
 
 class HetznerInfrastructureRemediationTests(unittest.TestCase):
+    def test_database_replacement_mode_is_explicit_and_preserves_normal_backup_order(self):
+        deploy = DEPLOY.read_text(encoding="utf-8")
+        backup = (ROOT / "infrastructure" / "production" / "hetzner" / "backup.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("EXAEARN_DATABASE_REPLACEMENT_APPROVED", deploy)
+        self.assertIn("replacement_empty_database_backup", deploy)
+        self.assertIn("--replacement-empty", deploy)
+        self.assertIn("REPLACEMENT_EMPTY_MODE=true", backup)
+        self.assertIn("replacement-empty", backup)
+        self.assertIn("application tables are present", backup)
+
     def test_pre_migration_backup_uses_active_release_migrations(self):
         backup = (ROOT / "infrastructure" / "production" / "hetzner" / "backup.sh").read_text(
             encoding="utf-8"

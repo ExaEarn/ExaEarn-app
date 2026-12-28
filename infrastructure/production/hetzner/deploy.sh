@@ -185,10 +185,21 @@ if compose exec -T postgres sh -eu -c \
 fi
 deploy_phase_passed
 
-set_deploy_phase backup
-HETZNER_COMPOSE_DIR="$COMPOSE_DIR" HETZNER_BACKEND_ENV="$ENV_FILE" \
-  bash "$RELEASE_DIR/infrastructure/production/hetzner/backup.sh"
-deploy_phase_passed
+REPLACEMENT_APPROVED="$(awk -F= '$1 == "EXAEARN_DATABASE_REPLACEMENT_APPROVED" { print substr($0, index($0, "=") + 1); exit }' "$ENV_FILE")"
+if [[ -n "$REPLACEMENT_APPROVED" && "$REPLACEMENT_APPROVED" != "YES" ]]; then
+  fail_deploy 2 "EXAEARN_DATABASE_REPLACEMENT_APPROVED must be YES or unset"
+fi
+if [[ "$REPLACEMENT_APPROVED" == "YES" ]]; then
+  set_deploy_phase replacement_empty_database_backup
+  HETZNER_COMPOSE_DIR="$COMPOSE_DIR" HETZNER_BACKEND_ENV="$ENV_FILE" \
+    bash "$RELEASE_DIR/infrastructure/production/hetzner/backup.sh" --replacement-empty
+  deploy_phase_passed
+else
+  set_deploy_phase backup
+  HETZNER_COMPOSE_DIR="$COMPOSE_DIR" HETZNER_BACKEND_ENV="$ENV_FILE" \
+    bash "$RELEASE_DIR/infrastructure/production/hetzner/backup.sh"
+  deploy_phase_passed
+fi
 
 set_deploy_phase api_migrations
 compose run --rm --no-deps api php artisan migrate --force
@@ -202,6 +213,13 @@ deploy_phase_passed
 set_deploy_phase reward_migrations
 compose run --rm --no-deps reward-api php artisan migrate --force
 deploy_phase_passed
+
+if [[ "$REPLACEMENT_APPROVED" == "YES" ]]; then
+  set_deploy_phase backup
+  HETZNER_COMPOSE_DIR="$COMPOSE_DIR" HETZNER_BACKEND_ENV="$ENV_FILE" \
+    bash "$RELEASE_DIR/infrastructure/production/hetzner/backup.sh"
+  deploy_phase_passed
+fi
 
 set_deploy_phase application_health_checks
 compose up -d --wait --wait-timeout 180
