@@ -170,7 +170,7 @@ compose build
 deploy_phase_passed
 
 set_deploy_phase database_services_start
-compose up -d --wait --wait-timeout 180 postgres redis
+compose up -d --wait --wait-timeout 180 --force-recreate postgres redis
 deploy_phase_passed
 
 set_deploy_phase reward_role_preflight
