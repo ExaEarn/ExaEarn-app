@@ -96,7 +96,7 @@ if [[ "$REPLACEMENT_EMPTY_MODE" == "true" ]]; then
   application_table_count="$(
     compose exec -T postgres sh -c \
       'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc \
-        "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN (chr(39)||chr(112)||chr(103)||chr(95)||chr(99)||chr(97)||chr(116)||chr(97)||chr(108)||chr(111)||chr(103)||chr(39),chr(39)||chr(105)||chr(110)||chr(102)||chr(111)||chr(114)||chr(109)||chr(97)||chr(116)||chr(105)||chr(111)||chr(110)||chr(95)||chr(115)||chr(99)||chr(104)||chr(101)||chr(109)||chr(97)||chr(39));"'
+        "SELECT count(*) FROM pg_tables WHERE substring(schemaname from 1 for 3) <> $$pg_$$ AND schemaname <> $$information_schema$$;"'
   )"
   if [[ "$application_table_count" != "0" ]]; then
     fail_backup 2 "replacement empty-database backup refused: application tables are present"
