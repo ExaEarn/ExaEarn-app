@@ -18,7 +18,7 @@ RUN apk upgrade --no-cache \
 WORKDIR /workspace
 COPY --from=dependencies --chown=exaearn:exaearn /runtime ./
 RUN mkdir -p /workspace/logs \
-    && chown exaearn:exaearn /workspace /workspace/logs
+    && chown exaearn:exaearn /workspace/logs
 USER exaearn
 ENV NODE_ENV=production PORT=4000
 EXPOSE 4000
